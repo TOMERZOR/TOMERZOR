@@ -118,7 +118,7 @@ li{margin-bottom:6px}
       </ul>
     </div>
   </div>
-  <p class="mut" style="margin-top:16px">המידות עדיין הערכה (MacBook Pro 14 אינץ׳), עד שתשלח צילום של הרשת עם סרגל. <a href="2d.html">לשרטוט הדו-ממדי</a></p>
+  <p class="mut" style="margin-top:16px">המידות עדיין הערכה לפי MacBook Pro 14 אינץ׳, עד שתשלח צילום של הרשת עם סרגל. <a href="2d.html">לשרטוט הדו-ממדי</a></p>
 </div></section>
 
 <script type="module">
@@ -280,13 +280,13 @@ function moveBrush(arc=0,dur=900){anim={a:cur(),b:pose(),t0:performance.now(),du
 function camPreset(){
   const W=new THREE.Vector3();
   const hf=2*Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*camera.aspect);
-  if(st.view==='brush'){const t=new THREE.Vector3(0,36,8),d=Math.max(125,62/Math.tan(hf/2));return {t,p:t.clone().add(new THREE.Vector3(0.55,0.45,0.7).normalize().multiplyScalar(d))};}
+  if(st.view==='brush'){const t=new THREE.Vector3(0,26,0),d=Math.max(150,72/Math.tan(hf/2));return {t,p:t.clone().add(new THREE.Vector3(0.8,0.5,0.45).normalize().multiplyScalar(d))};}
   if(st.view==='close'){
     const s=st.side,x=(s?M.W-M.gx-M.gw/2:M.gx+M.gw/2)-M.W/2;
-    const t=new THREE.Vector3(x+(s?1:-1)*1.6,0.6,cutZ),d=Math.max(17,10.5/Math.tan(hf/2));
+    const t=new THREE.Vector3(x+(s?1:-1)*1.6,1.1,cutZ),d=Math.max(17,10.5/Math.tan(hf/2));
     return {t,p:t.clone().add(new THREE.Vector3((s?-1:1)*0.32,0.16,1).normalize().multiplyScalar(d))};
   }
-  const t=new THREE.Vector3(0,40,0),dir=new THREE.Vector3(-0.2,0.6,0.78).normalize();
+  const t=new THREE.Vector3(0,camera.aspect<1?18:40,0),dir=new THREE.Vector3(-0.2,0.6,0.78).normalize();
   const dist=Math.max(600,(M.W*0.72)/Math.tan(hf/2));
   return {t,p:t.clone().add(dir.multiplyScalar(dist))};
 }

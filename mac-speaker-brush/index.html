@@ -151,7 +151,7 @@ function rr(p,x,y,w,h,r){p.moveTo(x+r,y);p.lineTo(x+w-r,y);p.quadraticCurveTo(x+
 function ext(shape,depth,seg=6){const g=new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:false,curveSegments:seg});g.rotateX(Math.PI/2);return g;}
 
 let renderer;
-try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,logarithmicDepthBuffer:true});}
+try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,stencil:true,logarithmicDepthBuffer:true});}
 catch(e){$('msg').textContent='הדפדפן הזה לא מציג תלת-ממד (WebGL). נסה דפדפן אחר או את השרטוט הדו-ממדי.';throw e;}
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -179,10 +179,25 @@ const padMat=new THREE.MeshStandardMaterial({color:0xb9bcc1,metalness:0.4,roughn
 const spkMat=new THREE.MeshStandardMaterial({color:0x17181b,metalness:0,roughness:1});
 const brushMat=new THREE.MeshStandardMaterial({color:0xc8371e,metalness:0,roughness:0.45});
 const fibreMat=new THREE.MeshStandardMaterial({color:0xf2eee6,metalness:0,roughness:0.55});
-const MATS=[alu,keyMat,padMat,spkMat,brushMat,fibreMat];MATS.forEach(m=>{m.side=THREE.DoubleSide;});
+const MATS=[alu,keyMat,padMat,spkMat,brushMat,fibreMat];keyMat.side=THREE.DoubleSide;
 const cutPlane=new THREE.Plane(new THREE.Vector3(0,0,-1),0);
 let cutZ=0; // world z of the cut, through the centres of one row of holes near the front end of the grille
-function setCut(on){MATS.forEach(m=>{m.clippingPlanes=on?[cutPlane]:[];m.needsUpdate=true;});}
+// section caps (stencil technique): solids cut by the plane show a flat face in the colour of their material
+const capParts=[];
+function addStencil(mesh,order){
+  for(const [side,op] of [[THREE.BackSide,THREE.IncrementWrapStencilOp],[THREE.FrontSide,THREE.DecrementWrapStencilOp]]){
+    const m=new THREE.MeshBasicMaterial({depthWrite:false,depthTest:false,colorWrite:false,stencilWrite:true,stencilFunc:THREE.AlwaysStencilFunc,side,clippingPlanes:[cutPlane],stencilFail:op,stencilZFail:op,stencilZPass:op});
+    const h=new THREE.Mesh(mesh.geometry,m);h.renderOrder=order;h.visible=false;mesh.add(h);capParts.push(h);
+  }
+  return mesh;
+}
+function makeCap(color,order){
+  const m=new THREE.MeshStandardMaterial({color,metalness:0,roughness:0.7,stencilWrite:true,stencilRef:0,stencilFunc:THREE.NotEqualStencilFunc,stencilFail:THREE.ReplaceStencilOp,stencilZFail:THREE.ReplaceStencilOp,stencilZPass:THREE.ReplaceStencilOp});
+  const c=new THREE.Mesh(new THREE.PlaneGeometry(4000,4000),m);c.onAfterRender=r=>r.clearStencil();
+  c.renderOrder=order+0.1;c.visible=false;scene.add(c);capParts.push(c);return c;
+}
+const caps=[makeCap(0xa4a8ae,1),makeCap(0x121316,2),makeCap(0x9b2814,3)];
+function setCut(on){MATS.forEach(m=>{m.clippingPlanes=on?[cutPlane]:[];m.needsUpdate=true;});capParts.forEach(c=>{c.visible=on;});}
 
 const lap=new THREE.Group();lap.position.set(-M.W/2,0,-M.H/2);scene.add(lap);
 const machine=new THREE.Group();lap.add(machine);
@@ -193,14 +208,14 @@ function buildMachine(){
   const gxR=M.W-M.gx-M.gw;
   const body=rr(new THREE.Shape(),0,0,M.W,M.H,M.R);
   body.holes.push(rr(new THREE.Path(),M.gx,M.gy,M.gw,M.gh,1.5),rr(new THREE.Path(),gxR,M.gy,M.gw,M.gh,1.5));
-  machine.add(S(new THREE.Mesh(ext(body,M.base,10),alu)));
+  machine.add(addStencil(S(new THREE.Mesh(ext(body,M.base,10),alu)),1));
   const gs=rr(new THREE.Shape(),0,0,M.gw,M.gh,1.5);
   for(const [x,y] of HOLES){const c=new THREE.Path();c.absarc(x,y,P.d/2,0,Math.PI*2,true);gs.holes.push(c);}
   const gg=ext(gs,P.t,10);
   for(const x of [M.gx,gxR]){
-    const g=S(new THREE.Mesh(gg,alu));g.position.set(x,0,M.gy);machine.add(g);
+    const g=addStencil(S(new THREE.Mesh(gg,alu)),1);g.position.set(x,0,M.gy);machine.add(g);
     const sp=new THREE.Mesh(new THREE.BoxGeometry(M.gw-0.02,M.base-1.6,M.gh-0.02),spkMat);
-    sp.position.set(x+M.gw/2,-1.6-(M.base-1.6)/2,M.gy+M.gh/2);machine.add(sp);
+    sp.position.set(x+M.gw/2,-1.6-(M.base-1.6)/2,M.gy+M.gh/2);machine.add(addStencil(sp,2));
   }
   const kx=(M.W-M.kbW)/2,u=M.kbW/14.5,rh=M.kbH/6,gap=1.1,cache={};
   const rows=[[1.5,...Array(12).fill(1),1],[...Array(13).fill(1),1.5],[1.5,...Array(12).fill(1),1],[1.75,...Array(11).fill(1),1.75],[2.25,...Array(10).fill(1),2.25],[1,1,1,1.25,5,1.25,1,1,1,1]];
@@ -224,19 +239,19 @@ function buildMachine(){
 function buildBrush(){
   const inner=new THREE.Group();inner.position.set(-M.gw/2,0,-M.gh/2);brush.add(inner);
   const pad=ext(rr(new THREE.Shape(),0,0,M.gw,M.gh,1.5),P.padT,8);pad.translate(0,P.padT,0);
-  inner.add(S(new THREE.Mesh(pad,brushMat)));
+  inner.add(addStencil(S(new THREE.Mesh(pad,brushMat)),3));
   const lw=M.gx+P.lip+0.5;
   const top=S(new THREE.Mesh(new RoundedBoxGeometry(lw,P.padT,M.gh,2,0.4),brushMat));
-  top.position.set(0.5-lw/2,P.padT/2,M.gh/2);inner.add(top);
+  top.position.set(0.5-lw/2,P.padT/2,M.gh/2);inner.add(addStencil(top,3));
   const hk=S(new THREE.Mesh(new RoundedBoxGeometry(P.lip,P.padT+2.2,M.gh,2,0.4),brushMat));
-  hk.position.set(-M.gx-P.lip/2,(P.padT-2.2)/2,M.gh/2);inner.add(hk);
+  hk.position.set(-M.gx-P.lip/2,(P.padT-2.2)/2,M.gh/2);inner.add(addStencil(hk,3));
   // stamp handle: plinth, waisted neck, long grip
-  const pl=S(new THREE.Mesh(new RoundedBoxGeometry(M.gw-1.5,3,76,2,1),brushMat));pl.position.set(M.gw/2,P.padT+1.3,M.gh/2);inner.add(pl);
+  const pl=S(new THREE.Mesh(new RoundedBoxGeometry(M.gw-1.5,3,76,2,1),brushMat));pl.position.set(M.gw/2,P.padT+1.3,M.gh/2);inner.add(addStencil(pl,3));
   const n=new THREE.Shape();n.moveTo(-3.8,0);n.lineTo(3.8,0);n.quadraticCurveTo(1.9,6,4.6,13);n.lineTo(-4.6,13);n.quadraticCurveTo(-1.9,6,-3.8,0);
   const ng=new THREE.ExtrudeGeometry(n,{depth:60,bevelEnabled:true,bevelThickness:2.5,bevelSize:1,bevelSegments:4,curveSegments:10});
-  const nk=S(new THREE.Mesh(ng,brushMat));nk.position.set(M.gw/2,P.padT+2.4,M.gh/2-30);inner.add(nk);
+  const nk=S(new THREE.Mesh(ng,brushMat));nk.position.set(M.gw/2,P.padT+2.4,M.gh/2-30);inner.add(addStencil(nk,3));
   const gg=new THREE.CapsuleGeometry(7.5,58,10,28);gg.rotateX(Math.PI/2);
-  const grip=S(new THREE.Mesh(gg,brushMat));grip.position.set(M.gw/2,P.padT+2.4+13+6,M.gh/2);inner.add(grip);
+  const grip=S(new THREE.Mesh(gg,brushMat));grip.position.set(M.gw/2,P.padT+2.4+13+6,M.gh/2);inner.add(addStencil(grip,3));
   // bristle tufts: 7 nylon fibres per hole
   const fg=new THREE.CylinderGeometry(0.045,0.055,1,6,1);fg.translate(0,-0.5,0);
   const off=[[0,0],...Array.from({length:6},(_,k)=>[0.13*Math.cos(k*Math.PI/3),0.13*Math.sin(k*Math.PI/3)])];
@@ -265,14 +280,14 @@ function moveBrush(arc=0,dur=900){anim={a:cur(),b:pose(),t0:performance.now(),du
 function camPreset(){
   const W=new THREE.Vector3();
   const hf=2*Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*camera.aspect);
-  if(st.view==='brush'){const t=new THREE.Vector3(0,36,0),d=Math.max(150,70/Math.tan(hf/2));return {t,p:t.clone().add(new THREE.Vector3(0.5,0.5,0.7).normalize().multiplyScalar(d))};}
+  if(st.view==='brush'){const t=new THREE.Vector3(0,36,8),d=Math.max(125,62/Math.tan(hf/2));return {t,p:t.clone().add(new THREE.Vector3(0.55,0.45,0.7).normalize().multiplyScalar(d))};}
   if(st.view==='close'){
     const s=st.side,x=(s?M.W-M.gx-M.gw/2:M.gx+M.gw/2)-M.W/2;
     const t=new THREE.Vector3(x+(s?1:-1)*1.6,0.6,cutZ),d=Math.max(17,10.5/Math.tan(hf/2));
-    return {t,p:t.clone().add(new THREE.Vector3((s?-1:1)*0.28,0.3,1).normalize().multiplyScalar(d))};
+    return {t,p:t.clone().add(new THREE.Vector3((s?-1:1)*0.32,0.16,1).normalize().multiplyScalar(d))};
   }
-  const t=new THREE.Vector3(0,10,-5),dir=new THREE.Vector3(-0.18,0.78,0.6).normalize();
-  const dist=Math.max(470,(M.W*0.66)/Math.tan(hf/2));
+  const t=new THREE.Vector3(0,40,0),dir=new THREE.Vector3(-0.2,0.6,0.78).normalize();
+  const dist=Math.max(600,(M.W*0.72)/Math.tan(hf/2));
   return {t,p:t.clone().add(dir.multiplyScalar(dist))};
 }
 function moveCam(dur=1100){const b=camPreset();camAnim={pa:camera.position.clone(),ta:controls.target.clone(),pb:b.p,tb:b.t,t0:performance.now(),dur:reduce?1:dur};}
@@ -329,7 +344,7 @@ function loop(now){
 
 requestAnimationFrame(()=>setTimeout(()=>{
   buildMachine();buildBrush();resize();
-  cutZ=M.gy+ROWZ[ROWZ.length-3]-M.H/2+0.005;cutPlane.constant=cutZ;
+  cutZ=M.gy+ROWZ[ROWZ.length-3]-M.H/2+0.005;cutPlane.constant=cutZ;caps.forEach(c=>{c.position.z=cutZ;});
   apply(pose());const c=camPreset();camera.position.copy(c.p);controls.target.copy(c.t);
   status();$('msg').hidden=true;$('hint').hidden=false;
   window.__ready=true;requestAnimationFrame(loop);

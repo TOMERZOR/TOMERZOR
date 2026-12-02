@@ -9,340 +9,331 @@
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
 /*
-VOICE: clinical and calm, an engineer's drawing sheet; few hues, fine lines.
-IDEA: a manufacturing drawing: plan view, detail A, section B, dimensions table.
-PICTURE: the MacBook deck in true millimetres, both grilles, brushes laid onto them.
-COLOUR and TYPE: stone ground, white sheets, black ink, brick-red bristles; Heebo.
-LAYOUT: title and "what I understood" on top, big plan view, detail + section side by side, then dimensions.
+VOICE: calm product studio; the object is the hero, words stay short.
+IDEA: a turntable in a product designer's studio: the brush, the machine, the fit.
+PICTURE: a live 3D MacBook, the stamp-handled brush lowering onto the grille.
+COLOUR and TYPE: stone ground, white sheets, black ink, brick-red brush; Heebo.
+LAYOUT: modest title, the 3D stage large right under it, controls, then specs and use.
 */
-:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fff,#211f1c);--ink:light-dark(#151412,#efece6);--mut:light-dark(#6b665f,#a39d94);--line:light-dark(#d6d2cb,#3a3631);--alu:light-dark(#c9ccd0,#4a4d52);--alu2:light-dark(#b6b9be,#3b3e43);--key:light-dark(#2a2b2e,#141517);--hole:light-dark(#1d1e21,#060607);--acc:light-dark(#c8371e,#ff6b4a);--accs:light-dark(rgba(200,55,30,.15),rgba(255,107,74,.2));--spk:light-dark(#8d9299,#62666c);--cut:light-dark(#9a9ea4,#7b7f85)}
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fff,#211f1c);--ink:light-dark(#151412,#efece6);--mut:light-dark(#6b665f,#a39d94);--line:light-dark(#d6d2cb,#3a3631);--acc:light-dark(#c8371e,#ff6b4a);--st1:light-dark(#f4f2ee,#2a2724);--st2:light-dark(#dcd8d1,#141210)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Heebo,system-ui,sans-serif;overflow-x:clip}
-.band{padding:clamp(22px,4vw,52px) max(5vw,16px)}
+.band{padding:clamp(20px,3.4vw,44px) max(5vw,16px)}
 .band+.band{padding-top:0}
 .wrap{max-width:1240px;margin:0 auto}
-h1{font-size:clamp(30px,4.4vw,48px);line-height:1.05;margin:0 0 12px;font-weight:800;text-wrap:balance}
-h2{font-size:21px;line-height:1.2;margin:0;font-weight:700}
+h1{font-size:clamp(30px,4.2vw,46px);line-height:1.05;margin:0 0 10px;font-weight:800;text-wrap:balance}
+h2{font-size:21px;line-height:1.2;margin:0 0 8px;font-weight:700}
 p{margin:0 0 10px;max-width:70ch}
 .lead{font-size:17px}
-.mut{color:var(--mut);font-size:14px;margin:10px 0 0}
-.got{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0 0;padding:0;list-style:none}
-.got li{background:var(--panel);border-radius:10px;padding:14px 16px;font-size:15px}
-.got b{display:block;font-size:16px;margin-bottom:2px}
-.sheet{background:var(--panel);border-radius:14px;padding:clamp(14px,2.2vw,24px);margin-top:18px}
-.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:12px}
+a{color:var(--acc);font-weight:500}
+.stage{position:relative;height:clamp(380px,66vh,760px);border-radius:16px;overflow:hidden;background:radial-gradient(120% 90% at 50% 30%,var(--st1),var(--st2));margin-top:16px;touch-action:none}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none}
+.msg[hidden]{display:none}
+.msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);font-size:16px;text-align:center;padding:20px;pointer-events:none}
+.hint{position:absolute;inset-inline-start:14px;bottom:12px;font-size:13px;color:var(--mut);pointer-events:none}
+.ctrl{background:var(--panel);border-radius:14px;padding:14px clamp(14px,2vw,20px);margin-top:12px;display:grid;gap:12px}
+.row{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
 .seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:22px;padding:3px;gap:2px}
-.seg button{font:inherit;font-size:15px;border:0;background:none;color:var(--ink);padding:0 14px;min-height:40px;border-radius:20px;cursor:pointer}
+.seg button,.btn{font:inherit;font-size:15px;border:0;background:none;color:var(--ink);padding:0 14px;min-height:40px;border-radius:20px;cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
-button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-.fig svg{display:block;width:100%;height:auto;direction:rtl}
-.br{transition:opacity .45s ease,transform .45s ease}
-.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin-top:18px}
-.two .sheet{margin-top:0}
-.slider{display:flex;align-items:center;gap:12px;margin-top:12px;font-size:15px;flex-wrap:wrap}
-.slider label{white-space:nowrap}
-input[type=range]{flex:1;accent-color:var(--acc);min-height:44px;min-width:160px}
-.state{font-weight:500}
-.params{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px 16px;margin-top:14px}
-.params label{display:block;font-size:14px;color:var(--mut);margin-bottom:4px}
-.params input,.params select{width:100%;font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-height:44px}
-.params input{direction:ltr;text-align:right;font-variant-numeric:tabular-nums}
-.stats{display:flex;flex-wrap:wrap;gap:12px 36px;margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
-.stat b{display:block;font-size:clamp(26px,3vw,34px);line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.btn{background:var(--acc);color:#fff;font-weight:700;padding:0 20px;min-height:44px;border-radius:22px}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.lift{display:flex;align-items:center;gap:10px;flex:1 1 260px}
+.lift label{white-space:nowrap;font-size:15px}
+input[type=range]{flex:1;accent-color:var(--acc);min-height:44px;min-width:120px}
+.val{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:15px;min-width:5.5em}
+.status{font-weight:500;margin:0}
+.status.ok{color:var(--acc)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:18px}
+.stat{background:var(--panel);border-radius:12px;padding:14px 16px}
+.stat b{display:block;font-size:clamp(24px,2.8vw,32px);line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
 .stat span{font-size:14px;color:var(--mut)}
-.warn{color:var(--acc);font-weight:500;margin-top:10px;min-height:1.5em}
-.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
-ol{padding-inline-start:22px;margin:8px 0 0}
-ol li{margin-bottom:6px}
-.reset{font:inherit;font-size:15px;border:1px solid var(--line);background:none;color:var(--ink);border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer}
-@media(max-width:900px){.two,.cols{grid-template-columns:minmax(0,1fr)}.params{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:600px){.got{grid-template-columns:minmax(0,1fr)}}
-@media(prefers-reduced-motion:reduce){.br{transition:none}}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin-top:18px}
+.sheet{background:var(--panel);border-radius:14px;padding:clamp(14px,2.2vw,24px)}
+ol,ul{padding-inline-start:22px;margin:6px 0 0}
+li{margin-bottom:6px}
+.mut{color:var(--mut);font-size:14px}
+@media(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
 <section class="band"><div class="wrap">
-  <h1>מברשת לרמקולי MacBook: ראש מברשת קטן מול כל חור</h1>
-  <p class="lead">שלב 1: שרטוט דו-ממדי, כדי לוודא שהבנתי נכון לפני שבונים את התלת-ממד. ככה הבנתי את הבקשה:</p>
-  <ul class="got">
-    <li><b>בגודל הרמקול בדיוק</b>לוחית המברשת היא בצורה ובמידות של רשת הרמקול. מברשת אחת לכל רמקול, שמאל וימין.</li>
-    <li><b>1:1 מול החורים</b>על כל חור ברשת יש ראש מברשת אחד, באותו מרכז ובאותו מרווח. מספר הראשים שווה למספר החורים.</li>
-    <li><b>ראשים דקים מהחור</b>כל ראש צר מהחור, כך שהוא נכנס פנימה לעומק עובי האלומיניום בלבד ולא נוגע ברמקול עצמו.</li>
-  </ul>
+  <h1>מברשת לרמקולי MacBook, בתלת-ממד</h1>
+  <p class="lead">מברשת אחת עם ידית של חותמת. יש בה 910 ראשים, כל אחד מול חור אחד ברשת הרמקול. לרמקול השני מסובבים אותה חצי סיבוב.</p>
 
-  <div class="sheet">
-    <div class="bar">
-      <h2 id="t-plan">מבט על: <span id="mname">MacBook Pro 14 אינץ׳</span>, בפרופורציות אמיתיות</h2>
-      <div class="seg" role="group" aria-label="תצוגת מבט על">
-        <button type="button" data-plan="0" aria-pressed="false">רשתות הרמקול</button>
-        <button type="button" data-plan="1" aria-pressed="true">עם המברשות</button>
-      </div>
-    </div>
-    <div class="fig" id="plan"></div>
-    <p class="mut">אדום = המברשות מונחות על הרשתות. המסגרת המקווקוות בפינה השמאלית העליונה היא פרט A למטה. הקו המקווקו בצד החיצוני הוא שפת יישור שנצמדת לדופן המחשב, כדי שכל ראש ייפול בדיוק בחור שלו.</p>
+  <div class="stage" id="stage" aria-label="הדמיה תלת-ממדית של המברשת והמחשב">
+    <div class="msg" id="msg">בונה את הרשת: 910 חורים ו-910 ראשי מברשת…</div>
+    <div class="hint" id="hint" hidden>גרירה מסובבת · צביטה או גלגלת מקרבת</div>
   </div>
 
-  <div class="two">
-    <div class="sheet">
-      <div class="bar">
-        <h2 id="t-zoom">פרט A: חור מול ראש</h2>
-        <div class="seg" role="group" aria-label="תצוגת פרט">
-          <button type="button" data-zoom="0" aria-pressed="false">חורים</button>
-          <button type="button" data-zoom="1" aria-pressed="false">מברשת</button>
-          <button type="button" data-zoom="2" aria-pressed="true">חפיפה</button>
-        </div>
+  <div class="ctrl">
+    <div class="row">
+      <div class="seg" role="group" aria-label="מבט">
+        <button type="button" data-view="over" aria-pressed="true">כל המחשב</button>
+        <button type="button" data-view="close" aria-pressed="false">חתך דרך החורים</button>
+        <button type="button" data-view="brush" aria-pressed="false">המברשת לבד</button>
       </div>
-      <div class="fig" id="zoom"></div>
-      <p class="mut" id="zcap"></p>
-    </div>
-    <div class="sheet">
-      <div class="bar"><h2 id="t-sec">חתך B: הראשים נכנסים לחורים</h2></div>
-      <div class="fig" id="sec"></div>
-      <div class="slider">
-        <label for="lift">הרמה מעל המשטח</label>
-        <input type="range" id="lift" dir="ltr" min="0" max="3.5" step="0.05" value="2">
-        <span id="liftv" class="state"></span>
+      <div class="seg" role="group" aria-label="רמקול">
+        <button type="button" data-side="1" aria-pressed="false">רמקול ימין</button>
+        <button type="button" data-side="0" aria-pressed="true">רמקול שמאל</button>
       </div>
-      <p class="mut" id="scap"></p>
     </div>
+    <div class="row">
+      <div class="lift">
+        <label for="lift">גובה מעל הרמקול</label>
+        <input type="range" id="lift" dir="ltr" min="0" max="40" step="0.1" value="20">
+        <span class="val" id="liftv">20 מ״מ</span>
+      </div>
+      <button type="button" class="btn" id="drop">הנח על הרמקול</button>
+    </div>
+    <p class="status" id="status" role="status"></p>
   </div>
-</div></section>
 
-<section class="band"><div class="wrap">
-  <div class="sheet">
-    <div class="bar"><h2>מידות (הערכה עד שנמדוד את המחשב שלך)</h2><button type="button" class="reset" id="reset">איפוס להערכה</button></div>
-    <p>Apple לא מפרסמת את מידות רשת הרמקול. המספרים כאן הם הערכה, וכל שינוי מעדכן מיד את כל השרטוטים ואת ספירת הראשים.</p>
-    <div class="params">
-      <div><label for="model">דגם</label><select id="model"><option value="mbp14">MacBook Pro 14 אינץ׳</option><option value="mbp16">MacBook Pro 16 אינץ׳</option></select></div>
-      <div><label for="gw">רוחב רשת (מ״מ)</label><input id="gw" type="number" step="0.1" min="3" max="40" inputmode="decimal"></div>
-      <div><label for="gh">אורך רשת (מ״מ)</label><input id="gh" type="number" step="0.5" min="10" max="160" inputmode="decimal"></div>
-      <div><label for="d">קוטר חור (מ״מ)</label><input id="d" type="number" step="0.05" min="0.2" max="2" inputmode="decimal"></div>
-      <div><label for="p">מרווח בין מרכזי חורים (מ״מ)</label><input id="p" type="number" step="0.05" min="0.4" max="4" inputmode="decimal"></div>
-      <div><label for="stag">סידור החורים</label><select id="stag"><option value="1">שורות מדורגות (משושה)</option><option value="0">שורות ישרות (ריבוע)</option></select></div>
-      <div><label for="td">קוטר ראש מברשת (מ״מ)</label><input id="td" type="number" step="0.05" min="0.1" max="2" inputmode="decimal"></div>
-      <div><label for="t">עובי אלומיניום (מ״מ)</label><input id="t" type="number" step="0.05" min="0.3" max="2" inputmode="decimal"></div>
-      <div><label for="dep">אורך ראש = עומק כניסה (מ״מ)</label><input id="dep" type="number" step="0.05" min="0.2" max="3" inputmode="decimal"></div>
-    </div>
-    <p class="warn" id="warn" role="status"></p>
-    <div class="stats">
-      <div class="stat"><b id="s1">0</b><span>חורים בכל רמקול</span></div>
-      <div class="stat"><b id="s2">0</b><span>ראשי מברשת בסך הכול (2 מברשות)</span></div>
-      <div class="stat"><b id="s3">0</b><span>מרווח בין ראש לדופן החור, מכל צד</span></div>
-      <div class="stat"><b id="s4">0</b><span>גודל לוחית אחת</span></div>
-    </div>
+  <div class="stats">
+    <div class="stat"><b id="n1">910</b><span>ראשי מברשת, אחד לכל חור</span></div>
+    <div class="stat"><b>Ø0.4 / Ø0.6</b><span>ראש בתוך חור (מ״מ), 0.1 מ״מ מרווח מכל צד</span></div>
+    <div class="stat"><b>11×112</b><span>לוחית במידות הרשת (מ״מ)</span></div>
+    <div class="stat"><b>0.8 מ״מ</b><span>עומק כניסה, כעובי האלומיניום</span></div>
   </div>
 
   <div class="cols">
     <div class="sheet">
-      <h2>מה צריך למדוד כדי שזה יהיה 1:1 באמת</h2>
+      <h2>איך משתמשים</h2>
       <ol>
-        <li>הדגם המדויק: תפריט Apple ← אודות Mac (למשל MacBook Pro 14 אינץ׳ עם שבב M3).</li>
-        <li>רוחב ואורך אזור החורים, מהחור הראשון עד האחרון, עם קליבר או סרגל.</li>
-        <li>קוטר חור אחד ומרחק בין מרכזי שני חורים שכנים: צילום מאקרו של הרשת עם סרגל מילימטרי לידה מספיק לי.</li>
-        <li>האם השורות מדורגות (כל שורה זזה בחצי חור) או ישרות.</li>
+        <li>מצמידים את שפת היישור לדופן המחשב, ליד הרמקול.</li>
+        <li>מחליקים לאורך הדופן עד שהמברשת "נופלת" 0.8 מ״מ. זה הסימן שכל הראשים נכנסו לחורים.</li>
+        <li>לוחצים קלות על הידית ומרימים ישר למעלה.</li>
+        <li>לרמקול השני מסובבים את המברשת חצי סיבוב, כך ששפת היישור שוב בצד החיצוני.</li>
       </ol>
     </div>
     <div class="sheet">
-      <h2>החלטות לפני תלת-ממד</h2>
-      <ol>
-        <li>שתי מברשות נפרדות, או גשר אחד מעל המקלדת שמחזיק את שתיהן במרחק הנכון?</li>
-        <li>ידית מאחורי הלוחית (כמו חותמת), או ידית צד?</li>
-        <li>להשאיר את שפת היישור לדופן, או ליישר בעין?</li>
-      </ol>
+      <h2>מה החלטתי בשבילך</h2>
+      <ul>
+        <li>שפת יישור לכל אורך הצד החיצוני. היא מיישרת לרוחב, והנפילה לתוך החורים מיישרת לאורך.</li>
+        <li>ידית חותמת מוארכת לאורך הלוחית, כדי שהלחץ יתחלק שווה על כל הראשים.</li>
+        <li>כל ראש הוא צרור של 7 סיבי ניילון דקים (0.1 מ״מ).</li>
+        <li>דוגמת החורים סימטרית לחצי סיבוב, אחרת מברשת אחת לא תתאים לשני הצדדים. נבדוק את זה מול המחשב שלך.</li>
+      </ul>
     </div>
   </div>
+  <p class="mut" style="margin-top:16px">המידות עדיין הערכה (MacBook Pro 14 אינץ׳), עד שתשלח צילום של הרשת עם סרגל. <a href="2d.html">לשרטוט הדו-ממדי</a></p>
 </div></section>
 
-<script>
-{
-const MODELS={
-  mbp14:{label:'MacBook Pro 14 אינץ׳',W:312.6,H:221.2,R:9,gw:11,gh:112,gx:4,gy:10.5,kbW:276,kbY:10,kbH:114,tpW:140,tpH:87,tpY:127},
-  mbp16:{label:'MacBook Pro 16 אינץ׳',W:355.7,H:248.1,R:10,gw:26,gh:118,gx:6,gy:11,kbW:276,kbY:10.5,kbH:118,tpW:160,tpH:99,tpY:139}
-};
-const BASE={d:0.6,p:1.2,stag:1,td:0.4,t:0.8,dep:0.8};
-const KEYS=['model','gw','gh','d','p','stag','td','t','dep'];
-let S={model:'mbp14',gw:11,gh:112,...BASE};
-try{const o=JSON.parse(localStorage.getItem('macbrush')||'null');if(o&&MODELS[o.model])S={...S,...o};}catch(e){}
-let planMode=1,zoomMode=2;
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from './vendor/OrbitControls.js';
+import {RoomEnvironment} from './vendor/RoomEnvironment.js';
+import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
+
+const M={W:312.6,H:221.2,R:9,gw:11,gh:112,gx:4,gy:10.5,kbW:276,kbY:10,kbH:114,tpW:140,tpH:87,tpY:127,base:10};
+const P={d:0.6,p:1.2,td:0.4,t:0.8,dep:0.8,lip:1.4,padT:2.5};
 const $=id=>document.getElementById(id);
-const f=n=>String(+(+n).toFixed(2));
-const LIP=1.4,NAMES=[['רמקול שמאל','רמקול ימין'],['מברשת שמאל','מברשת ימין']];
-const brStyle=()=>`opacity:${planMode?1:0};transform:translateY(${planMode?0:-14}px)`;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const stage=$('stage');
 
 function holes(){
-  const {gw,gh,d,p}=S,stag=+S.stag,m=d/2+0.35,rp=stag?p*Math.sqrt(3)/2:p;
-  const nc=Math.max(1,Math.floor((gw-2*m)/p+1e-9)+1),nr=Math.max(1,Math.floor((gh-2*m)/rp+1e-9)+1);
+  const {d,p}=P,{gw,gh}=M,m=d/2+0.35,rp=p*Math.sqrt(3)/2;
+  const nc=Math.floor((gw-2*m)/p+1e-9)+1;let nr=Math.floor((gh-2*m)/rp+1e-9)+1;
+  if(nr%2===0)nr--; // odd row count keeps the pattern symmetric under a half turn
   const x0=(gw-(nc-1)*p)/2,y0=(gh-(nr-1)*rp)/2,out=[];
-  for(let r=0;r<nr;r++){
-    const odd=stag&&r%2,n=odd?nc-1:nc,xo=odd?x0+p/2:x0;
-    for(let i=0;i<n;i++)out.push([xo+i*p,y0+r*rp,r,i]);
-  }
-  return {list:out,rp,x0,y0,nc,nr};
+  for(let r=0;r<nr;r++){const odd=r%2,n=odd?nc-1:nc,xo=odd?x0+p/2:x0;for(let i=0;i<n;i++)out.push([xo+i*p,y0+r*rp]);}
+  return out;
 }
-const dots=(L,r,fill)=>`<g fill="${fill}">${L.map(h=>`<circle cx="${h[0].toFixed(3)}" cy="${h[1].toFixed(3)}" r="${r}"/>`).join('')}</g>`;
-const T=(x,y,s,fs,a='middle',fill='var(--ink)',w=400,extra='')=>`<text x="${x}" y="${y}" font-size="${fs}" text-anchor="${a}" dominant-baseline="middle" fill="${fill}" font-weight="${w}" ${extra}>${s}</text>`;
-const Ln=(x1,y1,x2,y2,sw,st='var(--ink)',da='')=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${st}" stroke-width="${sw}" ${da?`stroke-dasharray="${da}"`:''}/>`;
+const HOLES=holes();
+const ROWZ=[...new Set(HOLES.map(h=>h[1].toFixed(4)))].map(Number).sort((a,b)=>a-b);
+$('n1').textContent=HOLES.length.toLocaleString('he-IL');
+$('msg').textContent=`בונה את הרשת: ${HOLES.length} חורים ו-${HOLES.length} ראשי מברשת…`;
 
-function drawPlan(){
-  const el=$('plan'),M=MODELS[S.model],cw=el.clientWidth||900,pp=cw<520?28:44;
-  const k=M.W/(cw-2*pp),pl=pp*k,pt=pp*k,pb=6*k,fs=13*k,sw=k;
-  const H=holes(),sides=[M.gx,M.W-M.gx-S.gw];
-  let s=`<svg viewBox="${-pl} ${-pt} ${M.W+2*pl} ${M.H+pt+pb}" role="img" aria-labelledby="t-plan">`;
-  s+=`<rect width="${M.W}" height="${M.H}" rx="${M.R}" fill="var(--alu)"/>`;
-  const kx=(M.W-M.kbW)/2,u=M.kbW/14.5,rh=M.kbH/6,g=0.9;
+function rr(p,x,y,w,h,r){p.moveTo(x+r,y);p.lineTo(x+w-r,y);p.quadraticCurveTo(x+w,y,x+w,y+r);p.lineTo(x+w,y+h-r);p.quadraticCurveTo(x+w,y+h,x+w-r,y+h);p.lineTo(x+r,y+h);p.quadraticCurveTo(x,y+h,x,y+h-r);p.lineTo(x,y+r);p.quadraticCurveTo(x,y,x+r,y);return p;}
+// extrude a plan shape (x, z) downward from y=0 to y=-depth
+function ext(shape,depth,seg=6){const g=new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:false,curveSegments:seg});g.rotateX(Math.PI/2);return g;}
+
+let renderer;
+try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,logarithmicDepthBuffer:true});}
+catch(e){$('msg').textContent='הדפדפן הזה לא מציג תלת-ממד (WebGL). נסה דפדפן אחר או את השרטוט הדו-ממדי.';throw e;}
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.localClippingEnabled=true;renderer.setClearColor(0x000000,0);
+stage.prepend(renderer.domElement);
+
+const scene=new THREE.Scene();
+const pmrem=new THREE.PMREMGenerator(renderer);
+scene.environment=pmrem.fromScene(new RoomEnvironment(renderer),0.04).texture;
+const camera=new THREE.PerspectiveCamera(35,1,0.05,4000);
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true;controls.minDistance=6;controls.maxDistance=1400;
+
+const sun=new THREE.DirectionalLight(0xffffff,1.5);
+sun.position.set(-160,320,220);sun.castShadow=true;
+Object.assign(sun.shadow.camera,{left:-260,right:260,top:260,bottom:-260,near:10,far:900});
+sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-0.0004;sun.shadow.normalBias=0.3;
+scene.add(sun,new THREE.HemisphereLight(0xffffff,0x8a8278,0.35));
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(3000,3000),new THREE.ShadowMaterial({opacity:0.16}));
+ground.rotation.x=-Math.PI/2;ground.position.y=-M.base-0.05;ground.receiveShadow=true;scene.add(ground);
+
+const alu=new THREE.MeshStandardMaterial({color:0xc6c9ce,metalness:0.65,roughness:0.42});
+const keyMat=new THREE.MeshStandardMaterial({color:0x1b1c1f,metalness:0,roughness:0.55});
+const padMat=new THREE.MeshStandardMaterial({color:0xb9bcc1,metalness:0.4,roughness:0.28});
+const spkMat=new THREE.MeshStandardMaterial({color:0x17181b,metalness:0,roughness:1});
+const brushMat=new THREE.MeshStandardMaterial({color:0xc8371e,metalness:0,roughness:0.45});
+const fibreMat=new THREE.MeshStandardMaterial({color:0xf2eee6,metalness:0,roughness:0.55});
+const MATS=[alu,keyMat,padMat,spkMat,brushMat,fibreMat];MATS.forEach(m=>{m.side=THREE.DoubleSide;});
+const cutPlane=new THREE.Plane(new THREE.Vector3(0,0,-1),0);
+let cutZ=0; // world z of the cut, through the centres of one row of holes near the front end of the grille
+function setCut(on){MATS.forEach(m=>{m.clippingPlanes=on?[cutPlane]:[];m.needsUpdate=true;});}
+
+const lap=new THREE.Group();lap.position.set(-M.W/2,0,-M.H/2);scene.add(lap);
+const machine=new THREE.Group();lap.add(machine);
+const brush=new THREE.Group();lap.add(brush);
+const S=(m,cast=true)=>{m.castShadow=cast;m.receiveShadow=true;return m;};
+
+function buildMachine(){
+  const gxR=M.W-M.gx-M.gw;
+  const body=rr(new THREE.Shape(),0,0,M.W,M.H,M.R);
+  body.holes.push(rr(new THREE.Path(),M.gx,M.gy,M.gw,M.gh,1.5),rr(new THREE.Path(),gxR,M.gy,M.gw,M.gh,1.5));
+  machine.add(S(new THREE.Mesh(ext(body,M.base,10),alu)));
+  const gs=rr(new THREE.Shape(),0,0,M.gw,M.gh,1.5);
+  for(const [x,y] of HOLES){const c=new THREE.Path();c.absarc(x,y,P.d/2,0,Math.PI*2,true);gs.holes.push(c);}
+  const gg=ext(gs,P.t,10);
+  for(const x of [M.gx,gxR]){
+    const g=S(new THREE.Mesh(gg,alu));g.position.set(x,0,M.gy);machine.add(g);
+    const sp=new THREE.Mesh(new THREE.BoxGeometry(M.gw-0.02,M.base-1.6,M.gh-0.02),spkMat);
+    sp.position.set(x+M.gw/2,-1.6-(M.base-1.6)/2,M.gy+M.gh/2);machine.add(sp);
+  }
+  const kx=(M.W-M.kbW)/2,u=M.kbW/14.5,rh=M.kbH/6,gap=1.1,cache={};
   const rows=[[1.5,...Array(12).fill(1),1],[...Array(13).fill(1),1.5],[1.5,...Array(12).fill(1),1],[1.75,...Array(11).fill(1),1.75],[2.25,...Array(10).fill(1),2.25],[1,1,1,1.25,5,1.25,1,1,1,1]];
-  rows.forEach((r,i)=>{let x=kx;r.forEach(w=>{s+=`<rect x="${(x+g/2).toFixed(2)}" y="${(M.kbY+i*rh+g/2).toFixed(2)}" width="${(w*u-g).toFixed(2)}" height="${(rh-g).toFixed(2)}" rx="1.4" fill="var(--key)"/>`;x+=w*u;});});
-  s+=`<rect x="${(M.W-M.tpW)/2}" y="${M.tpY}" width="${M.tpW}" height="${M.tpH}" rx="5" fill="var(--alu2)"/>`;
-  sides.forEach(ox=>{s+=`<g transform="translate(${ox} ${M.gy})">${dots(H.list,S.d/2,'var(--hole)')}</g>`;});
-  // brushes
-  s+=`<g class="br" style="${brStyle()}">`;
-  sides.forEach((ox,i)=>{
-    const lx=i?ox+S.gw:-LIP,lw=i?M.W-ox-S.gw+LIP:ox+LIP;
-    s+=`<rect x="${lx}" y="${M.gy}" width="${lw}" height="${S.gh}" fill="var(--accs)" stroke="var(--acc)" stroke-width="${sw}" stroke-dasharray="${3*k} ${2*k}"/>`;
-    s+=`<rect x="${ox}" y="${M.gy}" width="${S.gw}" height="${S.gh}" rx="1.5" fill="var(--accs)" stroke="var(--acc)" stroke-width="${1.5*sw}"/>`;
-    s+=`<g transform="translate(${ox} ${M.gy})">${dots(H.list,S.td/2,'var(--acc)')}</g>`;
-  });
-  s+=`</g>`;
-  // detail A frame
-  s+=`<rect x="-1.2" y="${M.gy-2.6}" width="12.4" height="9.6" fill="none" stroke="var(--ink)" stroke-width="${sw}" stroke-dasharray="${3*k} ${2*k}"/>`;
-  // overall width
-  const dy=-pt*0.42;
-  s+=Ln(0,dy,M.W,dy,sw)+Ln(0,dy-4*k,0,dy+4*k,sw)+Ln(M.W,dy-4*k,M.W,dy+4*k,sw);
-  s+=`<rect x="${M.W/2-34*k}" y="${dy-9*k}" width="${68*k}" height="${18*k}" fill="var(--panel)"/>`+T(M.W/2,dy,`${f(M.W)} מ״מ`,fs);
-  // grille length (left)
-  const dx=-pl*0.5;
-  s+=Ln(dx,M.gy,dx,M.gy+S.gh,sw)+Ln(dx-4*k,M.gy,dx+4*k,M.gy,sw)+Ln(dx-4*k,M.gy+S.gh,dx+4*k,M.gy+S.gh,sw);
-  const cy=M.gy+S.gh/2;
-  s+=`<rect x="${dx-9*k}" y="${cy-30*k}" width="${18*k}" height="${60*k}" fill="var(--panel)"/>`+T(dx,cy,`${f(S.gh)} מ״מ`,fs,'middle','var(--ink)',400,`transform="rotate(-90 ${dx} ${cy})"`);
-  // labels
-  const ly=M.gy+S.gh+(M.tpY-M.gy-S.gh)/2+14*k;
-  const nm=NAMES[planMode];
-  s+=Ln(M.gx+S.gw/2,M.gy+S.gh+1,M.gx+S.gw/2,ly-8*k,sw)+T(M.gx,ly,nm[0],fs,'end','var(--ink)',700,'class="nm"');
-  s+=Ln(M.W-M.gx-S.gw/2,M.gy+S.gh+1,M.W-M.gx-S.gw/2,ly-8*k,sw)+T(M.W-M.gx,ly,nm[1],fs,'start','var(--ink)',700,'class="nm"');
-  el.innerHTML=s+'</svg>';
+  rows.forEach((r,i)=>{let x=kx;r.forEach(w=>{
+    const kw=w*u-gap;cache[w]??=new RoundedBoxGeometry(kw,0.8,rh-gap,2,0.6);
+    const k=S(new THREE.Mesh(cache[w],keyMat));k.position.set(x+w*u/2,0.15,M.kbY+i*rh+rh/2);machine.add(k);x+=w*u;});});
+  const tp=S(new THREE.Mesh(new RoundedBoxGeometry(M.tpW,0.4,M.tpH,2,1.5),padMat),false);
+  tp.position.set(M.W/2,-0.15,M.tpY+M.tpH/2);machine.add(tp);
+  // display lid, open about 108 degrees
+  const lid=new THREE.Group();lid.position.set(M.W/2,0,0);lid.rotation.x=-0.3;machine.add(lid);
+  const lh=214;
+  const lb=S(new THREE.Mesh(new RoundedBoxGeometry(M.W,lh,4.5,3,2),alu));lb.position.set(0,lh/2+3,-2.25);lid.add(lb);
+  const cv=document.createElement('canvas');cv.width=512;cv.height=320;const c=cv.getContext('2d');
+  const gr=c.createLinearGradient(0,0,512,320);gr.addColorStop(0,'#15171b');gr.addColorStop(.6,'#2a2d33');gr.addColorStop(1,'#4a3430');
+  c.fillStyle=gr;c.fillRect(0,0,512,320);
+  const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;
+  const scr=new THREE.Mesh(new THREE.PlaneGeometry(M.W-12,lh-14),new THREE.MeshBasicMaterial({map:tex}));
+  scr.position.set(0,lh/2+4,0.02);lid.add(scr);
 }
 
-function drawZoom(){
-  const el=$('zoom'),M=MODELS[S.model],cw=el.clientWidth||500;
-  const vx=-1.2,vy=M.gy-2.6,vw=12.4,vh=9.6,k=vw/cw,fs=13*k,sw=k,ox=M.gx,oy=M.gy;
-  const H=holes(),vis=H.list.filter(h=>h[0]+ox<vx+vw+1&&h[1]+oy<vy+vh+1);
-  let s=`<svg viewBox="${vx} ${vy} ${vw} ${vh}" role="img" aria-labelledby="t-zoom">`;
-  s+=`<rect width="${M.W}" height="${M.H}" rx="${M.R}" fill="var(--alu)"/>`;
-  s+=`<g transform="translate(${ox} ${oy})">`;
-  if(zoomMode===1){
-    s+=`<rect x="${-ox-LIP}" y="0" width="${ox+LIP}" height="${S.gh}" fill="var(--accs)" stroke="var(--acc)" stroke-width="${sw}" stroke-dasharray="${4*k} ${3*k}"/>`;
-    s+=`<rect width="${S.gw}" height="${S.gh}" rx="1.5" fill="var(--accs)" stroke="var(--acc)" stroke-width="${1.5*sw}"/>`;
-  }else{
-    s+=`<rect width="${S.gw}" height="${S.gh}" rx="1.5" fill="none" stroke="${zoomMode?'var(--acc)':'var(--mut)'}" stroke-width="${sw}" stroke-dasharray="${4*k} ${3*k}"/>`;
+function buildBrush(){
+  const inner=new THREE.Group();inner.position.set(-M.gw/2,0,-M.gh/2);brush.add(inner);
+  const pad=ext(rr(new THREE.Shape(),0,0,M.gw,M.gh,1.5),P.padT,8);pad.translate(0,P.padT,0);
+  inner.add(S(new THREE.Mesh(pad,brushMat)));
+  const lw=M.gx+P.lip+0.5;
+  const top=S(new THREE.Mesh(new RoundedBoxGeometry(lw,P.padT,M.gh,2,0.4),brushMat));
+  top.position.set(0.5-lw/2,P.padT/2,M.gh/2);inner.add(top);
+  const hk=S(new THREE.Mesh(new RoundedBoxGeometry(P.lip,P.padT+2.2,M.gh,2,0.4),brushMat));
+  hk.position.set(-M.gx-P.lip/2,(P.padT-2.2)/2,M.gh/2);inner.add(hk);
+  // stamp handle: plinth, waisted neck, long grip
+  const pl=S(new THREE.Mesh(new RoundedBoxGeometry(M.gw-1.5,3,76,2,1),brushMat));pl.position.set(M.gw/2,P.padT+1.3,M.gh/2);inner.add(pl);
+  const n=new THREE.Shape();n.moveTo(-3.8,0);n.lineTo(3.8,0);n.quadraticCurveTo(1.9,6,4.6,13);n.lineTo(-4.6,13);n.quadraticCurveTo(-1.9,6,-3.8,0);
+  const ng=new THREE.ExtrudeGeometry(n,{depth:60,bevelEnabled:true,bevelThickness:2.5,bevelSize:1,bevelSegments:4,curveSegments:10});
+  const nk=S(new THREE.Mesh(ng,brushMat));nk.position.set(M.gw/2,P.padT+2.4,M.gh/2-30);inner.add(nk);
+  const gg=new THREE.CapsuleGeometry(7.5,58,10,28);gg.rotateX(Math.PI/2);
+  const grip=S(new THREE.Mesh(gg,brushMat));grip.position.set(M.gw/2,P.padT+2.4+13+6,M.gh/2);inner.add(grip);
+  // bristle tufts: 7 nylon fibres per hole
+  const fg=new THREE.CylinderGeometry(0.045,0.055,1,6,1);fg.translate(0,-0.5,0);
+  const off=[[0,0],...Array.from({length:6},(_,k)=>[0.13*Math.cos(k*Math.PI/3),0.13*Math.sin(k*Math.PI/3)])];
+  const im=new THREE.InstancedMesh(fg,fibreMat,HOLES.length*off.length);im.castShadow=true;
+  const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),v=new THREE.Vector3(),sc=new THREE.Vector3();
+  let i=0,seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  for(const [hx,hz] of HOLES)for(const [ox,oz] of off){
+    e.set((rnd()-.5)*0.06,0,(rnd()-.5)*0.06);q.setFromEuler(e);
+    v.set(hx+ox,0.3,hz+oz);sc.set(1,0.3+P.dep*(0.97+rnd()*0.06),1);
+    im.setMatrixAt(i++,m4.compose(v,q,sc));
   }
-  if(zoomMode!==1)s+=dots(vis,S.d/2,'var(--hole)');
-  if(zoomMode)s+=dots(vis,S.td/2,'var(--acc)');
-  // pitch dimension above first row
-  const r0=vis.filter(h=>h[2]===0);
-  if(r0.length>1){
-    const a=r0[0],b=r0[1],yy=-1.05;
-    s+=Ln(a[0],a[1]-S.d/2-0.12,a[0],yy-0.15,sw,'var(--mut)')+Ln(b[0],b[1]-S.d/2-0.12,b[0],yy-0.15,sw,'var(--mut)');
-    s+=Ln(a[0],yy,b[0],yy,sw)+T((a[0]+b[0])/2,yy-0.42,`${f(S.p)}`,fs);
-  }
-  // section line B through first row
-  if(r0.length){const y=r0[0][1];s+=Ln(-ox-1,y,-0.25,y,1.4*sw,'var(--ink)',`${8*k} ${3*k} ${2*k} ${3*k}`)+T(-ox-0.55,y-0.42,'B',fs,'middle','var(--ink)',700);}
-  // diameter callouts
-  const c=vis.find(h=>h[2]===2&&h[3]===0);
-  if(c){
-    const tx=-0.45;
-    s+=Ln(c[0]-(zoomMode===1?S.td:S.d)/2,c[1],tx+0.1,c[1],sw,'var(--mut)');
-    if(zoomMode!==1)s+=T(tx,c[1],`חור Ø${f(S.d)}`,fs,'start');
-    if(zoomMode)s+=T(tx,c[1]+(zoomMode===2?17*k:0),`ראש Ø${f(S.td)}`,fs,'start','var(--acc)',700);
-  }
-  // row pitch
-  const ra=vis.find(h=>h[2]===5&&h[3]===0),rb=vis.find(h=>h[2]===6&&h[3]===0);
-  if(ra&&rb){
-    const x=-0.3;
-    s+=Ln(x-0.15,ra[1],Math.min(ra[0],rb[0])-S.d/2-0.1,ra[1],sw,'var(--mut)')+Ln(x-0.15,rb[1],Math.min(ra[0],rb[0])-S.d/2-0.1,rb[1],sw,'var(--mut)');
-    s+=Ln(x,ra[1],x,rb[1],sw)+T(x-0.25,(ra[1]+rb[1])/2,`בין שורות ${f(H.rp)}`,fs,'start');
-  }
-  s+=`</g></svg>`;
-  el.innerHTML=s;
-  $('zcap').textContent=['כך נראית הרשת: חורים בלבד.','כך נראית המברשת מלמטה: ראש אדום בכל מקום שיש חור. השטח המקווקו בצד הוא שפת היישור.','המברשת מונחת על הרשת: כל ראש אדום נמצא בדיוק במרכז החור שלו.'][zoomMode]+` כל המידות במ״מ.`;
+  inner.add(im);
 }
 
-function drawSec(){
-  const el=$('sec'),M=MODELS[S.model],cw=el.clientWidth||500,h=+$('lift').value;
-  const vx=-9,vy=-9.6,vw=M.gx+8.5-vx,vh=14.2,k=vw/cw,fs=12.5*k,sw=k;
-  const H=holes(),row=H.list.filter(q=>q[2]===0).map(q=>q[0]+M.gx).filter(x=>x<vx+vw+1);
-  const t=S.t,ex=vx+vw+1,wall=1.2;
-  let s=`<svg viewBox="${vx} ${vy} ${vw} ${vh}" role="img" aria-labelledby="t-sec">`;
-  // speaker below
-  s+=`<rect x="${M.gx-0.4}" y="${t+1}" width="${ex}" height="4" fill="var(--spk)"/>`;
-  s+=Ln(M.gx-0.4,t+0.55,ex,t+0.55,2*sw,'var(--spk)',`${2*k} ${2*k}`);
-  // aluminium: side wall + top plate with holes
-  s+=`<path d="M0 4.6 V1.4 Q0 0 1.4 0 H${ex} V${t} H${wall} V4.6 Z" fill="var(--cut)"/>`;
-  row.forEach(x=>{s+=`<rect x="${x-S.d/2}" y="-0.01" width="${S.d}" height="${t+0.02}" fill="var(--panel)"/>`;});
-  // brush
-  const pb=-h,pt=pb-2;
-  s+=`<rect x="${M.gx+1}" y="${pt-4.5}" width="${ex}" height="4.5" rx="1" fill="var(--acc)" opacity=".55"/>`;
-  s+=`<path d="M${-LIP} ${pb+2.2} V${pt} H${ex} V${pb} H0 V${pb+2.2} Z" fill="var(--acc)" opacity=".8"/>`;
-  row.forEach(x=>{
-    const w=S.td;
-    s+=`<rect x="${x-w/2}" y="${pb}" width="${w}" height="${S.dep}" rx="${w/3}" fill="var(--acc)"/>`;
-    s+=Ln(x,pb,x,pb+S.dep-0.06,0.6*sw,'var(--panel)')+Ln(x-w/4,pb,x-w/4,pb+S.dep-0.1,0.5*sw,'var(--panel)')+Ln(x+w/4,pb,x+w/4,pb+S.dep-0.1,0.5*sw,'var(--panel)');
-  });
-  // labels in left gutter
-  const tx=-2.1,lab=(y,str,x2,y2,col='var(--ink)')=>Ln(tx+0.15,y,x2,y2,sw,'var(--mut)')+T(tx,y,str,fs,'start',col,col==='var(--ink)'?400:700);
-  const ft=row[0]??M.gx+1;
-  s+=lab(-8.6,'ידית',M.gx+1.6,pt-3);
-  s+=lab(-7.2,'לוחית המברשת',M.gx+0.6,pt+1,'var(--acc)');
-  s+=lab(-5.8,'ראשי מברשת',ft,pb+S.dep*0.6,'var(--acc)');
-  s+=lab(-4.4,'שפת יישור',-LIP,pb+1.5,'var(--acc)');
-  s+=lab(1.9,'אלומיניום',0.6,1.9);
-  s+=lab(3.2,'רמקול',M.gx+0.2,t+1.6);
-  // depth dimension at last visible hole
-  if(h<0.06&&row.length){const x=row[Math.min(row.length-1,3)]+S.d/2+0.35;s+=Ln(x,0,x,S.dep,sw)+Ln(x-0.15,0,x+0.15,0,sw)+Ln(x-0.15,S.dep,x+0.15,S.dep,sw);}
-  el.innerHTML=s+'</svg>';
-  $('liftv').textContent=h<0.06?'יושבת על המשטח':`${f(h)} מ״מ`;
-  $('scap').textContent=h<0.06
-    ?`המברשת יושבת: כל ראש בתוך החור שלו, ${f(S.dep)} מ״מ עומק. הלוחית עצמה נעצרת על האלומיניום, אז הראשים לא מגיעים לרמקול. שפת היישור נצמדת לדופן ומיישרת את כולם.`
-    :'הזיזו את המחוון שמאלה עד הסוף כדי להוריד את המברשת. החתך עובר דרך שורת החורים הראשונה (קו B בפרט A).';
+// ---- state, poses, animation
+const st={side:0,lift:20,view:'over'};
+const pose=()=>st.view==='brush'
+  ?{x:M.W/2,y:38,z:M.H/2,ry:0.35,rz:Math.PI}
+  :{x:st.side?M.W-M.gx-M.gw/2:M.gx+M.gw/2,y:st.lift,z:M.gy+M.gh/2,ry:st.side?Math.PI:0,rz:0};
+const cur=()=>({x:brush.position.x,y:brush.position.y,z:brush.position.z,ry:brush.rotation.y,rz:brush.rotation.z});
+function apply(p){brush.position.set(p.x,p.y,p.z);brush.rotation.set(0,p.ry,p.rz);}
+let anim=null,camAnim=null;
+const ease=u=>u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2;
+function moveBrush(arc=0,dur=900){anim={a:cur(),b:pose(),t0:performance.now(),dur:reduce?1:dur,arc};}
+
+function camPreset(){
+  const W=new THREE.Vector3();
+  const hf=2*Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*camera.aspect);
+  if(st.view==='brush'){const t=new THREE.Vector3(0,36,0),d=Math.max(150,70/Math.tan(hf/2));return {t,p:t.clone().add(new THREE.Vector3(0.5,0.5,0.7).normalize().multiplyScalar(d))};}
+  if(st.view==='close'){
+    const s=st.side,x=(s?M.W-M.gx-M.gw/2:M.gx+M.gw/2)-M.W/2;
+    const t=new THREE.Vector3(x+(s?1:-1)*1.6,0.6,cutZ),d=Math.max(17,10.5/Math.tan(hf/2));
+    return {t,p:t.clone().add(new THREE.Vector3((s?-1:1)*0.28,0.3,1).normalize().multiplyScalar(d))};
+  }
+  const t=new THREE.Vector3(0,10,-5),dir=new THREE.Vector3(-0.18,0.78,0.6).normalize();
+  const dist=Math.max(470,(M.W*0.66)/Math.tan(hf/2));
+  return {t,p:t.clone().add(dir.multiplyScalar(dist))};
+}
+function moveCam(dur=1100){const b=camPreset();camAnim={pa:camera.position.clone(),ta:controls.target.clone(),pb:b.p,tb:b.t,t0:performance.now(),dur:reduce?1:dur};}
+
+function status(){
+  const side=st.side?'הימני':'השמאלי',lv=$('liftv'),s=$('status'),d=$('drop');
+  lv.textContent=`${(+st.lift).toFixed(st.lift<10?1:0)} מ״מ`;
+  if(st.view==='brush'){s.textContent=`המברשת הפוכה: ${HOLES.length} ראשים בדיוק בדוגמת החורים של הרשת.`;s.className='status';d.textContent='חזרה למחשב';return;}
+  const cut=st.view==='close'?' החתך עובר דרך מרכזי שורת חורים אחת.':'';
+  const seated=st.lift<0.05;
+  s.className=seated?'status ok':'status';
+  s.textContent=(seated?`יושבת על הרמקול ${side}: ${HOLES.length} ראשים בתוך ${HOLES.length} חורים, 0.8 מ״מ עומק.`:`מעל הרמקול ${side}, ${lv.textContent} מעל הרשת.`)+cut;
+  d.textContent=seated?'הרם':'הנח על הרמקול';
+}
+function setPressed(attr,val){document.querySelectorAll(`[data-${attr}]`).forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[attr]===String(val))));}
+function setView(v){
+  const was=st.view;st.view=v;setPressed('view',v);
+  machine.visible=v!=='brush';
+  controls.maxPolarAngle=v==='brush'?Math.PI:Math.PI*0.49;
+  setCut(v==='close');
+  if(v==='close'&&was!=='close'){st.lift=1.5;$('lift').value=st.lift;}
+  moveBrush(v==='brush'||was==='brush'?20:0,1100);moveCam();status();
 }
 
-function stats(){
-  const n=holes().list.length;
-  $('s1').textContent=n.toLocaleString('he-IL');
-  $('s2').textContent=(2*n).toLocaleString('he-IL');
-  $('s3').textContent=`${f((S.d-S.td)/2)} מ״מ`;
-  $('s4').textContent=`${f(S.gw)}×${f(S.gh)} מ״מ`;
-  const w=[];
-  if(S.td>=S.d)w.push('ראש המברשת רחב מהחור, הוא לא ייכנס. צריך ראש דק יותר.');
-  else if((S.d-S.td)/2<0.05)w.push('המרווח בין הראש לחור קטן מ-0.05 מ״מ, צפוף מדי לייצור.');
-  if(S.p<=S.d)w.push('המרווח בין החורים קטן מקוטר החור, החורים נוגעים זה בזה.');
-  if(S.dep>S.t+0.3)w.push('הראשים ארוכים בהרבה מעובי האלומיניום ועלולים לגעת ברשת הרמקול.');
-  $('warn').textContent=w.join(' ');
-  $('mname').textContent=MODELS[S.model].label;
-}
-
-function drawAll(){drawPlan();drawZoom();drawSec();stats();try{localStorage.setItem('macbrush',JSON.stringify(S));}catch(e){}}
-function fill(){KEYS.forEach(id=>{$(id).value=String(S[id]);});}
-
-KEYS.forEach(id=>$(id).addEventListener('input',e=>{
-  if(id==='model'){const M=MODELS[e.target.value];S.model=e.target.value;S.gw=M.gw;S.gh=M.gh;fill();}
-  else if(id==='stag')S.stag=+e.target.value;
-  else{const t=e.target,v=parseFloat(t.value);if(!isFinite(v)||v<+t.min||v>+t.max)return;S[id]=v;}
-  drawAll();
+$('lift').addEventListener('input',e=>{st.lift=+e.target.value;if(st.view==='brush')setView('over');anim=null;apply(pose());status();});
+$('drop').addEventListener('click',()=>{
+  if(st.view==='brush'){setView('over');return;}
+  st.lift=st.lift<0.05?20:0;$('lift').value=st.lift;moveBrush(0,st.lift?700:900);status();
+});
+document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
+document.querySelectorAll('[data-side]').forEach(b=>b.addEventListener('click',()=>{
+  const s=+b.dataset.side;if(s===st.side&&st.view!=='brush')return;
+  st.side=s;setPressed('side',s);
+  if(st.view==='brush'){setView('over');return;}
+  moveBrush(45,1700);if(st.view==='close')moveCam(1700);status();
 }));
-$('reset').addEventListener('click',()=>{const M=MODELS[S.model];S={model:S.model,gw:M.gw,gh:M.gh,...BASE};fill();drawAll();});
-$('lift').addEventListener('input',drawSec);
-document.querySelectorAll('[data-plan]').forEach(b=>b.addEventListener('click',()=>{
-  planMode=+b.dataset.plan;
-  document.querySelectorAll('[data-plan]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
-  const g=$('plan').querySelector('.br');if(g)g.setAttribute('style',brStyle());
-  $('plan').querySelectorAll('.nm').forEach((t,i)=>{t.textContent=NAMES[planMode][i];});
-}));
-document.querySelectorAll('[data-zoom]').forEach(b=>b.addEventListener('click',()=>{zoomMode=+b.dataset.zoom;document.querySelectorAll('[data-zoom]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));drawZoom();}));
-const ro=new ResizeObserver(()=>{drawPlan();drawZoom();drawSec();});
-['plan','zoom','sec'].forEach(id=>ro.observe($(id)));
-fill();drawAll();
+
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+const ro=new ResizeObserver(resize);ro.observe(stage);
+
+function loop(now){
+  if(anim){
+    const u=Math.min(1,(now-anim.t0)/anim.dur),k=ease(u),a=anim.a,b=anim.b;
+    apply({x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k+anim.arc*Math.sin(Math.PI*u),z:a.z+(b.z-a.z)*k,ry:a.ry+(b.ry-a.ry)*k,rz:a.rz+(b.rz-a.rz)*k});
+    if(u>=1)anim=null;
+  }
+  if(camAnim){
+    const u=Math.min(1,(now-camAnim.t0)/camAnim.dur),k=ease(u);
+    camera.position.lerpVectors(camAnim.pa,camAnim.pb,k);controls.target.lerpVectors(camAnim.ta,camAnim.tb,k);
+    if(u>=1)camAnim=null;
+  }
+  controls.update();renderer.render(scene,camera);requestAnimationFrame(loop);
 }
+
+requestAnimationFrame(()=>setTimeout(()=>{
+  buildMachine();buildBrush();resize();
+  cutZ=M.gy+ROWZ[ROWZ.length-3]-M.H/2+0.005;cutPlane.constant=cutZ;
+  apply(pose());const c=camPreset();camera.position.copy(c.p);controls.target.copy(c.t);
+  status();$('msg').hidden=true;$('hint').hidden=false;
+  window.__ready=true;requestAnimationFrame(loop);
+},30));
 </script>
 </body>
 </html>

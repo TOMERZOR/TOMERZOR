@@ -95,13 +95,17 @@ function json(data, status, cors) {
   });
 }
 
+// Raise this when the code that shapes an answer changes (which dictionary lines are sent, tidy, the checks) and no
+// prompt text does: old answers must not be served from the cache. On 2026-12-05 a dictionary fix went live and the
+// answer it fixed kept coming from the cache.
+const PIPELINE = "2";
 let versionMemo = null;
 async function promptVersion(env) {
   // Model and effort are part of the version: changing either must not serve answers cached under the old setting.
   // So is everything else that shapes an answer: the checker and the dictionary.
   const model = (env.ARSLATE_MODEL || DEFAULT_MODEL) + "@" + (env.ARSLATE_EFFORT || "low") + "@judge-" + (judgeOn(env) ? "on" : "off");
   if (!versionMemo || versionMemo.model !== model) {
-    versionMemo = { model, v: (await sha256([model, SYSTEM_PROMPT, JUDGE_PROMPT, LEXICON].join("\n"))).slice(0, 12) };
+    versionMemo = { model, v: (await sha256([model, PIPELINE, SYSTEM_PROMPT, JUDGE_PROMPT, LEXICON].join("\n"))).slice(0, 12) };
   }
   return versionMemo.v;
 }

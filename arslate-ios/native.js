@@ -13,7 +13,7 @@
   const Cap = window.Capacitor;
   if (!Cap || !Cap.isNativePlatform || !Cap.isNativePlatform()) return;
   const P = Cap.Plugins || {};
-  const CFG = Object.assign({ freePerDay: 5, perAd: 10, rewardedId: "", testing: true }, window.ARSLATE_NATIVE_CONFIG || {});
+  const CFG = Object.assign({ freePerDay: 3, perAd: 5, perNoAd: 2, rewardedId: "", testing: true }, window.ARSLATE_NATIVE_CONFIG || {});
   const PRIVACY_URL = "https://tomerzor.github.io/TOMERZOR/arslate/privacy.html";
 
   /* ---------- רטט ---------- */
@@ -139,14 +139,15 @@
       if (watched === "cancel") return false;                          // סגר לפני הסוף: בלי פרס
       if (watched === "fail") {
         // אין סרטון להציג: אפליקציה חדשה ש-AdMob עוד לא אישר, חוסם פרסומות, רשת חלשה.
-        // זו לא אשמת המשתמש, אז נותנים את התרגומים בכל זאת. השרת עדיין מגביל ל-DAILY_LIMIT ביום לכל IP.
+        // זו לא אשמת המשתמש, אז נותנים כמה תרגומים בכל זאת, אבל פחות מסרטון: אף אחד לא שילם עליהם.
+        // השרת עדיין מגביל ל-DAILY_LIMIT ביום לכל IP.
         await sheet({
           title: "אין סרטון כרגע",
-          body: `הפעם עלינו. קיבלת עוד ${CFG.perAd} תרגומים חכמים.`,
+          body: `הפעם עלינו. קיבלת עוד ${CFG.perNoAd} תרגומים חכמים.`,
           primary: "יאללה",
         });
       }
-      q = quota(); q.bonus += CFG.perAd;
+      q = quota(); q.bonus += watched === "fail" ? CFG.perNoAd : CFG.perAd;
     }
     q.used += 1;
     save("arslate.ai", q);

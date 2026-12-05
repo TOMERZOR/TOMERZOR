@@ -1,0 +1,80 @@
+// The code checks (src/check.js) and the dictionary lines (src/lexicon.js).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { problems, addedAddressTerms } from "../src/check.js";
+import { dictionaryLines, lexiconSize } from "../src/lexicon.js";
+import { EXAMPLES, ARSIT_EXAMPLES } from "../src/prompt.js";
+
+test("every example the owner wrote passes the checks", () => {
+  for (const [persona, list] of [["ars", EXAMPLES], ["arsit", ARSIT_EXAMPLES]]) {
+    for (const [plain, outs] of list) for (const v of outs.split("|")) assert.deepEqual(problems(plain, v.trim(), persona), [], `${plain} => ${v}`);
+  }
+});
+
+test("good rewrites pass", () => {
+  const good = [
+    ["שלום, מה שלומך?", "מה אומר אחי?"],
+    ["קניתי אוטו חדש", "הבאתי כלי חדש אחשלי"],
+    ["תביא לי מים בבקשה", "תביא לי מים כפרה עליך עשה טובה"],
+    ["הטכנאי אמר שיגיע בין 8 ל-12 ועדיין לא הגיע", "וואלה הטכנאי אמר שיגיע בין 8 ל-12 ועוד לא בא"],
+    ["האוטובוס מאחר", "האוטובוס תקוע אחשלי"],
+    ["לא", "אין מצב"],
+    ["Can you send me the invoice by tomorrow please?", "תשלח לי את החשבונית עד מחר כפרה עליך עשה טובה"],
+    ["אחי הקטן בא איתי", "אחי הקטן בא איתי אחשלי, סגור"],
+  ];
+  for (const [src, out] of good) assert.deepEqual(problems(src, out), [], `${src} => ${out}`);
+  assert.deepEqual(problems("אני מאחרת בעשר דקות, תזמיני לי קפה", "אני מאחרת בעשר דקות מאמי, תזמיני לי הפוך", "arsit"), []);
+});
+
+test("the slips the live model made are caught", () => {
+  const has = (src, out, re, persona) => assert.match(problems(src, out, persona).join(" ; "), re, `${src} => ${out}`);
+  // A visible self-correction, from the live server on 2026-12-05.
+  has("אני מצטער שלא עניתי, הייתי עסוק בעבודה כל היום", "סורי אחשלי, הייתי תקוע בעבודה כל היום ולא ענית... לא, לא הייתי פנוי, הייתי תקוע בעבודה כל היום", /"\.\.\."/);
+  has("אני מצטער שלא עניתי, הייתי עסוק בעבודה כל היום", "סורי אחשלי, הייתי תקוע בעבודה כל היום ולא ענית... לא, לא הייתי פנוי, הייתי תקוע בעבודה כל היום", /too long/);
+  // A dropped amount of time, same day.
+  has("אני מאחרת בעשר דקות, תזמיני לי קפה", "אני מאחרת בקטנה חיים שלי, תזמיני לי קפה כפרה עליך", /"עשר" from the original is missing/, "arsit");
+  has("הטכנאי אמר שיגיע בין 8 ל-12", "הטכנאי אמר שיגיע בין 8 לצהריים", /the number 12/);
+  has("השכן שלי משקר כל הזמן", "תכלס השכן שלי משקר", /"תכלס"/);
+  has("הבוס שלי מעצבן", "הבוס שלי מעלה לי את העצבים", /"בוס"/);
+  has("מה שלומך?", "מה קורה אחי, הכל טוב או מה?", /"או מה"/);
+  has("הרכב שלי עושה רעש מוזר", "הרכב שלי עושה רעש מוזר אחשלי", /only an address term added/);
+  has("הרכב שלי עושה רעש מוזר", "הרכב שלי עושה רעש מוזר", /unchanged/);
+  has("אני מאחר קצת", "אחשלי אני מאחר בקטנה יא מלך, נודר חביבי", /3 address terms/);
+  has("היי מה נשמע", "מה אומר אחשלי", /never says "אחשלי"/, "arsit");
+  has("שלום", "", /empty/);
+  has("שלום לך", "hello bro", /no Hebrew/);
+});
+
+test("an address term the original already had is not counted as added", () => {
+  assert.deepEqual(addedAddressTerms("אחי הקטן חולה", "אחי הקטן חולה רצח"), []);
+  assert.deepEqual(addedAddressTerms("אני מגיע", "אני מגיע אחשלי"), ["אחשלי"]);
+});
+
+test("dictionary lines: the owner's wordings for what the text holds", () => {
+  assert.ok(lexiconSize() > 1000);
+  const lines = dictionaryLines("קניתי אוטו חדש והוא ממש יפה");
+  assert.ok(lines.some((l) => l.startsWith("קניתי = הבאתי")), lines.join(" / "));
+  assert.ok(lines.includes("אוטו = כלי"));
+  assert.ok(lines.some((l) => l.startsWith("ממש יפה = ")), "the longer phrase wins over its words");
+  assert.ok(!lines.some((l) => l.startsWith("יפה = ")));
+  // A noun behind a prefix letter is found and listed by the noun.
+  assert.ok(dictionaryLines("הייתי עסוק בעבודה כל היום").some((l) => l.startsWith("עבודה = ")));
+  // A stand-alone line only when it is the whole text.
+  assert.ok(dictionaryLines("לא").some((l) => l.startsWith("לא = ") && l.includes("אין מצב")));
+  // Her lines win for her.
+  assert.ok(dictionaryLines("זה מצחיק", "arsit").some((l) => l.includes("אני פיפי, אני מתה")));
+  assert.deepEqual(dictionaryLines("Can you send me the invoice?"), []);
+  assert.deepEqual(dictionaryLines(""), []);
+});
+
+test("dictionary lines never carry the address slot and stay short", () => {
+  const texts = [...EXAMPLES, ...ARSIT_EXAMPLES].map(([plain]) => plain);
+  for (const t of texts) for (const persona of ["ars", "arsit"]) {
+    const lines = dictionaryLines(t, persona);
+    assert.ok(lines.length <= 12);
+    for (const l of lines) {
+      assert.ok(!l.includes("{A}") && !/[<>]/.test(l), l);
+      assert.ok(l.split(" = ")[1].split(" | ").length <= 4, l);
+    }
+  }
+});

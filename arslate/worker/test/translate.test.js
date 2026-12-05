@@ -4,9 +4,9 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import worker, { cleanText, answerText } from "../src/index.js";
-import { SYSTEM_PROMPT, EXAMPLES, ARSIT_EXAMPLES } from "../src/prompt.js";
+import { SYSTEM_PROMPT, JUDGE_PROMPT, EXAMPLES, ARSIT_EXAMPLES } from "../src/prompt.js";
 
-let reply = null; // what the fake Claude answers next
+let reply = null; // what the fake Claude answers next: a message, or a function of the request body that returns one
 const seen = []; // request bodies it received
 let server, baseURL;
 
@@ -15,9 +15,10 @@ before(async () => {
     let raw = "";
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
-      seen.push({ path: req.url, headers: req.headers, body: JSON.parse(raw || "{}") });
+      const body = JSON.parse(raw || "{}");
+      seen.push({ path: req.url, headers: req.headers, body });
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify(reply));
+      res.end(JSON.stringify(typeof reply === "function" ? reply(body) : reply));
     });
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -46,10 +47,20 @@ function post(body, { origin = "https://tomerzor.github.io", type = "application
 }
 
 class MemoryKV {
-  constructor() { this.map = new Map(); }
+  constructor() { this.map = new Map(); this.ttl = new Map(); }
   async get(k) { return this.map.has(k) ? this.map.get(k) : null; }
-  async put(k, v) { this.map.set(k, v); }
+  async put(k, v, opts) { this.map.set(k, v); this.ttl.set(k, opts && opts.expirationTtl); }
 }
+
+const isJudge = (body) => body.system[0].text === JUDGE_PROMPT;
+/** A fake Claude that gives the rewrites in order and, to the checker, the verdicts in order (default: ok). */
+function script(rewrites, verdicts = []) {
+  let r = 0, v = 0;
+  return (body) => isJudge(body)
+    ? message(JSON.stringify(verdicts[v++] || { ok: true, problem: "" }))
+    : message(JSON.stringify({ text: rewrites[Math.min(r++, rewrites.length - 1)] }));
+}
+const DAY = 86400;
 
 test("the system prompt carries every example", () => {
   assert.ok(EXAMPLES.length >= 50);
@@ -65,7 +76,8 @@ test("translates on Haiku with a cached system prompt and a JSON answer", async 
   const res = await worker.fetch(post({ text: "שלום, מה שלומך?" }), env());
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("access-control-allow-origin"), "https://tomerzor.github.io");
-  assert.deepEqual(await res.json(), { text: "מה אומר אחי?", model: "claude-haiku-5-5" });
+  assert.deepEqual(await res.json(), { text: "מה אומר אחי?", model: "claude-haiku-5-5", quality: "clean" });
+  assert.equal(seen.length, 1, "without ARSLATE_JUDGE there is no checker call");
   const { body, path } = seen[0];
   assert.match(path, /\/v1\/messages/);
   assert.equal(body.model, "claude-haiku-5-5");
@@ -76,6 +88,7 @@ test("translates on Haiku with a cached system prompt and a JSON answer", async 
   assert.deepEqual(body.system[0].cache_control, { type: "ephemeral" });
   assert.equal(body.system[0].text, SYSTEM_PROMPT);
   assert.match(body.messages[0].content, /^<persona>ערס<\/persona>\n<text>\nשלום, מה שלומך\?\n<\/text>/);
+  assert.match(body.messages[0].content, /<dictionary>\n[^<]*מה שלומך = מה אומר[^<]*<\/dictionary>/, "the owner's wording for the phrase goes with the text");
   assert.ok(!("thinking" in body) && !("temperature" in body));
 });
 
@@ -167,6 +180,72 @@ test("the website and the app have separate daily limits", async () => {
   const app = { origin: "capacitor://localhost" };
   for (const t of ["שלוש", "ארבע", "חמש"]) assert.equal((await worker.fetch(post({ text: t }, app), e)).status, 200);
   assert.equal((await worker.fetch(post({ text: "שש" }, app), e)).status, 429);
+});
+
+test("an answer that passes is read once by the checker and cached for a month", async () => {
+  const kv = new MemoryKV();
+  reply = script(["הבאתי כלי חדש אחשלי"]);
+  seen.length = 0;
+  const res = await worker.fetch(post({ text: "קניתי אוטו חדש" }), env({ ARSLATE_KV: kv, ARSLATE_JUDGE: "on" }));
+  assert.deepEqual(await res.json(), { text: "הבאתי כלי חדש אחשלי", model: "claude-haiku-5-5", quality: "clean" });
+  assert.equal(seen.length, 2);
+  const j = seen[1].body;
+  assert.ok(isJudge(j));
+  assert.deepEqual(j.system[0].cache_control, { type: "ephemeral" });
+  assert.equal(j.output_config.effort, "low");
+  assert.deepEqual(j.output_config.format.schema.required, ["ok", "problem"]);
+  assert.match(j.messages[0].content, /<original>\nקניתי אוטו חדש\n<\/original>\n<rewrite>\nהבאתי כלי חדש אחשלי\n<\/rewrite>/);
+  assert.deepEqual([...kv.ttl.values()].filter(Boolean).filter((t) => t >= DAY * 7), [30 * DAY]);
+});
+
+test("an answer that fails a code check gets one retry that is told why", async () => {
+  const kv = new MemoryKV();
+  reply = script(["הטכנאי אמר שיגיע בבוקר ועוד לא בא אחשלי", "הטכנאי אמר שיגיע בין 8 ל-12 ועוד לא בא"]);
+  seen.length = 0;
+  const res = await worker.fetch(post({ text: "הטכנאי אמר שיגיע בין 8 ל-12 ועדיין לא הגיע" }), env({ ARSLATE_KV: kv, ARSLATE_JUDGE: "on" }));
+  assert.deepEqual(await res.json(), { text: "הטכנאי אמר שיגיע בין 8 ל-12 ועוד לא בא", model: "claude-haiku-5-5", quality: "retried" });
+  assert.equal(seen.length, 2, "code found the problem, so the checker was not asked; the retry is checked by code only");
+  const retry = seen[1].body.messages[0].content;
+  assert.match(retry, /<rejected>\nהטכנאי אמר שיגיע בבוקר ועוד לא בא אחשלי\n<\/rejected>/);
+  assert.match(retry, /<reasons>\n- the number 8 from the original is missing\n- the number 12 from the original is missing\n<\/reasons>/);
+  assert.equal(seen[1].body.system[0].text, SYSTEM_PROMPT, "the retry reads the same cached instructions");
+  assert.ok([...kv.ttl.values()].includes(7 * DAY), "a retried answer is kept a week");
+});
+
+test("the checker's objection is passed to the retry", async () => {
+  reply = script(["הטכנאי עדיין לא הגיע אחשלי, מה הסיפור?", "וואלה הטכנאי עדיין לא הגיע"], [{ ok: false, problem: 'Added: the original asks nothing, remove "מה הסיפור?".' }]);
+  seen.length = 0;
+  const res = await worker.fetch(post({ text: "הטכנאי עדיין לא הגיע" }), env({ ARSLATE_JUDGE: "on" }));
+  assert.deepEqual(await res.json(), { text: "וואלה הטכנאי עדיין לא הגיע", model: "claude-haiku-5-5", quality: "retried" });
+  assert.equal(seen.length, 3, "rewrite, checker, retry");
+  assert.match(seen[2].body.messages[0].content, /<reasons>\n- Added: the original asks nothing, remove "מה הסיפור\?"\.\n<\/reasons>/);
+});
+
+test("a retry that is no better keeps the first answer and caches it for a day only", async () => {
+  const kv = new MemoryKV();
+  reply = script(["תכלס השכן שלי מחרטט כל הזמן", "תכלס השכן שלי מזיין את המוח"]);
+  seen.length = 0;
+  const res = await worker.fetch(post({ text: "השכן שלי משקר כל הזמן" }), env({ ARSLATE_KV: kv, ARSLATE_JUDGE: "on" }));
+  assert.deepEqual(await res.json(), { text: "תכלס השכן שלי מחרטט כל הזמן", model: "claude-haiku-5-5", quality: "flagged" });
+  assert.equal(seen.length, 2, "one retry, never a second");
+  assert.ok([...kv.ttl.values()].includes(DAY));
+});
+
+test("a checker that answers nonsense or fails never blocks an answer", async () => {
+  reply = (body) => (isJudge(body) ? message("not json at all") : message(JSON.stringify({ text: "הבאתי כלי חדש" })));
+  seen.length = 0;
+  const res = await worker.fetch(post({ text: "קניתי אוטו חדש" }), env({ ARSLATE_JUDGE: "on" }));
+  assert.deepEqual(await res.json(), { text: "הבאתי כלי חדש", model: "claude-haiku-5-5", quality: "clean" });
+  assert.equal(seen.length, 2);
+});
+
+test("the checker setting is part of the cache version", async () => {
+  const kv = new MemoryKV();
+  reply = script(["אש"]);
+  seen.length = 0;
+  await worker.fetch(post({ text: "מעולה" }), env({ ARSLATE_KV: kv }));
+  await worker.fetch(post({ text: "מעולה" }), env({ ARSLATE_KV: kv, ARSLATE_JUDGE: "on" }));
+  assert.equal(seen.length, 3, "an answer cached without the checker is not served once the checker is on");
 });
 
 test("health reports the setup", async () => {

@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
   push:
     branches: [claude/playwright-mcp-add-8e6qct]
-    paths: ["arslate/worker/**", "arslate/examples.js", ".github/workflows/arslate-api.yml"]
+    paths: ["arslate/worker/**", "arslate/examples.js", "arslate/lexicon.js", ".github/workflows/arslate-api.yml"]
 
 concurrency:
   group: arslate-api
@@ -90,10 +90,11 @@ jobs:
         run: |
           while IFS='|' read -r persona text; do
             body=$(jq -nc --arg t "$text" --arg p "$persona" '{text: $t, persona: $p}')
-            # Sent as the app (its origin has the larger daily limit); the last column is the seconds the answer took.
+            # Sent as the app (its origin has the larger daily limit). In brackets: how the answer did in its check
+            # (clean / retried / flagged, or "cached" when it came from the cache) and the seconds it took.
             out=$(curl -sS -w '\n%{time_total}' -X POST "$API_URL/api/translate" -H 'content-type: application/json' \
               -H 'origin: capacitor://localhost' --data "$body")
-            echo "[$persona] $text  =>  $(echo "$out" | sed '$d' | jq -r '.text // .error')  ($(echo "$out" | tail -1)s)"
+            echo "[$persona] $text  =>  $(echo "$out" | sed '$d' | jq -r '.text // .error')  ($(echo "$out" | sed '$d' | jq -r '.quality // (if .cached then "cached" else "-" end)'), $(echo "$out" | tail -1)s)"
           done <<'EOF_SAMPLES'
           ars|שלום, מה שלומך?
           ars|קניתי אוטו חדש והוא ממש יפה

@@ -1,19 +1,30 @@
 // ArsLate API (Cloudflare Worker). Routes:
 //   GET  /api/health      what this deployment can do
-//   POST /api/translate   {text, previous?, persona?: "ars" | "arsit"} -> {text, model}
+//   POST /api/translate   {text, previous?, persona?: "ars" | "arsit"} -> {text, model, quality}
+//                         quality: "clean" (passed its check), "retried" (the second try passed), "flagged" (did not pass)
 //
 // Bindings (all optional except the key): ANTHROPIC_API_KEY (secret),
 // ARSLATE_KV (KV namespace for caching and daily limits), ALLOWED_ORIGINS,
-// DAILY_LIMIT, DAILY_LIMIT_WEB, APP_ORIGINS, ARSLATE_MODEL, ARSLATE_EFFORT.
+// DAILY_LIMIT, DAILY_LIMIT_WEB, APP_ORIGINS, ARSLATE_MODEL, ARSLATE_EFFORT, ARSLATE_JUDGE ("on" / "off").
 // The site falls back to its offline dictionary whenever this API says no.
+//
+// Every answer is checked before it goes out: by code (check.js) and, when ARSLATE_JUDGE is "on", by a second short
+// call that compares the meaning (JUDGE_PROMPT). A failed answer gets one retry that is told what was wrong.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { SYSTEM_PROMPT, userMessage } from "./prompt.js";
+import { SYSTEM_PROMPT, JUDGE_PROMPT, userMessage, judgeMessage } from "./prompt.js";
+import { LEXICON, dictionaryLines } from "./lexicon.js";
+import { problems } from "./check.js";
 
 export const DEFAULT_MODEL = "claude-haiku-5-5";
 const MAX_CHARS = 600;
 // A translation costs money once; the same sentence asked again within a month costs nothing.
-const CACHE_TTL = 60 * 60 * 24 * 30;
+// An answer that needed its retry is kept a week, and one that still failed a check a day, so it gets another try soon.
+const DAY = 60 * 60 * 24;
+const CACHE_TTL = { clean: 30 * DAY, retried: 7 * DAY, flagged: DAY };
+// The site gives up on the API after 12 seconds. A retry starts only while there is time for it to finish.
+const RETRY_UNTIL_MS = 6000;
+const ANSWER_BY_MS = 11500;
 // Models that accept the server-side refusal fallback (`fallbacks: "default"`). Haiku has none: a refusal
 // falls back to the site's offline dictionary instead.
 const FALLBACK_MODELS = new Set(["claude-opus-5-5", "claude-opus-5", "claude-fable-5-1", "claude-sonnet-5-5"]);
@@ -22,6 +33,16 @@ const ANSWER_SCHEMA = {
   type: "object",
   properties: { text: { type: "string", description: "The rewritten message only, in Hebrew." } },
   required: ["text"],
+  additionalProperties: false,
+};
+
+const VERDICT_SCHEMA = {
+  type: "object",
+  properties: {
+    ok: { type: "boolean", description: "true when the rewrite is acceptable." },
+    problem: { type: "string", description: "Empty when ok. Otherwise one short English sentence naming what is wrong." },
+  },
+  required: ["ok", "problem"],
   additionalProperties: false,
 };
 
@@ -71,8 +92,11 @@ function json(data, status, cors) {
 let versionMemo = null;
 async function promptVersion(env) {
   // Model and effort are part of the version: changing either must not serve answers cached under the old setting.
-  const model = (env.ARSLATE_MODEL || DEFAULT_MODEL) + "@" + (env.ARSLATE_EFFORT || "low");
-  if (!versionMemo || versionMemo.model !== model) versionMemo = { model, v: (await sha256(model + "\n" + SYSTEM_PROMPT)).slice(0, 12) };
+  // So is everything else that shapes an answer: the checker and the dictionary.
+  const model = (env.ARSLATE_MODEL || DEFAULT_MODEL) + "@" + (env.ARSLATE_EFFORT || "low") + "@judge-" + (judgeOn(env) ? "on" : "off");
+  if (!versionMemo || versionMemo.model !== model) {
+    versionMemo = { model, v: (await sha256([model, SYSTEM_PROMPT, JUDGE_PROMPT, LEXICON].join("\n"))).slice(0, 12) };
+  }
   return versionMemo.v;
 }
 
@@ -117,19 +141,25 @@ export function cleanText(value) {
   return value.normalize("NFC").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, " ").replace(/[ \t]+/g, " ").trim();
 }
 
-export async function translate({ text, previous, persona, env }) {
-  const client = new Anthropic({
+const judgeOn = (env) => env.ARSLATE_JUDGE === "on";
+
+function claude(env, options) {
+  return new Anthropic({
     apiKey: env.ANTHROPIC_API_KEY,
     ...(env.ANTHROPIC_BASE_URL ? { baseURL: env.ANTHROPIC_BASE_URL } : {}),
-    maxRetries: 1,
-    timeout: 20_000,
+    ...options,
   });
+}
+
+/** One rewrite. `extra` is passed to userMessage (dictionary lines; on the retry, the rejected rewrite and why). */
+export async function translate({ text, previous, persona, env, extra, timeout = 20_000, maxRetries = 1 }) {
+  const client = claude(env, { maxRetries, timeout });
   const model = env.ARSLATE_MODEL || DEFAULT_MODEL;
   const msg = await client.beta.messages.create({
     model,
     max_tokens: 4000,
     system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
-    messages: [{ role: "user", content: userMessage(text, previous, persona) }],
+    messages: [{ role: "user", content: userMessage(text, previous, persona, extra) }],
     // The answer comes back as {"text": "..."}: no preamble, quotes or alternatives can slip around it.
     output_config: { effort: env.ARSLATE_EFFORT || "low", format: { type: "json_schema", schema: ANSWER_SCHEMA } },
     ...(FALLBACK_MODELS.has(model) ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" } : {}),
@@ -137,6 +167,71 @@ export async function translate({ text, previous, persona, env }) {
   if (msg.stop_reason === "refusal") return { refused: true, model: msg.model, usage: msg.usage };
   const out = answerText(msg.content.filter((b) => b.type === "text").map((b) => b.text).join(""));
   return { text: out, model: msg.model, usage: msg.usage, truncated: msg.stop_reason === "max_tokens" };
+}
+
+/**
+ * Asks the checker whether `rewrite` keeps what `text` says. Never throws: when the call fails, times out or answers
+ * something unreadable, the rewrite passes ({ok: true, skipped: true}), so the checker can only ever cost a retry.
+ */
+export async function judge({ text, rewrite, persona, env, timeout = 6000 }) {
+  try {
+    const msg = await claude(env, { maxRetries: 0, timeout }).beta.messages.create({
+      model: env.ARSLATE_MODEL || DEFAULT_MODEL,
+      max_tokens: 1000,
+      system: [{ type: "text", text: JUDGE_PROMPT, cache_control: { type: "ephemeral" } }],
+      messages: [{ role: "user", content: judgeMessage(text, rewrite, persona) }],
+      output_config: { effort: "low", format: { type: "json_schema", schema: VERDICT_SCHEMA } },
+    });
+    const v = JSON.parse(msg.content.filter((b) => b.type === "text").map((b) => b.text).join(""));
+    if (v && v.ok === false && typeof v.problem === "string" && v.problem.trim()) return { ok: false, problem: v.problem.trim().slice(0, 300), usage: msg.usage };
+    if (v && v.ok === true) return { ok: true, usage: msg.usage };
+  } catch (e) {}
+  return { ok: true, skipped: true };
+}
+
+/** What is wrong with a rewrite: the code checks first, and the checker only when those found nothing. */
+async function review({ text, rewrite, persona, env, timeout }) {
+  const found = problems(text, rewrite, persona);
+  if (found.length || !judgeOn(env)) return { reasons: found, judge: judgeOn(env) ? "not_asked" : "off" };
+  const v = await judge({ text, rewrite, persona, env, timeout });
+  return { reasons: v.ok ? [] : [v.problem], judge: v.skipped ? "skipped" : v.ok ? "ok" : "failed", usage: v.usage };
+}
+
+/**
+ * A rewrite that has been checked, with one retry when the check fails.
+ * Returns the translate() result of the answer to send, plus `quality`: "clean" (passed), "retried" (the retry
+ * passed) or "flagged" (still has a problem; it is sent anyway, since a flawed answer beats none), and `log`.
+ */
+export async function checkedTranslate({ text, previous, persona, env }) {
+  const started = Date.now();
+  const left = () => ANSWER_BY_MS - (Date.now() - started);
+  const dictionary = dictionaryLines(text, persona);
+  const first = await translate({ text, previous, persona, env, extra: { dictionary } });
+  const log = { dictionary: dictionary.length, usage: [first.usage] };
+  if (first.refused || !first.text || first.truncated) return { ...first, quality: "flagged", log };
+
+  const r1 = await review({ text, rewrite: first.text, persona, env, timeout: Math.min(6000, Math.max(1500, left() - 3000)) });
+  Object.assign(log, { judge: r1.judge, reasons: r1.reasons });
+  if (r1.usage) log.usage.push(r1.usage);
+  if (!r1.reasons.length) return { ...first, quality: "clean", log };
+  if (Date.now() - started > RETRY_UNTIL_MS) return { ...first, quality: "flagged", log };
+
+  log.retried = true;
+  let second = null;
+  try {
+    second = await translate({
+      text, previous, persona, env,
+      extra: { dictionary, rejected: { text: first.text, reasons: r1.reasons } },
+      timeout: Math.max(2000, left()), maxRetries: 0,
+    });
+  } catch (e) {}
+  if (!second || second.refused || !second.text || second.truncated) return { ...first, quality: "flagged", log };
+  log.usage.push(second.usage);
+  // The retry is checked by code only: a second opinion from the checker would cost another call and more waiting.
+  const r2 = problems(text, second.text, persona);
+  log.retry_reasons = r2;
+  if (r2.length >= r1.reasons.length) return { ...first, quality: "flagged", log };
+  return { ...second, quality: r2.length ? "flagged" : "retried", log };
 }
 
 async function handleTranslate(request, env, cors) {
@@ -166,14 +261,23 @@ async function handleTranslate(request, env, cors) {
   }
   if (!(await takeQuota(env, request))) return json({ error: "daily_limit" }, 429, cors);
 
-  const res = await translate({ text, previous, persona, env });
-  // One line per translation for cost tracking (wrangler tail / Workers logs).
-  const u = res.usage || {};
-  console.log(JSON.stringify({ event: "translate", persona, model: res.model, chars: text.length, refused: Boolean(res.refused), input_tokens: u.input_tokens, output_tokens: u.output_tokens, cache_read: u.cache_read_input_tokens }));
+  const started = Date.now();
+  const res = await checkedTranslate({ text, previous, persona, env });
+  // One line per translation for cost and quality tracking (wrangler tail / Workers logs): the token counts are summed
+  // over every call this translation made (the rewrite, the checker, the retry). Only counts are logged: the reasons
+  // themselves quote words of the text, and the privacy page promises the text is never written to the log.
+  const sum = (k) => res.log.usage.reduce((n, u) => n + ((u && u[k]) || 0), 0);
+  console.log(JSON.stringify({
+    event: "translate", persona, model: res.model, chars: text.length, refused: Boolean(res.refused),
+    input_tokens: sum("input_tokens"), output_tokens: sum("output_tokens"), cache_read: sum("cache_read_input_tokens"),
+    calls: res.log.usage.length, quality: res.quality, judge: res.log.judge, retried: Boolean(res.log.retried),
+    problems: (res.log.reasons || []).length, retry_problems: res.log.retry_reasons ? res.log.retry_reasons.length : undefined,
+    dictionary: res.log.dictionary, ms: Date.now() - started,
+  }));
   if (res.refused) return json({ error: "refused" }, 422, cors);
   if (!res.text || res.truncated) return json({ error: "no_text" }, 502, cors);
-  if (cacheKey) await env.ARSLATE_KV.put(cacheKey, res.text, { expirationTtl: CACHE_TTL });
-  return json({ text: res.text, model: res.model }, 200, cors);
+  if (cacheKey) await env.ARSLATE_KV.put(cacheKey, res.text, { expirationTtl: CACHE_TTL[res.quality] });
+  return json({ text: res.text, model: res.model, quality: res.quality }, 200, cors);
 }
 
 export default {
@@ -192,6 +296,7 @@ export default {
             cache: Boolean(env.ARSLATE_KV),
             daily_limit: dailyLimit(env, "app") || null,
             daily_limit_web: dailyLimit(env, "web") || null,
+            checker: judgeOn(env),
           },
           200,
           cors,

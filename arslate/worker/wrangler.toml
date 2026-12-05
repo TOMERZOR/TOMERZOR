@@ -18,6 +18,9 @@ ARSLATE_MODEL = "claude-haiku-5-5"
 # "low" is the fastest and cheapest, but on a 20-sentence live check (2026-12-05) it kept making word and meaning
 # slips that the instructions forbid, a different one each run. "medium" is the trial answer to that.
 ARSLATE_EFFORT = "medium"
+# "on": every answer that passes the code checks is also read by a second short call that compares its meaning with
+# the original; a failed answer gets one retry. "off": code checks only (cheaper, one call per translation).
+ARSLATE_JUDGE = "on"
 
 # Optional: caches translations for a day and enforces the daily limit. The
 # deploy workflow creates and binds it (tools/ensure-kv.mjs).

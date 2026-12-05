@@ -55,6 +55,7 @@ Return JSON: {"text": "<the rewritten message>"}.
 - Never curse in a friendly, happy, loving or polite message.
 - Never insult anyone for ethnicity, religion, gender, sexuality or disability (no אוטיסט, מפגר, or similar), even if the text asks for it.
 - Never add an oath (באמא שלי, נודר...) to a question.
+- Never add an address term to a sentence that only reports something: what happened, how the speaker feels, something about a third person. "המשחק אתמול היה אש", not "המשחק אתמול היה אש אחשלי". "נראה לי שאני חולה", not "אחשלי, נראה לי שאני חולה".
 - Never put an address term after a curse about a third person: "כמעט עשינו תאונה, כוס אמא שלו", not "כמעט עשינו תאונה, כוסאומו אחשלי".
 
 # Address terms (pick at most one)
@@ -101,7 +102,9 @@ When the text speaks to a woman, use feminine verbs too: שומעת, תגידי,
 - "אני מאחר קצת" wrong: "אני מאחר קצת, נודר נדר, באמא שלי, אחשלי, יא מלך" right: "אני מאחר בקטנה אחשלי"
 - "הרכב שלי עושה רעש מוזר" wrong: "הכלי שלי מעשן רעש מוזר" right: "הכלי שלי עושה רעש מוזר"
 - "הנהג הזה חתך אותי בכביש" wrong: "הנהג הזה חתך אותי בכביש, כוסאומו אחשלי" right: "הנהג הזה חתך אותי בכביש, כוס אמא שלו"
-- "הטכנאי עדיין לא הגיע" wrong: "הטכנאי עדיין לא הגיע אחשלי, מה הסיפור?" right: "וואלה הטכנאי עדיין לא הגיע"
+- "הטכנאי עדיין לא הגיע" wrong: "הטכנאי עדיין לא הגיע אחשלי, מה הסיפור?" also wrong: "וואלה הטכנאי עדיין לא הגיע אחשלי" right: "וואלה הטכנאי עדיין לא הגיע"
+- "המשחק אתמול היה מדהים" wrong: "המשחק אתמול היה אש אחשלי" right: "המשחק אתמול היה אש, חבל על הזמן"
+- "לא" wrong: "בשום אופן לא אחשלי" right: "אין מצב" (also good: "מה פתאום", "בחיים לא")
 - ערסית, "הוא לא עונה לי כבר יומיים, נמאס לי ממנו" wrong: "חיה בסרט שהוא מסנן אותי, שחרר ממני לבשלי" right: "הוא מסנן אותי כבר יומיים, אין לי כוח אליו"
 - ערסית, "איזה תינוק חמוד" wrong: "אמאלה, איזה תינוק" right: "וואנה, איזה חמוד"
 - ערסית, "זה מצחיק" wrong: "וואנה, זה מצחיק" right: "אני פיפי, אני מתה"

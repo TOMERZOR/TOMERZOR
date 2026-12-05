@@ -12,10 +12,10 @@ cpSync("../terutzim-retro", "www", {
 copyFileSync("native.js", "www/native.js");
 
 const html = readFileSync("www/index.html", "utf8");
-const marker = '<script src="js/engine.js?v=1"></script>';
-if (!html.includes(marker)) throw new Error("index.html changed: can't find the engine.js script tag");
+const marker = /<script src="js\/engine\.js[^"]*"><\/script>/;
+if (!marker.test(html)) throw new Error("index.html changed: can't find the engine.js script tag");
 writeFileSync("www/index.html", html
-  .replace(marker, `<script src="native.js"></script>\n${marker}`)
+  .replace(marker, (tag) => `<script src="native.js"></script>\n${tag}`)
   // the app is the install, so no web manifest / PWA prompts inside it
   .replace(/<link rel="manifest"[^>]*>\n?/, ""));
 

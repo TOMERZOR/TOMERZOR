@@ -127,7 +127,54 @@
       else if (++tries > 40) root.clearInterval(iv);
     }, 50);
   }
-  function haptic(pattern) { try { if (!muted && root.navigator.vibrate) root.navigator.vibrate(pattern); } catch (e) {} }
+  // ---------- רטט ----------
+  // המשחק מבקש רטט לפי שם של רגע ("ok3", "no", "tick"), וכאן הוא מתורגם למה שהמכשיר יודע לעשות:
+  //   1. באפליקציית האייפון: רטט אמיתי דרך window.TRNative.haptic (מוגדר ב-terutzim-ios/native.js).
+  //   2. בדפדפן שתומך ב-navigator.vibrate (אנדרואיד): תבנית באלפיות שנייה, רטט/הפסקה/רטט.
+  //   3. בספארי באייפון אין vibrate. שם מנסים טריק: לחיצה על מתג נסתר נותנת "תיק" קטן במכשירים שתומכים בזה.
+  // הרטט לא תלוי בכפתור ההשתקה של הצלילים.
+  var PATTERNS = {
+    tap: 8,                                  // לחיצה על כפתור
+    ask: 14,                                 // בקשה חדשה הופיעה
+    tick: 10,                                // 5 ו-4 שניות לסוף
+    last: 22,                                // 3, 2, 1
+    no: [35, 45, 35],                        // התירוץ נדחה
+    ok1: 18, ok2: 26, ok3: [24, 34, 30],     // התירוץ התקבל, לפי רמה
+    ok4: [30, 40, 30, 40, 60],
+    ok5: [40, 40, 40, 40, 40, 40, 140],
+    lose: [90, 60, 90],                      // נגמר הזמן
+    end: 40,                                 // סוף הסבב
+    best: [30, 50, 30, 50, 140]              // שיא חדש
+  };
+  var IOS_TICKS = { no: 2, ok3: 2, ok4: 2, ok5: 3, lose: 2, best: 3 };
+  var isIOS = /iP(hone|ad|od)/.test(root.navigator.userAgent || "") || (/Mac/.test(root.navigator.platform || "") && root.navigator.maxTouchPoints > 1);
+  var iosLabel = null, iosOff = false;
+  function iosTick() {
+    var doc = root.document, was = doc.activeElement;
+    if (!iosLabel) {
+      iosLabel = doc.createElement("label");
+      iosLabel.setAttribute("aria-hidden", "true");
+      iosLabel.style.cssText = "position:fixed;left:-200px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden";
+      var box = doc.createElement("input");
+      box.type = "checkbox"; box.setAttribute("switch", ""); box.tabIndex = -1;
+      iosLabel.appendChild(box);
+      doc.body.appendChild(iosLabel);
+    }
+    iosLabel.click();
+    // אם הטריק גונב את הפוקוס משדה ההקלדה (המקלדת הייתה נסגרת), מחזירים אותו ומפסיקים להשתמש בו.
+    if (was && doc.activeElement !== was) { iosOff = true; try { was.focus(); } catch (e) {} }
+  }
+  function haptic(kind) {
+    try {
+      var N = root.TRNative;
+      if (N && N.haptic) { N.haptic(kind); return; }
+      if (root.navigator.vibrate) { root.navigator.vibrate(PATTERNS[kind] != null ? PATTERNS[kind] : 10); return; }
+      if (!isIOS || iosOff) return;
+      var n = IOS_TICKS[kind] || 1, i = 1;
+      iosTick();
+      for (; i < n; i++) root.setTimeout(function () { if (!iosOff) iosTick(); }, i * 90);
+    } catch (e) {}
+  }
 
   root.TRSfx = {
     CLIPS: CLIPS, ROLES: ROLES, DEFAULT_MAP: DEFAULT_MAP,

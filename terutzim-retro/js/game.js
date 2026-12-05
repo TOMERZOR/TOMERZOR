@@ -111,10 +111,10 @@
     app.classList.toggle("tz-nocrt", !state.crt);
     S.setMuted(state.mute);
   }
-  function toggleMute() { state.mute = !state.mute; save(); renderToggles(); if (!state.mute) { S.unlock(); S.play("ok"); } }
+  function toggleMute() { state.mute = !state.mute; save(); renderToggles(); S.haptic("tap"); if (!state.mute) { S.unlock(); S.play("ok"); } }
   $("tz-mute").addEventListener("click", toggleMute);
   $("tz-mute2").addEventListener("click", function () { toggleMute(); if (phase !== "idle") input.focus(); });
-  $("tz-crt-btn").addEventListener("click", function () { state.crt = !state.crt; save(); renderToggles(); });
+  $("tz-crt-btn").addEventListener("click", function () { state.crt = !state.crt; save(); renderToggles(); S.haptic("tap"); });
 
   // ---------- מסך פתיחה ----------
   function goTitle() {
@@ -133,14 +133,15 @@
   });
   var sheetThenStart = false;
   function openSheet(thenStart) { sheetThenStart = !!thenStart; $("tz-sheet-go").textContent = thenStart ? "יאללה" : "הבנתי"; $("tz-sheet").hidden = false; }
-  $("tz-how").addEventListener("click", function () { S.unlock(); S.play("next"); openSheet(false); });
+  $("tz-how").addEventListener("click", function () { S.unlock(); S.play("next"); S.haptic("tap"); openSheet(false); });
   $("tz-sheet-go").addEventListener("click", function () {
     $("tz-sheet").hidden = true;
+    S.haptic("tap");
     state.seenHow = true; save();
     if (sheetThenStart) startRound(); else S.play("next");
   });
   $("tz-start").addEventListener("click", function () {
-    S.unlock();
+    S.unlock(); S.haptic("tap");
     if (!state.seenHow) { S.play("next"); openSheet(true); return; }
     startRound();
   });
@@ -201,6 +202,7 @@
     $("tz-who").textContent = ch.name;
     $("tz-count").textContent = ltr(num(idx + 1) + "/" + num(round.length));
     typeOut(q.text);
+    S.haptic("ask");
     say("");
     setPip(idx, null);
     input.value = "";
@@ -225,7 +227,7 @@
       lastSecs = secs;
       $("tz-secs").textContent = num(secs);
       $("tz-timer").setAttribute("data-s", secs <= 5 ? "hot" : secs <= 10 ? "warn" : "ok");
-      if (secs <= 5 && secs > 0 && now >= previewEnd) S.play("tick");
+      if (secs <= 5 && secs > 0 && now >= previewEnd) { S.play("tick"); S.haptic(secs <= 3 ? "last" : "tick"); }
     }
     if (now >= deadline) timeUp();
   }
@@ -237,7 +239,7 @@
     if (!text) return;
     var res = E.judge(q, text);
     if (!res.ok) {
-      S.play("no"); S.haptic(60);
+      S.play("no"); S.haptic("no");
       scene.reject();
       say(pick(REJECT), "tz-say-bad");
       input.value = "";
@@ -273,7 +275,7 @@
     var from = score; score += res.points;
     setPip(idx, res.tier);
     S.play(res.tier >= 4 ? "rank" : "ok");
-    S.haptic(res.tier >= 4 ? [30, 40, 30, 40, 60] : 30);
+    S.haptic("ok" + res.tier);
     showBanner(res.tier, res.tierName + "!", "״" + res.label + "״ · " + ltr("+" + num(res.points * 10)) + " מ׳");
     say(pick(REACT[res.tier]), "tz-say-good");
     countUp($("tz-dist"), from, score, 700);
@@ -292,7 +294,7 @@
     $("tz-timer-fill").style.width = "0%"; $("tz-secs").textContent = num(0);
     results.push({ q: q, text: text, tier: 0, points: 0, label: "" });
     setPip(idx, 0);
-    S.play("lose"); S.haptic([80, 60, 80]);
+    S.play("lose"); S.haptic("lose");
     scene.caught();
     var common = q.a.filter(function (r) { return r[1] === 1; })[0] || q.a[0];
     showBanner(0, "נגמר הזמן", "הכי נפוץ: ״" + common[0] + "״");
@@ -342,6 +344,7 @@
     show("results");
     screens.results.querySelector(".tz-res-panel").scrollTop = 0;
     S.play(score >= 100 ? "win" : "lose");
+    S.haptic(isBest && state.rounds > 1 ? "best" : "end");
   }
 
   function shareText() {
@@ -351,11 +354,12 @@
   }
   $("tz-share").addEventListener("click", function () {
     var text = shareText();
+    S.haptic("tap");
     if (navigator.share) { navigator.share({ text: text }).catch(function () {}); return; }
     window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank", "noopener");
   });
-  $("tz-again").addEventListener("click", function () { S.unlock(); startRound(); });
-  $("tz-home").addEventListener("click", function () { S.play("next"); goTitle(); });
+  $("tz-again").addEventListener("click", function () { S.unlock(); S.haptic("tap"); startRound(); });
+  $("tz-home").addEventListener("click", function () { S.play("next"); S.haptic("tap"); goTitle(); });
 
   // ---------- קלט ----------
   form.addEventListener("submit", function (e) { e.preventDefault(); submit(); input.focus(); });
@@ -364,7 +368,7 @@
     S.play("type");
   });
   $("tz-stage").addEventListener("click", function () {
-    if (phase === "reveal" && performance.now() - revealAt > 700) advance();
+    if (phase === "reveal" && performance.now() - revealAt > 700) { S.haptic("tap"); advance(); }
     if (phase !== "idle") input.focus();
   });
 

@@ -24,3 +24,7 @@ GLOBAL_DAILY_LIMIT = "10000"
 # The daily limits are counted in a KV namespace that the deploy workflow creates and binds (tools/ensure-kv.mjs).
 # The API key is a secret, never put it in this file:
 #   npx wrangler secret put ANTHROPIC_API_KEY
+
+[[kv_namespaces]]
+binding = "TERUTZIM_KV"
+id = "09a56142d17049619a4e109d10cacdfe"

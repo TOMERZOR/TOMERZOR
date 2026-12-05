@@ -82,7 +82,8 @@ jobs:
 
       - name: Sample translations
         if: steps.secrets.outputs.ready == 'true'
-        # A few real translations in the log, to see the live model's voice after each deploy (never fails the job).
+        # Real translations in the log, to see the live model's voice after each deploy (never fails the job). The last 20 are the
+        # sentences of the 2026-12-05 live check, kept so a prompt, model or effort change can be compared on the same set.
         continue-on-error: true
         env:
           API_URL: ${{ steps.deploy.outputs.url }}
@@ -105,6 +106,26 @@ jobs:
           arsit|זה מצחיק מאוד
           arsit|תעזבי אותי, אני עייפה
           arsit|אני מאוד רוצה את השמלה הזאת
+          ars|היי, הרכב שלי עושה רעש מוזר כשאני בולם. מתי אפשר להביא אותו לבדיקה?
+          ars|שלום, רציתי לשאול אם אפשר לדחות את הפגישה של מחר לשבוע הבא
+          ars|תודה רבה על העזרה, אני מאוד מעריך את זה
+          ars|אני לא מסכים עם המחיר הזה, זה יקר מדי
+          ars|בעל הדירה מעלה לי את שכר הדירה ב-500 שקל, זה לא הוגן
+          ars|מזל טוב ליום ההולדת! שתהיה לך שנה מדהימה
+          ars|אני מצטער שלא עניתי, הייתי עסוק בעבודה כל היום
+          ars|הנהג הזה חתך אותי בכביש וכמעט עשינו תאונה
+          ars|אני אוהב אותך מאוד
+          ars|מה אתה עושה הערב? בא לך לצאת לאכול משהו?
+          ars|הטכנאי אמר שיגיע בין 8 ל-12 ועדיין לא הגיע
+          ars|Can you send me the invoice by tomorrow please?
+          ars|לא
+          ars|נראה לי שאני חולה, יש לי חום וכואב לי הראש
+          ars|המשחק אתמול היה מדהים, איזה שער בדקה ה-90
+          arsit|ראית מה היא לבשה לחתונה? זה היה נורא
+          arsit|אני מאחרת בעשר דקות, תזמיני לי קפה
+          arsit|הוא לא עונה לי כבר יומיים, נמאס לי ממנו
+          arsit|השמלה הזאת מהממת עלייך
+          arsit|אני צריכה חופשה דחוף, אני מותשת מהעבודה
           EOF_SAMPLES
 
       - name: Point the site at the API

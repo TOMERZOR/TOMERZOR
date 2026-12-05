@@ -103,6 +103,14 @@ test("dictionary lines: the owner's wordings for what the text holds", () => {
   // A word that only strengthens another gets no line of its own; inside a listed phrase it still counts.
   assert.ok(!dictionaryLines("אני מאוד רוצה את השמלה הזאת", "arsit").some((l) => l.startsWith("מאוד = ")));
   assert.ok(dictionaryLines("קניתי אוטו חדש והוא ממש יפה").some((l) => l.startsWith("ממש יפה = ")));
+  // A noun's line is not given to the verb spelled the same way: "בגד בה" is not a garment.
+  assert.ok(!dictionaryLines("החבר שלה בגד בה, איזה חוצפן", "arsit").some((l) => l.startsWith("בגד = ")));
+  assert.ok(dictionaryLines("קניתי בגד חדש").some((l) => l.startsWith("בגד = ")));
+  // "החבר שלה" is a boyfriend, not the friend the "חבר" line is for.
+  assert.deepEqual(dictionaryLines("החבר שלה בגד בה, איזה חוצפן", "arsit"), []);
+  assert.ok(dictionaryLines("הוא חבר של אבא").some((l) => l.startsWith("חבר = ")));
+  assert.ok(dictionaryLines("החבר שלי לא עונה לי").some((l) => l.includes("אח שלי")));
+  assert.deepEqual(dictionaryLines("החבר שלי לא עונה לי", "arsit"), []);
   assert.deepEqual(dictionaryLines("Can you send me the invoice?"), []);
   assert.deepEqual(dictionaryLines(""), []);
 });

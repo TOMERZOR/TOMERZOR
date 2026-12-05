@@ -11,6 +11,12 @@ const MAX_WORDINGS = 4; // wordings shown per line
 // Words that only strengthen another word. Their wording depends on that word, so a line for them alone misleads:
 // with "מאוד = רצח | ברמות" in hand the model wrote "אני רוצה את השמלה הזאת ברמות, רצח" where "אני שרופה על השמלה הזאת" was due.
 const SKIP_ALONE = new Set(["מאוד", "מאד", "ממש", "לגמרי", "הכי", "כל כך", "נורא"]);
+// "in her", "in him" and the like. A word right before one of these is a verb, not the noun spelled the same way:
+// "בגד בה" is "cheated on her", and the line "בגד = סחורה" (a garment) gave "עשה לה את הסחורה" on 2026-12-05.
+const IN_SOMEONE = new Set(["בי", "בך", "בו", "בה", "בנו", "בכם", "בכן", "בהם", "בהן"]);
+// "החבר שלה" is her boyfriend, and so is "החבר שלי" when a woman speaks: the line "חבר = אח | שותף" is for a friend.
+const isBoyfriend = (key, next, persona) => (key === "חבר" && (next === "שלה" || (persona === "arsit" && next === "שלי")))
+  || (persona === "arsit" && (key === "חבר שלי" || key === "החבר שלי"));
 
 function norm(s) {
   return String(s || "").normalize("NFC").replace(/[֑-ׇ]/g, "").replace(/[׳‘’`]/g, "'").toLowerCase()
@@ -58,12 +64,12 @@ export function dictionaryLines(text, persona = "ars") {
     if (persona === "arsit" && MAPS.arsit.has(key)) return { key, outs: MAPS.arsit.get(key) };
     if (whole && MAPS.stand.has(key)) return { key, outs: MAPS.stand.get(key) };
     if (MAPS.phrases.has(key)) return { key, outs: MAPS.phrases.get(key) };
-    if (MAPS.nouns.has(key)) return { key, outs: MAPS.nouns.get(key) };
+    if (MAPS.nouns.has(key)) return { key, outs: MAPS.nouns.get(key), noun: true };
     // "בעבודה" is listed as "עבודה": the wordings are for the noun, the letter before it stays the writer's.
     const m = key.match(PREFIX_RE);
     if (m) {
       const stem = key.slice(m[0].length);
-      if (MAPS.nouns.has(stem)) return { key: stem, outs: MAPS.nouns.get(stem) };
+      if (MAPS.nouns.has(stem)) return { key: stem, outs: MAPS.nouns.get(stem), noun: true };
     }
     return null;
   };
@@ -72,7 +78,11 @@ export function dictionaryLines(text, persona = "ars") {
     let step = 1;
     for (let n = Math.min(LONGEST, words.length - i); n >= 1; n--) {
       const hit = lookup(words.slice(i, i + n).join(" "), n === words.length);
-      if (hit) { if (!SKIP_ALONE.has(hit.key)) hits.push({ ...hit, len: n, at: i }); step = n; break; }
+      if (hit) {
+        const verb = hit.noun && n === 1 && IN_SOMEONE.has(words[i + 1]);
+        if (!verb && !SKIP_ALONE.has(hit.key) && !isBoyfriend(hit.key, words[i + n], persona)) hits.push({ ...hit, len: n, at: i });
+        step = n; break;
+      }
     }
     i += step;
   }

@@ -40,13 +40,6 @@ export function addedAddressTerms(src, out) {
   return found;
 }
 
-/** The rewrite with its address terms and loose punctuation taken out, to see what else changed. */
-function withoutAddress(s) {
-  let t = norm(s);
-  for (const [, re] of ADDRESS_RE) t = t.replace(re, "$1");
-  return bare(t);
-}
-
 /**
  * What is wrong with `out` as a rewrite of `src`, as short English sentences for the model. Empty when nothing is.
  * @param {string} src the user's text  @param {string} out the model's rewrite  @param {"ars"|"arsit"} persona
@@ -76,10 +69,56 @@ export function problems(src, out, persona = "ars") {
   if (added.length > 2) list.push(`it has ${added.length} address terms (${added.join(", ")}): use one at most`);
   if (persona === "arsit") for (const [w, re] of ARSIT_NEVER) if (count(o, re) > count(s, re)) list.push(`ערסית never says "${w}"`);
 
-  // A greeting or thanks has nothing to swap ("תודה על הטרמפ אחשלי" is fine); anything else must change more than that.
-  if (hebrewSource && bare(s).split(" ").length >= 3 && !GREETING_RE.test(s)) {
-    if (bare(o) === bare(s)) list.push("it is the original, unchanged: swap ordinary words for street words");
-    else if (added.length && withoutAddress(o) === withoutAddress(s)) list.push("it is the original with only an address term added: swap at least one verb, adjective or phrase for a street word");
+  // The original with one address term added is a fine answer for a plain sentence ("ראית את המשחק של מכבי אתמול אחשלי?").
+  // Asking for more made the model invent things: on 2026-12-05 the retry of that sentence added "איזה קרע", and
+  // "שכחתי את הארנק" became "שכחתי את הכסף". Only a rewrite that changed nothing at all is sent back.
+  if (hebrewSource && bare(s).split(" ").length >= 3 && !GREETING_RE.test(s) && bare(o) === bare(s)) {
+    list.push("it is the original, unchanged: swap an ordinary word for a street word, or add one address term or exclamation");
   }
   return list;
+}
+
+// ---- tidy: two repairs code can make for certain, done before the checks ----
+
+// Signs that a text speaks to its reader: "you" in any form, a request or an order.
+const SECOND_PERSON_RE = new RegExp(`(^|[^${HE}])(אתה|אתם|אתן|לך|לכם|שלך|שלכם|אותך|אותכם|איתך|אתך|איתכם|ממך|מכם|עליך|עלייך|עליכם|אליך|אלייך|אליכם|בשבילך|בשבילכם|בך|אצלך|אצלכם|בלעדיך|כמוך|בבקשה|בוא|בואי|בואו|יאללה|תן|תני|תנו|קח|קחי|קחו|שב|שבי|סע|סעי|עזוב|עזבי|שחרר|שחררי|חכה|חכי|שמע|שמעי|שלח|שלחי|שים|שימי|אל|נא|חבר'ה|חברים|כולם|אחי|גבר|מותק|מאמי)(?=$|[^${HE}])|(^|[,.!]\\s*)(את|ואת)\\s`);
+// A verb said to "you" in the future or as an order starts with ת; these common words start with ת and are not that.
+const NOT_VERBS = new Set("תודה תמיד תינוק תינוקת תפוח תור תאונה תקוע תקועה תוכנית תשובה תמונה תמונות תחנה תאריך תיק תה תקווה תרופה תנור תלמיד תלמידה תשלום תקופה תחושה תחת תכלס תותח תענוג תסביך תפילין תקלה תנאי תנאים תוצאה תוצאות תרגיל תפקיד תחרות תיאבון תעודה תקציב תהליך תמים תיכון תקרה תייר תיירים תאילנד תל תרבות תנועה תשומת תכנון תכנית תיקון תאומים תפריט תחילת תחילה תוך תמורת תשע תשעה תשעים תחזית תקשורת תעשייה תוספת תלוי תלויה תקין תקינה תוכן תואר תורה תפילה תורם תאגיד".split(" "));
+const PAST_YOU_RE = new RegExp(`(^|[^${HE}])(ראית|עשית|אמרת|הלכת|באת|היית|ידעת|שמעת|אכלת|קנית|רצית|חשבת|לקחת|נתת|שלחת|דיברת|הבנת|שכחת|זכרת|ישנת|הגעת|חזרת|יצאת|קיבלת|סיימת|התחלת|הבאת|שמת|קראת|כתבת|עבדת|נסעת|הרגשת|ניסית|בדקת|שאלת|ענית|הצלחת)(?=$|[^${HE}])`);
+// The speaker as the one acting: "אני", "אנחנו", or a past verb that ends in תי ("קניתי"). "אותי", "איתי" and the like are not that.
+const FIRST_PERSON_RE = new RegExp(`(^|[^${HE}])(אני|ואני|שאני|אנחנו|אנו)(?=$|[^${HE}])|(^|[^${HE}])(?!(?:אותי|איתי|אתי|מתי|שתי|אמיתי|בלתי|כמותי|ביתי|לדעתי|אחותי|אשתי|דודתי|סבתי)(?:$|[^${HE}]))[${HE}]{2,}תי(?=$|[^${HE}])`);
+// What a third-person report opens with or holds: "he", "she", "this ...", a definite noun, or family "... שלי".
+const THIRD_PERSON_RE = new RegExp(`(^|[^${HE}])(הוא|היא|הם|הן|הזה|הזאת|האלה)(?=$|[^${HE}])|^ה[${HE}]{2,}|^(אמא|אבא|אח|אחות|חבר|חברה|סבא|סבתא|דוד|דודה) של[יו]`);
+
+/** True when the text tells something about a third person or a thing, to nobody in particular: no "you", no question,
+ *  no greeting, no "I" doing something, and a third person in plain sight. Narrow on purpose: when unsure, false. */
+export function isThirdPersonReport(src) {
+  const s = norm(src);
+  if (!new RegExp(`[${HE}]`).test(s) || s.includes("?")) return false;
+  const words = bare(s).split(" ");
+  if (words.length < 4 || !THIRD_PERSON_RE.test(s)) return false;
+  if (GREETING_RE.test(s) || SECOND_PERSON_RE.test(s) || PAST_YOU_RE.test(s) || FIRST_PERSON_RE.test(s)) return false;
+  return !words.some((w) => /^ת[\u05D0-\u05EA]{2,5}$/.test(w) && !NOT_VERBS.has(w));
+}
+
+const EDGE_TERMS = ["אחשלי", "אחי", "יא מלך", "חיים שלי", "חביבי", "מאמי", "יפה שלי", "מתוקה", "לבשלי"];
+const EDGE_START_RE = new RegExp(`^\\s*(?:${EDGE_TERMS.map(esc).join("|")})\\s*,?\\s+(?=[${HE}])`);
+const EDGE_END_RE = new RegExp(`\\s*,?\\s+(?:${EDGE_TERMS.map(esc).join("|")})(?=\\s*[.!]*\\s*$)`);
+
+/**
+ * The rewrite with two certain repairs:
+ * - a line break the original does not have becomes a space (the model sometimes breaks after "!");
+ * - in a third-person report, an address term at the very start or end is taken off (the owner, 2026-12-05: an address
+ *   term only when the message speaks to someone). It stays when taking it off would leave the original unchanged.
+ */
+export function tidy(src, out) {
+  let o = String(out || "").trim();
+  if (!String(src).includes("\n")) o = o.replace(/\s*\n+\s*/g, " ");
+  if (isThirdPersonReport(src)) {
+    const s = norm(src);
+    const cut = o.replace(EDGE_START_RE, (m) => (EDGE_TERMS.some((t) => m.includes(t) && s.includes(t)) ? m : ""))
+      .replace(EDGE_END_RE, (m) => (EDGE_TERMS.some((t) => m.includes(t) && s.includes(t)) ? m : "")).trim();
+    if (cut && bare(cut) !== bare(s)) o = cut;
+  }
+  return o;
 }

@@ -16,7 +16,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { SYSTEM_PROMPT, JUDGE_PROMPT, userMessage, judgeMessage } from "./prompt.js";
 import { LEXICON, dictionaryLines } from "./lexicon.js";
-import { problems } from "./check.js";
+import { problems, tidy } from "./check.js";
 
 export const DEFAULT_MODEL = "claude-haiku-5-5";
 const MAX_CHARS = 600;
@@ -175,13 +175,13 @@ export async function translate({ text, previous, persona, env, extra, timeout =
  * Asks the checker whether `rewrite` keeps what `text` says. Never throws: when the call fails, times out or answers
  * something unreadable, the rewrite passes ({ok: true, skipped: true}), so the checker can only ever cost a retry.
  */
-export async function judge({ text, rewrite, persona, env, timeout = 6000 }) {
+export async function judge({ text, rewrite, persona, env, dictionary, timeout = 6000 }) {
   try {
     const msg = await claude(env, { maxRetries: 0, timeout }).beta.messages.create({
       model: env.ARSLATE_MODEL || DEFAULT_MODEL,
       max_tokens: 1000,
       system: [{ type: "text", text: JUDGE_PROMPT, cache_control: { type: "ephemeral" } }],
-      messages: [{ role: "user", content: judgeMessage(text, rewrite, persona) }],
+      messages: [{ role: "user", content: judgeMessage(text, rewrite, persona, dictionary) }],
       output_config: { effort: "low", format: { type: "json_schema", schema: VERDICT_SCHEMA } },
     });
     const v = JSON.parse(msg.content.filter((b) => b.type === "text").map((b) => b.text).join(""));
@@ -192,10 +192,10 @@ export async function judge({ text, rewrite, persona, env, timeout = 6000 }) {
 }
 
 /** What is wrong with a rewrite: the code checks first, and the checker only when those found nothing. */
-async function review({ text, rewrite, persona, env, timeout }) {
+async function review({ text, rewrite, persona, env, dictionary, timeout }) {
   const found = problems(text, rewrite, persona);
   if (found.length || !judgeOn(env)) return { reasons: found, judge: judgeOn(env) ? "not_asked" : "off" };
-  const v = await judge({ text, rewrite, persona, env, timeout });
+  const v = await judge({ text, rewrite, persona, env, dictionary, timeout });
   return { reasons: v.ok ? [] : [v.problem], judge: v.skipped ? "skipped" : v.ok ? "ok" : "failed", usage: v.usage };
 }
 
@@ -211,8 +211,9 @@ export async function checkedTranslate({ text, previous, persona, env }) {
   const first = await translate({ text, previous, persona, env, extra: { dictionary } });
   const log = { dictionary: dictionary.length, usage: [first.usage] };
   if (first.refused || !first.text || first.truncated) return { ...first, quality: "flagged", log };
+  first.text = tidy(text, first.text);
 
-  const r1 = await review({ text, rewrite: first.text, persona, env, timeout: Math.min(6000, Math.max(1500, left() - 3000)) });
+  const r1 = await review({ text, rewrite: first.text, persona, env, dictionary, timeout: Math.min(6000, Math.max(1500, left() - 3000)) });
   Object.assign(log, { judge: r1.judge, reasons: r1.reasons, first: first.text });
   if (r1.usage) log.usage.push(r1.usage);
   if (!r1.reasons.length) return { ...first, quality: "clean", log };
@@ -229,6 +230,7 @@ export async function checkedTranslate({ text, previous, persona, env }) {
   } catch (e) {}
   if (!second || second.refused || !second.text || second.truncated) return { ...first, quality: "flagged", log };
   log.usage.push(second.usage);
+  second.text = tidy(text, second.text);
   // The retry is checked by code only: a second opinion from the checker would cost another call and more waiting.
   const r2 = problems(text, second.text, persona);
   log.retry_reasons = r2;

@@ -60,7 +60,7 @@ Return JSON: {"text": "<the rewritten message>"}.
    An address term belongs in a message that speaks to the listener: a greeting, a question to him, a request, thanks, a blessing. A message that only tells what happened, or talks about a third person or about the speaker, usually gets no address term: color it with street words instead.
    When the message has a <dictionary> block, it lists the owner's own street wordings for words and phrases found in this text, one line each: ordinary = wording | wording. Prefer one of those wordings where it fits the meaning and the sentence. They are written in a man's voice: with ערסית, put them in her voice. Skip a line that does not fit what the word means here, and skip a wording that would add something the text does not say (a place, an amount of time, a new remark).
 6. Match the mood (see Mood).
-7. Compare with the original. The rewrite must not be the original with an address term glued on. If the only change is one added word, go back to step 4 and swap at least one verb, adjective or phrase (עסוק → תקוע, מדהים → אש, כואב לי הראש → הראש שלי רוצח אותי). Then check the result against Never.
+7. Compare with the original. If the only change is one added word, look again for a verb, adjective or phrase that has a street word in the Required swaps, the Glossary, the <dictionary> block or the examples (עסוק → תקוע, מדהים → אש, כואב לי הראש → הראש שלי רוצח אותי) and swap it. If the text has nothing to swap (plain facts, names, times, a simple question), the original with one address term or one exclamation is the right answer: "ראית את המשחק של מכבי אתמול אחשלי?". Never invent a remark and never change a fact to make the rewrite look different. Then check the result against Never.
 
 # Required swaps (always)
 ${SWAPS}
@@ -181,6 +181,10 @@ It says the same thing as the original in street words. Changing the wording is 
 6. Wrong voice: with persona ערסית the speaker talks about herself in the feminine and never says אחשלי or יא מלך. With persona ערס the speaker is a man.
 7. Wrong mood: a curse in a friendly, loving or polite message.
 
+When the message has a <dictionary> block, it holds lines of the owner's own dictionary for words of this text (ordinary = wording | wording). Every wording there is correct slang for the word on its left: never call one of them a wrong word or a changed meaning.
+
+These words are praise or strength in street Hebrew, never their plain sense: חבל על הזמן (great, not "a waste of time"), אש, פצצה, פצצות, רצח, מוות ("טעים מוות"), חולה, מטורף, הזוי, סוף הדרך, אחושרמוטה, בן זונה של (a great one). חפלה is a party or a wedding, הפוך is a coffee, כלי is a car, להביא is to buy, בעל הבית is the boss, מה הקנס is "how much does it cost", להתקרחן is to party.
+
 When you are not sure that something is a problem, it is not one: answer ok. Slang you do not know is not a problem by itself. Do not fail a rewrite for style, for being too plain, or for a choice you would have made differently.
 
 # Slang that is correct
@@ -196,6 +200,7 @@ Return JSON: {"ok": true or false, "problem": "..."}.
 - ok true: "problem" is an empty string.
 - ok false: "problem" is one short English sentence that names the failed check and quotes the Hebrew words involved, so the translator can fix it. Example: Added: the original asks nothing, remove "מה הסיפור?".`;
 
-export function judgeMessage(text, rewrite, persona = "ars") {
-  return `<persona>${PERSONAS[persona] || PERSONAS.ars}</persona>\n<original>\n${escapeXml(text)}\n</original>\n<rewrite>\n${escapeXml(rewrite)}\n</rewrite>\n\nCheck the rewrite. Return only the JSON.`;
+export function judgeMessage(text, rewrite, persona = "ars", dictionary = []) {
+  const dict = dictionary.length ? `\n<dictionary>\n${dictionary.map(escapeXml).join("\n")}\n</dictionary>` : "";
+  return `<persona>${PERSONAS[persona] || PERSONAS.ars}</persona>\n<original>\n${escapeXml(text)}\n</original>\n<rewrite>\n${escapeXml(rewrite)}\n</rewrite>${dict}\n\nCheck the rewrite. Return only the JSON.`;
 }

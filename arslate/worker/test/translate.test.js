@@ -194,7 +194,7 @@ test("an answer that passes is read once by the checker and cached for a month",
   assert.deepEqual(j.system[0].cache_control, { type: "ephemeral" });
   assert.equal(j.output_config.effort, "low");
   assert.deepEqual(j.output_config.format.schema.required, ["ok", "problem"]);
-  assert.match(j.messages[0].content, /<original>\nקניתי אוטו חדש\n<\/original>\n<rewrite>\nהבאתי כלי חדש אחשלי\n<\/rewrite>/);
+  assert.match(j.messages[0].content, /<original>\nקניתי אוטו חדש\n<\/original>\n<rewrite>\nהבאתי כלי חדש אחשלי\n<\/rewrite>\n<dictionary>\n[^<]*אוטו = כלי[^<]*<\/dictionary>/, "the checker sees the owner's wordings too");
   assert.deepEqual([...kv.ttl.values()].filter(Boolean).filter((t) => t >= DAY * 7), [30 * DAY]);
 });
 
@@ -206,7 +206,7 @@ test("an answer that fails a code check gets one retry that is told why", async 
   assert.deepEqual(await res.json(), { text: "הטכנאי אמר שיגיע בין 8 ל-12 ועוד לא בא", model: "claude-haiku-5-5", quality: "retried" });
   assert.equal(seen.length, 2, "code found the problem, so the checker was not asked; the retry is checked by code only");
   const retry = seen[1].body.messages[0].content;
-  assert.match(retry, /<rejected>\nהטכנאי אמר שיגיע בבוקר ועוד לא בא אחשלי\n<\/rejected>/);
+  assert.match(retry, /<rejected>\nהטכנאי אמר שיגיע בבוקר ועוד לא בא\n<\/rejected>/, "the address term at the end of this third-person report was taken off first");
   assert.match(retry, /<reasons>\n- the number 8 from the original is missing\n- the number 12 from the original is missing\n<\/reasons>/);
   assert.equal(seen[1].body.system[0].text, SYSTEM_PROMPT, "the retry reads the same cached instructions");
   assert.ok([...kv.ttl.values()].includes(7 * DAY), "a retried answer is kept a week");

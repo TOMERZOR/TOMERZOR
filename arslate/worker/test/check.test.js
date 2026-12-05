@@ -1,7 +1,7 @@
 // The code checks (src/check.js) and the dictionary lines (src/lexicon.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { problems, addedAddressTerms } from "../src/check.js";
+import { problems, addedAddressTerms, tidy, isThirdPersonReport } from "../src/check.js";
 import { dictionaryLines, lexiconSize } from "../src/lexicon.js";
 import { EXAMPLES, ARSIT_EXAMPLES } from "../src/prompt.js";
 
@@ -39,12 +39,47 @@ test("the slips the live model made are caught", () => {
   has("מה שלומך?", "מה קורה אחי, הכל טוב או מה?", /"או מה"/);
   // The owner, 2026-12-05: an ars does not say "סורי".
   has("אני מצטער שלא עניתי", "סורי אחשלי, לא עניתי", /"סורי"/);
-  has("הרכב שלי עושה רעש מוזר", "הרכב שלי עושה רעש מוזר אחשלי", /only an address term added/);
   has("הרכב שלי עושה רעש מוזר", "הרכב שלי עושה רעש מוזר", /unchanged/);
   has("אני מאחר קצת", "אחשלי אני מאחר בקטנה יא מלך, נודר חביבי", /3 address terms/);
   has("היי מה נשמע", "מה אומר אחשלי", /never says "אחשלי"/, "arsit");
   has("שלום", "", /empty/);
   has("שלום לך", "hello bro", /no Hebrew/);
+});
+
+test("a plain sentence with one address term added passes: asking for more made the model invent things", () => {
+  assert.deepEqual(problems("ראית את המשחק של מכבי אתמול?", "ראית את המשחק של מכבי אתמול, אחשלי?"), []);
+  assert.deepEqual(problems("שכחתי את הארנק בבית, אתה יכול לשלם עליי?", "שכחתי את הארנק בבית, אתה יכול לשלם עליי אחשלי?"), []);
+});
+
+test("tidy: a line break the original does not have becomes a space", () => {
+  assert.equal(tidy("מזל טוב ליום ההולדת! שתהיה לך שנה מדהימה", "מזל טוב אחשלי ליום ההולדת!\nשתהיה לך שנה פצצה"), "מזל טוב אחשלי ליום ההולדת! שתהיה לך שנה פצצה");
+  assert.equal(tidy("שורה אחת\nשורה שתיים", "שורה אחת אחי\nשורה שתיים"), "שורה אחת אחי\nשורה שתיים");
+});
+
+test("tidy: in a third-person report the address term at the edge comes off", () => {
+  const cut = [
+    ["הטכנאי אמר שיגיע בין 8 ל-12 ועדיין לא הגיע", "הטכנאי אמר שיגיע בין 8 ל-12 ועדיין לא הופיע, אחשלי", "הטכנאי אמר שיגיע בין 8 ל-12 ועדיין לא הופיע"],
+    ["המורה של הבן שלי התקשרה, הוא שוב הפריע בשיעור", "המורה של הבן שלי התקשרה, הוא שוב עשה בלגן בשיעור, אחשלי", "המורה של הבן שלי התקשרה, הוא שוב עשה בלגן בשיעור"],
+    ["אמא שלי לא מרשה לי לצאת הערב", "אמא שלי לא נותנת לי לצאת הערב, חיים שלי", "אמא שלי לא נותנת לי לצאת הערב"],
+    ["המסעדה הזאת יקרה אבל האוכל שווה כל שקל", "אחשלי, המקום הזה שוד, אבל האוכל שווה כל שקל", "המקום הזה שוד, אבל האוכל שווה כל שקל"],
+  ];
+  for (const [src, out, want] of cut) assert.equal(tidy(src, out), want);
+  const kept = [
+    ["קניתי אוטו חדש והוא ממש יפה", "הבאתי כלי חדש והוא פצצה אחשלי"], // the speaker did something
+    ["אני מאחר קצת, אני תקוע בפקק", "אני מאחר בקטנה אחשלי"],
+    ["תביא לי מים בבקשה", "תביא לי מים אחשלי"], // a request
+    ["שלח לי את המיקום", "שלח לי מיקום אחשלי"],
+    ["ראית את המשחק של מכבי אתמול?", "ראית את המשחק של מכבי אתמול אחשלי?"], // a question
+    ["השמלה הזאת מהממת עלייך", "השמלה הזאת הורסת עלייך, יפה שלי"], // "you"
+    ["את החברה הכי טובה שלי", "את אחותי, אין עלייך מאמי"],
+    ["אחותי מתחתנת בחודש הבא ואני צריך חליפה", "אחותי מתחתנת בחודש הבא ואני חייב חליפה אחשלי"],
+    ["הבוס שלי מעצבן אותי, נמאס לי מהעבודה", "בעל הבית שלי מעלה לי את העצבים, חלאס אחשלי, מיציתי"], // in the middle: left alone
+    ["הטכנאי עדיין לא הגיע היום", "הטכנאי עדיין לא הגיע היום אחשלי"], // taking it off would leave the original
+    ["מזל טוב ליום ההולדת", "מזל טוב אחשלי"],
+  ];
+  for (const [src, out] of kept) assert.equal(tidy(src, out), out, src);
+  assert.equal(isThirdPersonReport("הנהג הזה חתך אותי בכביש וכמעט עשינו תאונה"), true);
+  assert.equal(isThirdPersonReport("תגיד לאמא שאני מגיע בשבע"), false);
 });
 
 test("an address term the original already had is not counted as added", () => {

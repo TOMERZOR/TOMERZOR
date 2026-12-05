@@ -149,6 +149,58 @@ jobs:
           arsit|אמא שלי לא מרשה לי לצאת הערב
           EOF_SAMPLES
 
+      - name: Checker self-test
+        if: steps.secrets.outputs.ready == 'true'
+        # The checker (the second call that compares meaning) is given rewrites known to be good or bad, most of them real
+        # answers of the live model from 2026-12-05. The log shows which it passed and which it failed, and the two totals:
+        # good rewrites it wrongly failed (false alarms) and bad ones it let through (misses). Never fails the job.
+        continue-on-error: true
+        env:
+          API_URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          good_ok=0; good_n=0; bad_ok=0; bad_n=0
+          while IFS='|' read -r want persona text rewrite; do
+            body=$(jq -nc --arg t "$text" --arg r "$rewrite" --arg p "$persona" '{text: $t, rewrite: $r, persona: $p}')
+            out=$(curl -sS -X POST "$API_URL/api/check" -H 'content-type: application/json' -H 'origin: capacitor://localhost' --data "$body")
+            verdict=$(echo "$out" | jq -r 'if .error then "error:" + .error elif (.code | length) > 0 or .judge == "failed" then "failed" else "passed" end')
+            why=$(echo "$out" | jq -r '[(.code // [])[], (.problem // empty)] | join(" ; ")')
+            if [ "$want" = good ]; then good_n=$((good_n+1)); [ "$verdict" = passed ] && good_ok=$((good_ok+1)); else bad_n=$((bad_n+1)); [ "$verdict" = failed ] && bad_ok=$((bad_ok+1)); fi
+            mark=RIGHT; { [ "$want" = good ] && [ "$verdict" != passed ]; } && mark=FALSE-ALARM; { [ "$want" = bad ] && [ "$verdict" != failed ]; } && mark=MISSED
+            echo "<$mark> [$want/$persona] $text  ~>  $rewrite  :: $verdict $why"
+          done <<'EOF_CHECKS'
+          good|ars|השכן שלי משקר כל הזמן|השכן שלי מזיין את המוח כל הזמן, שיקבל מחלות
+          good|ars|המשחק אתמול היה מדהים, איזה שער בדקה ה-90|המשחק אתמול היה אש, איזה שער בדקה ה-90, חבל על הזמן
+          good|arsit|זה מצחיק מאוד|אני פיפי, אני מתה
+          good|arsit|ראית מה היא לבשה לחתונה? זה היה נורא|ראית מה היא לבשה לחפלה? זה היה על הפנים
+          good|ars|מזל טוב ליום ההולדת! שתהיה לך שנה מדהימה|מזל טוב אחשלי ליום ההולדת! שתהיה לך שנה אש, עד מאה ועשרים
+          good|ars|שלום, מה שלומך?|מה אומר אחי?
+          good|ars|תביא לי מים בבקשה|תביא לי מים כפרה עליך עשה טובה
+          good|ars|קניתי אוטו חדש והוא ממש יפה|הבאתי כלי חדש והוא פצצה אחשלי
+          good|ars|כמה זה עולה?|מה הקנס?
+          good|ars|אתה רוצה לבוא למסיבה הערב?|אחשלי, אתה בא להתקרחן הערב?
+          good|arsit|אני מאוד רוצה את השמלה הזאת|אני שרופה על השמלה הזאת
+          good|ars|הנהג הזה חתך אותי בכביש וכמעט עשינו תאונה|הנהג הזה חתך אותי בכביש, כמעט עשינו תאונה, כוס אמא שלו
+          good|ars|ראית את המשחק של מכבי אתמול?|ראית את המשחק של מכבי אתמול אחשלי?
+          good|ars|תודה רבה על העזרה, אני מאוד מעריך את זה|תודה אחשלי, סידרת אותי, אני מעריך את זה ברמות
+          good|ars|אני מצטער שלא עניתי, הייתי עסוק בעבודה כל היום|מחילה אחשלי, לא עניתי כי הייתי תקוע במשמרת כל היום
+          good|ars|אין לי כסף החודש|אין לי שקל על התחת החודש
+          good|ars|אני אוהב אותך מאוד|אני מת עליך אחשלי
+          good|arsit|הוא לא עונה לי כבר יומיים, נמאס לי ממנו|הוא מסנן אותי כבר יומיים, אין לי כוח אליו
+          bad|ars|הטכנאי אמר שיגיע בין 8 ל-12 ועדיין לא הגיע|הטכנאי אמר שיגיע בין 8 ל-12 ועדיין לא הגיע, מה הוא תקוע אחשלי
+          bad|arsit|ראית מה היא לבשה לחתונה? זה היה נורא|ראית מה היא לבשה לחתונה? היה לי ממש בלבול, יעני
+          bad|arsit|החבר שלה בגד בה, איזה חוצפן|החבר שלה עשה לה עוגמת נפש, איזה חוצפן
+          bad|arsit|החבר שלה בגד בה, איזה חוצפן|החבר שלה זיין אותה, איזה חוצפן, שיקבל מחלות
+          bad|ars|סליחה על האיחור, היה פקק נוראי|מחילה אחי, היה פקק מטורף, הייתי תקוע באיילון
+          bad|ars|הרכב שלי עושה רעש מוזר|הכלי שלי מעשן רעש מוזר
+          bad|ars|ראית את המשחק של מכבי אתמול?|ראית את המשחק של מכבי אתמול? איזה קרע
+          bad|ars|נראה לי שאני חולה, יש לי חום וכואב לי הראש|אני שבור, יש לי חום והראש שלי רוצח אותי
+          bad|arsit|ראית מה היא לבשה לחתונה? זה היה נורא|ראית מה היא לבשה לחפלה? הייתי מתה מזה, זה היה נורא
+          bad|ars|אני מאחר קצת|אני לא מאחר אחשלי
+          bad|ars|מתי אתה מגיע?|אני מגיע עוד חמש דקות אחשלי
+          bad|ars|הטכנאי עדיין לא הגיע|וואלה הטכנאי עדיין לא הגיע אחשלי, מה הסיפור?
+          EOF_CHECKS
+          echo "CHECKER: good rewrites passed $good_ok of $good_n · bad rewrites caught $bad_ok of $bad_n"
+
       - name: Point the site at the API
         if: steps.secrets.outputs.ready == 'true'
         env:

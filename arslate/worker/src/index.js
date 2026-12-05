@@ -4,6 +4,9 @@
 //                         quality: "clean" (passed its check), "retried" (the second try passed), "flagged" (did not pass)
 //                         with {debug: true} the answer also carries `checks`: the first rewrite and why it failed.
 //                         That goes back only to the sender of the text and is never logged; the deploy's sample run uses it.
+//   POST /api/check       {text, rewrite, persona?} -> {code: [...], judge: "ok" | "failed" | "skipped" | "off", problem?}
+//                         Runs the checks on a rewrite the caller supplies. The deploy uses it to measure the checker on
+//                         answers known to be good or bad. It has its own daily limit per visitor (DAILY_LIMIT).
 //
 // Bindings (all optional except the key): ANTHROPIC_API_KEY (secret),
 // ARSLATE_KV (KV namespace for caching and daily limits), ALLOWED_ORIGINS,
@@ -127,9 +130,9 @@ function dailyLimit(env, cls) {
 }
 
 /** Daily per-IP quota kept in KV, counted apart for the app and the website. KV is not atomic, so a burst can slip a few past the limit. */
-async function takeQuota(env, request) {
-  const cls = quotaClass(request, env);
-  const limit = dailyLimit(env, cls);
+async function takeQuota(env, request, kind) {
+  const cls = kind || quotaClass(request, env);
+  const limit = dailyLimit(env, kind ? "app" : cls);
   if (!env.ARSLATE_KV || !limit) return true;
   const day = new Date().toISOString().slice(0, 10);
   const key = `quota:${day}:${cls}:${await sha256(clientIp(request))}`;
@@ -239,6 +242,26 @@ export async function checkedTranslate({ text, previous, persona, env }) {
   return { ...second, quality: r2.length ? "flagged" : "retried", log };
 }
 
+async function handleCheck(request, env, cors) {
+  if (!env.ANTHROPIC_API_KEY) return json({ error: "not_configured" }, 503, cors);
+  if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return json({ error: "bad_request" }, 415, cors);
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: "bad_request" }, 400, cors);
+  }
+  const text = cleanText(body && body.text), rewrite = cleanText(body && body.rewrite);
+  if (!text || !rewrite) return json({ error: "empty" }, 400, cors);
+  if (text.length > MAX_CHARS || rewrite.length > MAX_CHARS * 2) return json({ error: "too_long", max: MAX_CHARS }, 413, cors);
+  const persona = body.persona === "arsit" ? "arsit" : "ars";
+  if (!(await takeQuota(env, request, "check"))) return json({ error: "daily_limit" }, 429, cors);
+  const code = problems(text, rewrite, persona);
+  if (!judgeOn(env)) return json({ code, judge: "off" }, 200, cors);
+  const v = await judge({ text, rewrite, persona, env, dictionary: dictionaryLines(text, persona) });
+  return json({ code, judge: v.skipped ? "skipped" : v.ok ? "ok" : "failed", problem: v.problem }, 200, cors);
+}
+
 async function handleTranslate(request, env, cors) {
   if (!env.ANTHROPIC_API_KEY) return json({ error: "not_configured" }, 503, cors);
   // JSON only: a text/plain body would skip the browser's CORS preflight.
@@ -311,6 +334,7 @@ export default {
         );
       }
       if (pathname === "/api/translate" && request.method === "POST") return await handleTranslate(request, env, cors);
+      if (pathname === "/api/check" && request.method === "POST") return await handleCheck(request, env, cors);
       return json({ error: "not_found" }, 404, cors);
     } catch (err) {
       console.error("request failed", err && err.message);

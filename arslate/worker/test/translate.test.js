@@ -13,6 +13,7 @@ let server, baseURL;
 before(async () => {
   server = http.createServer((req, res) => {
     let raw = "";
+    req.setEncoding("utf8"); // without it a Hebrew letter split between two chunks arrives as two broken characters
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
       const body = JSON.parse(raw || "{}");
@@ -241,6 +242,22 @@ test("a checker that answers nonsense or fails never blocks an answer", async ()
   const res = await worker.fetch(post({ text: "קניתי אוטו חדש" }), env({ ARSLATE_JUDGE: "on" }));
   assert.deepEqual(await res.json(), { text: "הבאתי כלי חדש", model: "claude-haiku-5-5", quality: "clean" });
   assert.equal(seen.length, 2);
+});
+
+test("/api/check runs the checks on a rewrite the caller supplies, under its own daily limit", async () => {
+  const kv = new MemoryKV();
+  const e = env({ ARSLATE_KV: kv, ARSLATE_JUDGE: "on", DAILY_LIMIT: "2" });
+  const check = (body) => worker.fetch(new Request("https://api.test/api/check", { method: "POST", headers: { "content-type": "application/json", origin: "https://tomerzor.github.io" }, body: JSON.stringify(body) }), e);
+  reply = script([], [{ ok: false, problem: "Added: a question." }]);
+  seen.length = 0;
+  const bad = await (await check({ text: "הטכנאי אמר שיגיע בין 8 ל-12", rewrite: "הטכנאי אמר שיגיע בין 8 לצהריים, מה הסיפור?" })).json();
+  assert.deepEqual(bad, { code: ["the number 12 from the original is missing"], judge: "failed", problem: "Added: a question." });
+  assert.ok(isJudge(seen[0].body) && seen.length === 1, "only the checker is called, nothing is rewritten");
+  assert.deepEqual(await (await check({ text: "קניתי אוטו חדש", rewrite: "הבאתי כלי חדש אחשלי" })).json(), { code: [], judge: "ok" });
+  assert.equal((await check({ text: "שלום", rewrite: "אהלן" })).status, 429);
+  assert.equal((await check({ text: "שלום" })).status, 400);
+  reply = message("אש");
+  assert.equal((await worker.fetch(post({ text: "מעולה" }), e)).status, 200, "translations are counted apart from checks");
 });
 
 test("the checker setting is part of the cache version", async () => {

@@ -1,0 +1,51 @@
+<!doctype html>
+<!-- מקור האייקונים. פותחים בדפדפן ומצלמים: ?size=512 (רגיל), ?size=512&m=1 (maskable), ?og=1 (תמונת שיתוף 1200x630). -->
+<html lang="he" dir="rtl"><head><meta charset="utf-8">
+<link rel="stylesheet" href="../css/retro.css">
+<style>
+  html, body { margin: 0; background: #1a1c2c; overflow: hidden; }
+  #art { position: relative; overflow: hidden; }
+  #art canvas { position: absolute; left: 0; top: 0; image-rendering: pixelated; }
+  #word { position: absolute; left: 0; right: 0; text-align: center; font-family: "Handjet"; font-weight: 900; color: #ffcd75; line-height: 0.8; direction: rtl; white-space: nowrap; }
+  #sub { position: absolute; left: 0; right: 0; text-align: center; font-family: "Handjet"; font-weight: 800; color: #f4f4f4; direction: rtl; }
+</style></head><body>
+<div id="art"><canvas id="c"></canvas><div id="word">תירוצים</div><div id="sub" hidden>כמה רחוק תברחו עם תירוץ טוב?</div></div>
+<script src="../js/scene.js"></script>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search), og = q.get("og") === "1", mask = q.get("m") === "1";
+  var W = og ? 1200 : +(q.get("size") || 512), H = og ? 630 : W;
+  var px = og ? 10 : Math.round(W / 43);            // גודל פיקסל אחד של הציור
+  var art = document.getElementById("art"), c = document.getElementById("c"), g = c.getContext("2d");
+  art.style.width = W + "px"; art.style.height = H + "px";
+  var lw = Math.ceil(W / px), lh = Math.ceil(H / px);
+  c.width = lw; c.height = lh; c.style.width = lw * px + "px"; c.style.height = lh * px + "px";
+  var P = TRScene.PALETTE, gy = lh - (og ? 8 : mask ? 11 : 6);
+  var bands = [[P.red, 0.18], [P.orange, 0.3], [P.amber, 0.24], [P.yellow, 0.28]], y = 0;
+  bands.forEach(function (b, i) {
+    var h = i === bands.length - 1 ? gy - y : Math.round(gy * b[1]);
+    g.fillStyle = b[0]; g.fillRect(0, y, lw, h);
+    if (i) for (var x = 0; x < lw; x += 2) g.fillRect(x, y - 1, 1, 1);
+    y += h;
+  });
+  // שמש
+  var r = og ? 14 : 8, cx = Math.round(lw * (og ? 0.2 : 0.5)), cy = gy - Math.round(r * 0.4);
+  g.fillStyle = "#ffe08f";
+  for (var dy = -r; dy <= r; dy++) { var w = Math.round(Math.sqrt(r * r - dy * dy)); g.fillRect(cx - w, cy + dy, w * 2, 1); }
+  g.fillStyle = P.yellow; for (var s = 2; s < r; s += 3) g.fillRect(0, cy + s, lw, 1);
+  // אדמה
+  g.fillStyle = P.grass2; g.fillRect(0, gy, lw, lh - gy);
+  g.fillStyle = P.teal; g.fillRect(0, gy + 2, lw, lh - gy - 2);
+  // דמויות
+  function put(who, x, legs, lift) { g.fillStyle = "rgba(26,28,44,0.3)"; g.fillRect(x + 1, gy, 10, 1); g.drawImage(TRScene.sprite(who, legs, true), x, gy - TRScene.SH - lift); }
+  if (og) { ["grandma", "teacher", "cop", "mom", "boss"].forEach(function (w, i) { put(w, lw - 16 - i * 15, 1 + i % 2, i % 2); }); put("player", lw - 16 - 5 * 15 - 8, 1, 1); }
+  else { put("player", Math.round(lw / 2) - 6 - (mask ? 0 : 0), 1, 1); }
+  var word = document.getElementById("word"), sub = document.getElementById("sub");
+  var o = Math.max(2, Math.round(px / (og ? 2 : 2)));
+  var sh = [[-o, 0], [o, 0], [0, -o], [0, o], [-o, -o], [o, -o], [-o, o], [o, o]].map(function (d) { return d[0] + "px " + d[1] + "px #1a1c2c"; });
+  sh.push("0 " + 2 * o + "px #b13e53", -o + "px " + 2 * o + "px #1a1c2c", o + "px " + 2 * o + "px #1a1c2c", "0 " + 3 * o + "px #1a1c2c");
+  word.style.textShadow = sh.join(",");
+  if (og) { word.style.fontSize = "250px"; word.style.top = "34px"; sub.hidden = false; sub.style.fontSize = "62px"; sub.style.top = "262px"; sub.style.textShadow = sh.slice(0, 8).join(","); }
+  else { word.style.fontSize = (W * (mask ? 0.23 : 0.315)) + "px"; word.style.top = (W * (mask ? 0.11 : 0.055)) + "px"; }
+})();
+</script></body></html>

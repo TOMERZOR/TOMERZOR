@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>תירוצים: כמה רחוק תברחו עם תירוץ טוב?</title>
+<meta name="description" content="משחק תירוצים בסגנון 8-ביט. מקבלים בקשה, מקלידים תירוץ מול השעון, וככל שהתירוץ נדיר יותר בורחים רחוק יותר.">
+<meta name="theme-color" content="#1a1c2c">
+<meta property="og:type" content="website">
+<meta property="og:title" content="תירוצים">
+<meta property="og:description" content="כמה רחוק תברחו עם תירוץ טוב? משחק מילים בסגנון 8-ביט.">
+<meta property="og:image" content="https://tomerzor.github.io/TOMERZOR/terutzim-retro/icons/og.png">
+<meta property="og:url" content="https://tomerzor.github.io/TOMERZOR/terutzim-retro/">
+<meta property="og:locale" content="he_IL">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="תירוצים">
+<link rel="preload" href="fonts/handjet-hebrew.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/retro.css?v=1">
+</head>
+<body>
+<div id="tz-app" class="tz-app">
+  <canvas id="tz-scene" class="tz-scene" width="130" height="60" aria-hidden="true"></canvas>
+  <div id="tz-crt" class="tz-crt" aria-hidden="true"></div>
+
+  <!-- מסך פתיחה -->
+  <section id="tz-title" class="tz-screen">
+    <div class="tz-title-sky" data-sky>
+      <div class="tz-topbar">
+        <button type="button" class="tz-icon-btn" id="tz-mute" aria-label="צלילים"></button>
+        <button type="button" class="tz-icon-btn" id="tz-crt-btn" aria-label="אפקט מסך ישן"></button>
+      </div>
+      <h1 class="tz-logo" aria-label="תירוצים"><span>ת</span><span>י</span><span>ר</span><span>ו</span><span>צ</span><span>י</span><span>ם</span></h1>
+      <p class="tz-tagline tz-outline">כמה רחוק תברחו עם תירוץ טוב?</p>
+    </div>
+    <div class="tz-title-ground">
+      <button type="button" class="tz-btn tz-start" id="tz-start"><span class="tz-blink">לחצו להתחלה</span></button>
+      <div class="tz-title-row">
+        <p class="tz-best tz-outline" id="tz-best"></p>
+        <button type="button" class="tz-link tz-outline" id="tz-how">איך משחקים?</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- מסך משחק -->
+  <section id="tz-play" class="tz-screen" hidden>
+    <header class="tz-hud">
+      <div class="tz-pips" id="tz-pips" aria-hidden="true"></div>
+      <div class="tz-dist tz-outline" id="tz-dist" aria-live="polite">0 מ׳</div>
+      <button type="button" class="tz-icon-btn" id="tz-mute2" aria-label="צלילים"></button>
+    </header>
+    <div class="tz-stage" id="tz-stage" data-sky>
+      <div class="tz-banner" id="tz-banner" hidden><span class="tz-banner-tier" id="tz-banner-tier"></span><span class="tz-banner-sub" id="tz-banner-sub"></span></div>
+    </div>
+    <div class="tz-panel">
+      <div class="tz-box tz-dialog">
+        <span class="tz-who" id="tz-who"></span>
+        <span class="tz-count" id="tz-count"></span>
+        <p class="tz-ask" id="tz-ask"><span id="tz-ask-on"></span><span class="tz-ask-rest" id="tz-ask-rest"></span></p>
+        <p class="tz-say" id="tz-say" aria-live="polite"></p>
+      </div>
+      <div class="tz-timer" id="tz-timer" aria-hidden="true">
+        <div class="tz-secs tz-outline" id="tz-secs">25</div>
+        <div class="tz-timer-bar"><div class="tz-timer-fill" id="tz-timer-fill"></div></div>
+      </div>
+      <form class="tz-entry" id="tz-form" autocomplete="off">
+        <div class="tz-box tz-input-box">
+          <input class="tz-input" id="tz-input" type="text" inputmode="text" enterkeyhint="send" maxlength="60" dir="rtl"
+                 autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="מה התירוץ שלך?" aria-label="התירוץ שלך">
+        </div>
+        <button type="submit" class="tz-btn tz-send" id="tz-send">שלח</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- מסך תוצאות -->
+  <section id="tz-results" class="tz-screen" hidden>
+    <div class="tz-res-sky" data-sky><h2 class="tz-res-head tz-outline" id="tz-res-head">סוף הסבב</h2></div>
+    <div class="tz-res-panel">
+      <div class="tz-box tz-res-card">
+        <span class="tz-res-meters" id="tz-res-meters">0 מ׳</span>
+        <span class="tz-res-rank" id="tz-res-rank"></span>
+        <span class="tz-res-best" id="tz-res-best"></span>
+        <div class="tz-res-pips" id="tz-res-pips"></div>
+      </div>
+      <div class="tz-res-actions">
+        <button type="button" class="tz-btn tz-again" id="tz-again">עוד סבב</button>
+        <button type="button" class="tz-btn tz-btn-plain" id="tz-share">שיתוף</button>
+      </div>
+      <div class="tz-box tz-res-list" id="tz-res-list"></div>
+      <button type="button" class="tz-link tz-outline tz-res-home" id="tz-home">למסך הראשי</button>
+    </div>
+  </section>
+
+  <!-- איך משחקים -->
+  <div class="tz-sheet" id="tz-sheet" hidden>
+    <div class="tz-box tz-sheet-box" role="dialog" aria-labelledby="tz-sheet-h">
+      <h2 id="tz-sheet-h">איך משחקים</h2>
+      <p>מישהו דורש ממך תירוץ. יש לך 25 שניות להקליד אחד.</p>
+      <p>תירוץ שכולם נותנים שווה מעט. תירוץ נדיר שווה הרבה, וכל נקודה היא 10 מטר של בריחה.</p>
+      <ul class="tz-legend" id="tz-legend"></ul>
+      <button type="button" class="tz-btn" id="tz-sheet-go">יאללה</button>
+    </div>
+  </div>
+</div>
+<script src="js/engine.js?v=1"></script>
+<script src="js/data.js?v=1"></script>
+<script src="js/sfx.js?v=1"></script>
+<script src="js/scene.js?v=1"></script>
+<script src="js/game.js?v=1"></script>
+</body>
+</html>

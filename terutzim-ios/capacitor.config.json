@@ -1,0 +1,12 @@
+{
+  "appId": "com.tomerzor.terutzim",
+  "appName": "תירוצים",
+  "webDir": "www",
+  "backgroundColor": "#1a1c2c",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#1a1c2c",
+    "preferredContentMode": "mobile",
+    "scrollEnabled": true
+  }
+}

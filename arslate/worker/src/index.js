@@ -69,7 +69,8 @@ function json(data, status, cors) {
 
 let versionMemo = null;
 async function promptVersion(env) {
-  const model = env.ARSLATE_MODEL || DEFAULT_MODEL;
+  // Model and effort are part of the version: changing either must not serve answers cached under the old setting.
+  const model = (env.ARSLATE_MODEL || DEFAULT_MODEL) + "@" + (env.ARSLATE_EFFORT || "low");
   if (!versionMemo || versionMemo.model !== model) versionMemo = { model, v: (await sha256(model + "\n" + SYSTEM_PROMPT)).slice(0, 12) };
   return versionMemo.v;
 }

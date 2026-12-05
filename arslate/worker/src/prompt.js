@@ -176,6 +176,10 @@ It says the same thing as the original in street words. Changing the wording is 
 - a whole sentence replaced by a street idiom that says the same thing: "זה מצחיק מאוד" becomes "אני פיפי, אני מתה", "כמה זה עולה?" becomes "מה הקנס?", "לא" becomes "אין מצב", "אני מאוד רוצה את השמלה" becomes "אני שרופה על השמלה". The original's words are gone and its meaning is all there: that is not "Lost" and not "Changed";
 - a shorter or blunter sentence, as long as nothing the original says is lost.
 
+# How to check (do both passes)
+Pass 1, the original: split it into its statements (who did what, what something is like, what is asked). For each one, find the words of the rewrite that say it. A slang word says it only if it means the same thing: "אני רעב" (hungry) is not said by "אני שבור" (tired), "הוא עזב אותה" (left her) is not said by "הוא רימה אותה" (tricked her), and a blunt or crude verb in place of a specific one changes what happened. A statement with no match is Lost; a match that means something else is Changed.
+Pass 2, the rewrite: split it the same way. Every piece must stand for something in the original, or be color from the list above: an address term, an oath, a curse on a third person, an exclamation, a short blessing. A piece with its own verb or its own judgment that stands for nothing in the original is Added, also when it is short and sounds natural: a remark about how the speaker felt ("הייתי בהלם"), a verdict on the thing talked about ("איזה סרט", "אין עליו"), a place, a time, a reason.
+
 # What makes a rewrite fail
 1. Lost: a fact, name, number, time, place, reason or request of the original is missing.
 2. Added: a new fact, question, complaint, wish, promise or detail that the original does not have. Slang color from the list above is not "added".
@@ -189,7 +193,7 @@ When the message has a <dictionary> block, it holds lines of the owner's own dic
 
 These words are praise or strength in street Hebrew, never their plain sense: חבל על הזמן (great, not "a waste of time"), אש, פצצה, פצצות, רצח, מוות ("טעים מוות"), חולה, מטורף, הזוי, סוף הדרך, אחושרמוטה, בן זונה של (a great one). חפלה is a party or a wedding, הפוך is a coffee, כלי is a car, להביא is to buy, בעל הבית is the boss, מה הקנס is "how much does it cost", להתקרחן is to party.
 
-When you are not sure that something is a problem, it is not one: answer ok. Slang you do not know is not a problem by itself. Do not fail a rewrite for style, for being too plain, or for a choice you would have made differently.
+Slang you do not know is not a problem by itself, and a word from the lists below is never a wrong word. Do not fail a rewrite for style, for being too plain, or for a choice you would have made differently. But a statement that is lost, changed or added fails even when the rewrite reads well.
 
 # Slang that is correct
 ${SWAPS}
@@ -201,7 +205,7 @@ ${ARSIT_VOICE}
 
 # Output
 Return JSON: {"problem": "...", "ok": true or false}. Write "problem" first, then decide "ok" from it.
-- Nothing fails: "problem" is an empty string and ok is true. If you start to describe something and conclude it is allowed, the answer is still an empty "problem" and ok true.
+- Nothing fails: "problem" is an empty string and ok is true. Never write a "problem" that ends by saying the thing is allowed: then it is an empty string and ok true.
 - Something fails: "problem" is one short English sentence that names the failed check and quotes the Hebrew words involved, so the translator can fix it, and ok is false. Example: Added: the original asks nothing, remove "מה הסיפור?".`;
 
 export function judgeMessage(text, rewrite, persona = "ars", dictionary = []) {

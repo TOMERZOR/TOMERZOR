@@ -80,8 +80,25 @@
     var t = ctx.currentTime;
     notes.forEach(function (f, i) { tone(f, t + i * step, step * 1.2, vol); });
   }
+  // רעש קצר דרך מסנן: נשמע כמו נקישה של מקש, לא כמו צפצוף.
+  var noiseBuf = null;
+  function click(start, dur, vol, freq) {
+    if (!noiseBuf) {
+      noiseBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.06), ctx.sampleRate);
+      var d = noiseBuf.getChannelData(0);
+      for (var n = 0; n < d.length; n++) d[n] = Math.random() * 2 - 1;
+    }
+    var s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = noiseBuf;
+    f.type = "bandpass"; f.frequency.value = freq; f.Q.value = 1.1;
+    g.gain.setValueAtTime(vol, start);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    s.connect(f); f.connect(g); g.connect(master);
+    s.start(start); s.stop(start + dur + 0.01);
+  }
   var SYNTH = {
-    type: function () { tone(660 + Math.random() * 220, ctx.currentTime, 0.03, GAIN.type); },
+    // הקלדה: נקישת מקש (רעש קצר) ומתחתיה "טוק" נמוך. הגובה כמעט קבוע, כדי שלא יישמע כמו מנגינה אקראית.
+    type: function () { var t = ctx.currentTime; click(t, 0.024, 0.55, 2300 + Math.random() * 300); tone(140, t, 0.016, GAIN.type, "square"); },
     tick: function () { tone(1320, ctx.currentTime, 0.045, GAIN.tick); },
     ok: function () { arp([523, 784], 0.07, 0.25); },
     rank: function () { arp([523, 659, 784, 1047, 1319], 0.06, 0.25); },

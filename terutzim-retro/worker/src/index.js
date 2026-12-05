@@ -1,0 +1,307 @@
+// Terutzim judge API (Cloudflare Worker). Routes:
+//   GET  /api/health   what this deployment can do
+//   POST /api/judge    {id, answer} -> {ok: true, tier: 1-5, label} | {ok: false, why?}
+//                      id: a request id from the game's database. answer: what the player typed (60 characters at most).
+//                      why: "gibberish" | "unrelated" | "not_excuse" | "rude".
+//
+// The game asks only about excuses its own list did not recognise, and keeps working from that list whenever this API
+// says no, is slow or is missing. The request id must be one of the game's own (src/requests.js), so the API cannot be
+// used to put arbitrary questions to the model.
+//
+// Bindings: ANTHROPIC_API_KEY (secret). Optional: TERUTZIM_KV (KV namespace that counts the daily limits),
+// ALLOWED_ORIGINS, TERUTZIM_JUDGE ("on" / "off"), TERUTZIM_MODEL, TERUTZIM_EFFORT, DAILY_LIMIT, DAILY_LIMIT_WEB,
+// APP_ORIGINS, GLOBAL_DAILY_LIMIT, QUOTA_STEP.
+//
+// What a player typed is sent to the model and is never stored or logged here: the verdict cache is keyed by a hash
+// of the text, and the log line holds only counts.
+
+import Anthropic from "@anthropic-ai/sdk";
+import { SYSTEM_PROMPT, userMessage } from "./prompt.js";
+import { REQUESTS } from "./requests.js";
+
+export const DEFAULT_MODEL = "claude-haiku-5-5";
+export const MAX_CHARS = 60;
+const LABEL_CHARS = 40;
+const WHY = ["gibberish", "unrelated", "not_excuse", "rude"];
+const DAY = 60 * 60 * 24;
+// The game gives up on the API after 7 seconds.
+const JUDGE_TIMEOUT_MS = 6000;
+// Raise this when the code that shapes a verdict changes and the prompt text does not, so old verdicts leave the cache.
+const PIPELINE = "1";
+
+const VERDICT_SCHEMA = {
+  type: "object",
+  // "note" comes first so the verdict is decided after the reading of the text is written down, not before it.
+  properties: {
+    note: { type: "string", description: "Up to ten words in English: what the text claims, or why it fails." },
+    verdict: { type: "string", enum: ["accept", ...WHY] },
+    match: { type: "integer", description: "The number of the list item that says the same thing, or 0." },
+    level: { type: "integer", description: "Rarity, 1 to 5. For a rejected text, 1." },
+    label: { type: "string", description: "A Hebrew label of one to four words for an accepted excuse, otherwise empty." },
+  },
+  required: ["note", "verdict", "match", "level", "label"],
+  additionalProperties: false,
+};
+
+function allowedOrigins(env) {
+  return (env.ALLOWED_ORIGINS || "*").split(",").map((s) => s.trim()).filter(Boolean);
+}
+
+/** Browsers always send Origin on cross-site requests; a disallowed one is refused outright. */
+function originAllowed(request, env) {
+  const origin = request.headers.get("origin");
+  const allowed = allowedOrigins(env);
+  if (allowed.includes("*") || origin === null) return true;
+  return origin !== "null" && allowed.includes(origin);
+}
+
+function corsHeaders(request, env) {
+  const origin = request.headers.get("origin") || "";
+  const allowed = allowedOrigins(env);
+  const headers = {
+    "access-control-allow-methods": "GET, POST, OPTIONS",
+    "access-control-allow-headers": "content-type",
+    "access-control-max-age": "86400",
+    vary: "origin",
+  };
+  if (allowed.includes("*")) headers["access-control-allow-origin"] = "*";
+  else if (origin && origin !== "null" && allowed.includes(origin)) headers["access-control-allow-origin"] = origin;
+  return headers;
+}
+
+function json(data, status, cors) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...cors },
+  });
+}
+
+async function sha256(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function clientIp(request) {
+  return request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "local";
+}
+
+const judgeOn = (env) => Boolean(env.ANTHROPIC_API_KEY) && env.TERUTZIM_JUDGE !== "off";
+
+/** What the player typed, made safe to show to the model: control characters and angle brackets become spaces. */
+export function cleanText(value) {
+  if (typeof value !== "string") return "";
+  return value.normalize("NFC").replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+const FINALS = { ך: "כ", ם: "מ", ן: "נ", ף: "פ", ץ: "צ" };
+/** The text as the verdict cache sees it: no vowel points, punctuation, case or final letter forms. */
+export function keyText(text) {
+  return text.toLowerCase().replace(/[֑-ׇ]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/[ךםןףץ]/g, (c) => FINALS[c]).trim();
+}
+
+function cleanLabel(value) {
+  if (typeof value !== "string") return "";
+  return cleanText(value).replace(/["'״׳`]/g, "").replace(/[.!,;:]+$/, "").trim().slice(0, LABEL_CHARS).trim();
+}
+
+/** The game's answer for the model's verdict `v`, or null when `v` is unusable. */
+export function verdictOf(req, answer, v) {
+  if (!v || typeof v.verdict !== "string") return null;
+  if (v.verdict !== "accept") return WHY.includes(v.verdict) ? { ok: false, why: v.verdict } : null;
+  const match = Number.isInteger(v.match) ? v.match : 0;
+  // The same idea as an item on the game's list: the list's own level and wording are used.
+  if (match >= 1 && match <= req.a.length) return { ok: true, tier: req.a[match - 1][1], label: req.a[match - 1][0], matched: true };
+  const tier = Math.max(1, Math.min(5, Math.round(Number(v.level)) || 1));
+  return { ok: true, tier, label: cleanLabel(v.label) || answer.slice(0, LABEL_CHARS) };
+}
+
+let versionMemo = null;
+/** Everything that shapes a verdict. A change in any of it must not serve verdicts cached under the old one. */
+async function version(env) {
+  const model = (env.TERUTZIM_MODEL || DEFAULT_MODEL) + "@" + (env.TERUTZIM_EFFORT || "low");
+  if (!versionMemo || versionMemo.model !== model) {
+    versionMemo = { model, v: (await sha256([model, PIPELINE, SYSTEM_PROMPT, JSON.stringify(REQUESTS)].join("\n"))).slice(0, 12) };
+  }
+  return versionMemo.v;
+}
+
+// Verdicts are cached in the data centre's HTTP cache, which costs nothing and has no daily write limit (the KV
+// namespace does). Where that cache is not available the calls are harmless and every verdict is simply asked again.
+const cacheStore = () => (typeof caches !== "undefined" && caches.default) || null;
+async function cacheGet(url) {
+  try {
+    const hit = cacheStore() && (await cacheStore().match(new Request(url)));
+    return hit ? await hit.json() : null;
+  } catch (e) {
+    return null;
+  }
+}
+async function cachePut(url, value) {
+  try {
+    if (!cacheStore()) return;
+    await cacheStore().put(new Request(url), new Response(JSON.stringify(value), {
+      headers: { "content-type": "application/json", "cache-control": `public, max-age=${30 * DAY}` },
+    }));
+  } catch (e) {}
+}
+
+/** "app" for a request from the phone app (APP_ORIGINS), "web" for the website and anything else. An Origin header
+ *  can be forged: this keeps ordinary use within its limit, it is not a lock. */
+export function quotaClass(request, env) {
+  const apps = (env.APP_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
+  return apps.includes(request.headers.get("origin") || "") ? "app" : "web";
+}
+
+function dailyLimit(env, cls) {
+  const app = parseInt(env.DAILY_LIMIT || "0", 10) || 0;
+  if (cls === "app" || env.DAILY_LIMIT_WEB === undefined || env.DAILY_LIMIT_WEB === "") return app;
+  return parseInt(env.DAILY_LIMIT_WEB, 10) || 0;
+}
+
+/**
+ * Daily limits kept in KV: one per visitor (by IP, apart for the app and the website) and one over everybody.
+ * A free Cloudflare account may write to KV only about 1,000 times a day, shared with the other APIs on the account,
+ * so a count is not written on every call: one call in QUOTA_STEP writes, and adds QUOTA_STEP. The counts are right
+ * on average and off by a few on any one day. A write that fails is ignored, so the judge never stops over it.
+ * Returns null when the call may go ahead, otherwise the error to answer with.
+ */
+async function takeQuota(env, request) {
+  const kv = env.TERUTZIM_KV;
+  if (!kv) return null;
+  const cls = quotaClass(request, env);
+  const limit = dailyLimit(env, cls);
+  const total = parseInt(env.GLOBAL_DAILY_LIMIT || "0", 10) || 0;
+  if (!limit && !total) return null;
+  const step = Math.max(1, parseInt(env.QUOTA_STEP || "8", 10) || 8);
+  const day = new Date().toISOString().slice(0, 10);
+  const mine = `quota:${day}:${cls}:${await sha256(clientIp(request))}`;
+  const all = `total:${day}`;
+  let used = 0, usedAll = 0;
+  try {
+    [used, usedAll] = (await Promise.all([limit ? kv.get(mine) : null, total ? kv.get(all) : null])).map((v) => parseInt(v || "0", 10) || 0);
+  } catch (e) {
+    return null;
+  }
+  if (total && usedAll >= total) return "busy";
+  if (limit && used >= limit) return "daily_limit";
+  try {
+    const ttl = { expirationTtl: 26 * 60 * 60 };
+    if (limit && Math.random() * step < 1) await kv.put(mine, String(used + step), ttl);
+    if (total && Math.random() * step * 4 < 1) await kv.put(all, String(usedAll + step * 4), ttl);
+  } catch (e) {}
+  return null;
+}
+
+/** One verdict from the model. Throws when the API fails or times out. */
+export async function judge({ req, answer, env, timeout = JUDGE_TIMEOUT_MS }) {
+  const client = new Anthropic({
+    apiKey: env.ANTHROPIC_API_KEY,
+    ...(env.ANTHROPIC_BASE_URL ? { baseURL: env.ANTHROPIC_BASE_URL } : {}),
+    maxRetries: 0,
+    timeout,
+  });
+  const msg = await client.beta.messages.create({
+    model: env.TERUTZIM_MODEL || DEFAULT_MODEL,
+    max_tokens: 1000,
+    system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
+    messages: [{ role: "user", content: userMessage(req, answer) }],
+    // The answer comes back as JSON in the shape of VERDICT_SCHEMA: nothing can be written around it.
+    output_config: { effort: env.TERUTZIM_EFFORT || "low", format: { type: "json_schema", schema: VERDICT_SCHEMA } },
+  });
+  const base = { model: msg.model, usage: msg.usage || {} };
+  if (msg.stop_reason === "refusal") return { ...base, refused: true };
+  let parsed = null;
+  try {
+    parsed = JSON.parse(msg.content.filter((b) => b.type === "text").map((b) => b.text).join(""));
+  } catch (e) {}
+  return { ...base, verdict: verdictOf(req, answer, parsed) };
+}
+
+async function handleJudge(request, env, cors, ctx) {
+  if (!judgeOn(env)) return json({ error: "not_configured" }, 503, cors);
+  // JSON only: a text/plain body would skip the browser's CORS preflight.
+  if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
+    return json({ error: "bad_request" }, 415, cors);
+  }
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: "bad_request" }, 400, cors);
+  }
+  const id = body && typeof body.id === "string" ? body.id : "";
+  const req = Object.hasOwn(REQUESTS, id) ? REQUESTS[id] : null;
+  if (!req) return json({ error: "unknown_request" }, 404, cors);
+  if (typeof body.answer === "string" && body.answer.length > MAX_CHARS * 2) return json({ error: "too_long", max: MAX_CHARS }, 413, cors);
+  const answer = cleanText(body.answer);
+  if (!answer) return json({ error: "empty" }, 400, cors);
+  if (answer.length > MAX_CHARS) return json({ error: "too_long", max: MAX_CHARS }, 413, cors);
+  const key = keyText(answer);
+  // One letter, or no letters at all: no need to ask anyone.
+  if (key.replace(/ /g, "").length < 2) return json({ ok: false, why: "gibberish" }, 200, cors);
+
+  const cacheUrl = `https://verdicts.terutzim.invalid/${await version(env)}/${encodeURIComponent(id)}/${await sha256(key)}`;
+  const hit = await cacheGet(cacheUrl);
+  if (hit && typeof hit.ok === "boolean") return json({ ...hit, cached: true }, 200, cors);
+
+  const refusal = await takeQuota(env, request);
+  if (refusal) return json({ error: refusal }, 429, cors);
+
+  const started = Date.now();
+  let res;
+  try {
+    res = await judge({ req, answer, env });
+  } catch (err) {
+    console.log(JSON.stringify({ event: "judge", id, chars: answer.length, failed: (err && err.name) || "error", ms: Date.now() - started }));
+    return json({ error: "judge_failed" }, 502, cors);
+  }
+  const v = res.verdict;
+  // One line per verdict for cost and quality tracking (wrangler tail / Workers logs). Counts only, never the text.
+  console.log(JSON.stringify({
+    event: "judge", id, chars: answer.length, model: res.model, refused: Boolean(res.refused),
+    ok: v ? v.ok : null, tier: v && v.ok ? v.tier : undefined, matched: v && v.ok ? Boolean(v.matched) : undefined, why: v && !v.ok ? v.why : undefined,
+    input_tokens: res.usage.input_tokens, output_tokens: res.usage.output_tokens, cache_read: res.usage.cache_read_input_tokens,
+    ms: Date.now() - started,
+  }));
+  // The model declined to read the text: the excuse is turned down without a reason, and nothing is cached.
+  if (res.refused) return json({ ok: false }, 200, cors);
+  if (!v) return json({ error: "judge_failed" }, 502, cors);
+  const out = v.ok ? { ok: true, tier: v.tier, label: v.label } : { ok: false, why: v.why };
+  const saving = cachePut(cacheUrl, out);
+  if (ctx && ctx.waitUntil) ctx.waitUntil(saving);
+  else await saving;
+  return json(out, 200, cors);
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const cors = corsHeaders(request, env);
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    if (!originAllowed(request, env)) return json({ error: "forbidden_origin" }, 403, cors);
+    const { pathname } = new URL(request.url);
+    try {
+      if (pathname === "/api/health" && request.method === "GET") {
+        return json(
+          {
+            ok: true,
+            ai: judgeOn(env),
+            model: env.TERUTZIM_MODEL || DEFAULT_MODEL,
+            requests: Object.keys(REQUESTS).length,
+            limits: Boolean(env.TERUTZIM_KV),
+            daily_limit: dailyLimit(env, "app") || null,
+            daily_limit_web: dailyLimit(env, "web") || null,
+            global_daily_limit: parseInt(env.GLOBAL_DAILY_LIMIT || "0", 10) || null,
+          },
+          200,
+          cors,
+        );
+      }
+      if (pathname === "/api/judge" && request.method === "POST") return await handleJudge(request, env, cors, ctx);
+      return json({ error: "not_found" }, 404, cors);
+    } catch (err) {
+      console.error("request failed", err && err.message);
+      return json({ error: "server_error" }, 500, cors);
+    }
+  },
+};

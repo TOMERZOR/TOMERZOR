@@ -60,6 +60,7 @@
   var ICONS = {
     soundOn: ["....1.....", "...11..1..", "11111...1.", "11111.1.1.", "11111.1.1.", "11111.1.1.", "11111...1.", "...11..1..", "....1....."],
     soundOff: ["....1.....", "...11.....", "11111.1.1.", "11111.1.1.", "11111..1..", "11111.1.1.", "11111.1.1.", "...11.....", "....1....."],
+    pause: ["..........", ".111..111.", ".111..111.", ".111..111.", ".111..111.", ".111..111.", ".111..111.", ".111..111.", ".........."],
     crt: ["1111111111", "1........1", "1.111111.1", "1........1", "1.111111.1", "1........1", "1111111111", "..11..11..", "..11..11.."]
   };
   function icon(name) {
@@ -107,18 +108,20 @@
     var m = icon(state.mute ? "soundOff" : "soundOn");
     [$("tz-mute"), $("tz-mute2")].forEach(function (b) { b.innerHTML = m; b.classList.toggle("tz-off", state.mute); b.setAttribute("aria-pressed", String(!state.mute)); });
     $("tz-crt-btn").innerHTML = icon("crt");
+    $("tz-pause").innerHTML = icon("pause");
     $("tz-crt-btn").classList.toggle("tz-off", !state.crt);
     app.classList.toggle("tz-nocrt", !state.crt);
     S.setMuted(state.mute);
   }
   function toggleMute() { state.mute = !state.mute; save(); renderToggles(); S.haptic("tap"); if (!state.mute) { S.unlock(); S.play("ok"); } }
   $("tz-mute").addEventListener("click", toggleMute);
-  $("tz-mute2").addEventListener("click", function () { toggleMute(); if (phase !== "idle") input.focus(); });
+  $("tz-mute2").addEventListener("click", function () { toggleMute(); if (phase !== "idle" && !paused) input.focus(); });
   $("tz-crt-btn").addEventListener("click", function () { state.crt = !state.crt; save(); renderToggles(); S.haptic("tap"); });
 
   // ---------- מסך פתיחה ----------
   function goTitle() {
-    stopTimer(); clearPending(); phase = "idle";
+    stopTimer(); clearPending(); phase = "idle"; judgeToken++;
+    paused = false; $("tz-pause-sheet").hidden = true;
     $("tz-best").textContent = state.rounds ? "השיא שלך: " + meters(state.best) : "";
     setStage(2);
     scene.setMode("parade");
@@ -149,6 +152,7 @@
   // ---------- סבב ----------
   var round = [], idx = 0, score = 0, results = [], phase = "idle", q = null;
   var deadline = 0, previewEnd = 0, timerId = null, lastSecs = -1, revealAt = 0, pending = [];
+  var paused = false, pauseAt = 0, judgeToken = 0, judgeAt = 0, judged = {};
 
   function later(fn, ms) { pending.push(setTimeout(fn, ms)); }
   function clearPending() { pending.forEach(clearTimeout); pending = []; }
@@ -159,7 +163,7 @@
     var avoid = {};
     state.recent.forEach(function (id) { avoid[id] = true; });
     round = E.pickRound(REQUESTS, ROUND, E.rng(seed), avoid);
-    idx = 0; score = 0; results = [];
+    idx = 0; score = 0; results = []; judged = {};
     var pips = $("tz-pips"); pips.innerHTML = "";
     for (var i = 0; i < round.length; i++) pips.appendChild(el("span", "tz-pip"));
     $("tz-dist").textContent = meters(0);
@@ -232,23 +236,118 @@
     if (now >= deadline) timeUp();
   }
 
+  function reject(msg) {
+    S.play("no"); S.haptic("no");
+    scene.reject();
+    say(msg || pick(REJECT), "tz-say-bad");
+    input.value = "";
+    var box = input.parentNode;
+    if (!reduced) { box.classList.remove("tz-shake"); void box.offsetWidth; box.classList.add("tz-shake"); }
+  }
+
   function submit() {
+    if (paused) return;
     if (phase === "reveal") { if (performance.now() - revealAt > 700) advance(); return; }
     if (phase !== "ask") return;
     var text = input.value.trim();
     if (!text) return;
     var res = E.judge(q, text);
-    if (!res.ok) {
-      S.play("no"); S.haptic("no");
-      scene.reject();
-      say(pick(REJECT), "tz-say-bad");
-      input.value = "";
-      var box = input.parentNode;
-      if (!reduced) { box.classList.remove("tz-shake"); void box.offsetWidth; box.classList.add("tz-shake"); }
-      return;
-    }
-    accept(res, text);
+    if (res.ok) { accept(res, text); return; }
+    if (canAsk(text)) { askJudge(text, false); return; }
+    reject();
   }
+
+  // ---------- השופט ----------
+  // תירוץ שלא במאגר נשלח לשופט (שרת קטן עם AI) שמחליט אם זה תירוץ לבקשה הזו ובאיזו רמה.
+  // בלי שרת, בלי רשת או כשהוא לא עונה בזמן: המשחק ממשיך לעבוד עם המאגר בלבד.
+  var API = ((window.TR_CONFIG || {}).apiBase || "").replace(/\/+$/, "");
+  if (params.api != null) API = params.api.replace(/\/+$/, "");
+  var JUDGE_MS = 7000;
+  // השופט נכבה עד סוף הביקור אם הוא הודיע שהמכסה היומית נגמרה, או אם נכשל פעמיים ברצף.
+  var judgeOff = false, judgeFails = 0;
+  var WAIT = ["רגע, חושב על זה…", "מממ, תן לי שנייה…", "בודק את הסיפור שלך…"];
+  var NOJUDGE = ["לא הצלחתי לבדוק את זה. עוד ניסיון.", "לא שמעתי טוב. תירוץ אחר?"];
+  // למה השופט דחה: כדי שהשחקן יבין מה לתקן.
+  var WHY = {
+    gibberish: ["זה אפילו לא משפט.", "מה? לא הבנתי מילה."],
+    unrelated: ["מה הקשר? עוד ניסיון.", "זה לא עונה על מה ששאלתי."],
+    not_excuse: ["זה לא תירוץ. למה זה קרה?", "ואיפה התירוץ?"],
+    rude: ["בלי לדבר ככה. תירוץ אחר.", "את זה אני לא מקבל."]
+  };
+
+  function judgeKey(text) { return q.id + "|" + E.norm(text); }
+  function canAsk(text) {
+    if (!API || judgeOff || navigator.onLine === false) return false;
+    // אות אחת או רק סימנים: אין מה לשלוח.
+    return E.norm(text).replace(/\s/g, "").length >= 2;
+  }
+  function fromJudge(v) {
+    var tier = Math.max(1, Math.min(5, Math.round(+v.tier) || 1)), t = E.TIERS[tier];
+    return { ok: true, tier: tier, points: t.points, tierName: t.name, label: String(v.label || "").slice(0, 40) };
+  }
+  function askJudge(text, last) {
+    var key = judgeKey(text), token = ++judgeToken, mine = q;
+    function done(v) {
+      if (token !== judgeToken || phase !== "judge" || q !== mine) return;
+      // השעון עמד בזמן הבדיקה.
+      var waited = performance.now() - judgeAt;
+      deadline += waited; previewEnd += waited;
+      phase = "ask";
+      if (v && v.ok) { var r = fromJudge(v); if (!r.label) r.label = text.slice(0, 40); accept(r, text); }
+      else if (last) timeUp(true);
+      else {
+        reject(v ? (WHY[v.why] ? pick(WHY[v.why]) : null) : pick(NOJUDGE));
+        startTimer();
+        input.focus();
+      }
+      // התשובה הגיעה כשהמשחק ברקע: עוצרים כמו בכל יציאה מהמסך.
+      if (document.hidden) pause();
+    }
+    phase = "judge"; judgeAt = performance.now();
+    stopTimer();
+    say(pick(WAIT), "tz-say-wait");
+    if (judged[key]) { later(function () { done(judged[key]); }, 250); return; }
+    var ctl = window.AbortController ? new AbortController() : null;
+    var settled = false;
+    function failed() { if (settled) return; settled = true; if (++judgeFails >= 2) judgeOff = true; done(null); }
+    var timer = setTimeout(function () { if (ctl) ctl.abort(); failed(); }, JUDGE_MS);
+    pending.push(timer);
+    fetch(API + "/api/judge", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: mine.id, answer: text.slice(0, 60) }), signal: ctl ? ctl.signal : undefined
+    }).then(function (r) {
+      if (r.status === 429 || r.status === 503) judgeOff = true;
+      return r.ok ? r.json() : null;
+    }).then(function (v) {
+      clearTimeout(timer);
+      if (settled) return;
+      if (v && typeof v.ok === "boolean") { settled = true; judgeFails = 0; judged[key] = v; done(v); } else failed();
+    }).catch(function () { clearTimeout(timer); failed(); });
+  }
+
+  // ---------- הפסקה ----------
+  function pause() {
+    if (paused || (phase !== "ask" && phase !== "reveal")) return;
+    paused = true; pauseAt = performance.now();
+    stopTimer(); clearPending();
+    if (phase === "reveal") $("tz-dist").textContent = meters(score);
+    input.blur();
+    $("tz-pause-sheet").hidden = false;
+  }
+  function resume() {
+    if (!paused) return;
+    paused = false;
+    $("tz-pause-sheet").hidden = true;
+    if (phase === "ask") {
+      var d = performance.now() - pauseAt;
+      deadline += d; previewEnd += d;
+      input.focus();
+      startTimer();
+    } else if (phase === "reveal") advance();
+  }
+  $("tz-pause").addEventListener("click", function () { S.play("next"); S.haptic("tap"); pause(); });
+  $("tz-resume").addEventListener("click", function () { S.unlock(); S.play("next"); S.haptic("tap"); resume(); });
+  $("tz-quit").addEventListener("click", function () { S.play("next"); S.haptic("tap"); goTitle(); });
 
   function showBanner(tier, title, sub) {
     banner.setAttribute("data-t", tier);
@@ -284,11 +383,15 @@
     later(advance, reduced ? 1700 : 2100 + res.points * 8);
   }
 
-  function timeUp() {
+  function timeUp(asked) {
     if (phase !== "ask") return;
-    // תירוץ שהוקלד ולא נשלח נבדק ברגע האחרון.
+    // תירוץ שהוקלד ולא נשלח נבדק ברגע האחרון, גם אצל השופט.
     var text = input.value.trim();
-    if (text) { var res = E.judge(q, text); if (res.ok) { accept(res, text); return; } }
+    if (text) {
+      var res = E.judge(q, text);
+      if (res.ok) { accept(res, text); return; }
+      if (asked !== true && canAsk(text)) { askJudge(text, true); return; }
+    }
     phase = "reveal"; revealAt = performance.now();
     stopTimer();
     $("tz-timer-fill").style.width = "0%"; $("tz-secs").textContent = num(0);
@@ -364,10 +467,12 @@
   // ---------- קלט ----------
   form.addEventListener("submit", function (e) { e.preventDefault(); submit(); input.focus(); });
   input.addEventListener("input", function () {
+    if (phase === "judge") return;
     if (phase !== "ask") { input.value = ""; return; }
     S.play("type");
   });
   $("tz-stage").addEventListener("click", function () {
+    if (paused) return;
     if (phase === "reveal" && performance.now() - revealAt > 700) { S.haptic("tap"); advance(); }
     if (phase !== "idle") input.focus();
   });
@@ -378,7 +483,16 @@
     window.visualViewport.addEventListener("resize", fit);
     window.visualViewport.addEventListener("scroll", fit);
   }
-  document.addEventListener("visibilitychange", function () { if (document.hidden) scene.stop(); else scene.start(); });
+  document.addEventListener("visibilitychange", function () {
+    // יציאה מהאפליקציה באמצע שאלה עוצרת את המשחק, כדי שהשעון לא ירוץ ברקע.
+    if (document.hidden) { scene.stop(); pause(); } else scene.start();
+  });
+  // בלי זום: לא בצביטה ולא בהקשה כפולה. ספארי מתעלם מ-user-scalable, ולכן חוסמים גם כאן.
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (name) {
+    document.addEventListener(name, function (e) { e.preventDefault(); }, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  document.addEventListener("dblclick", function (e) { e.preventDefault(); }, { passive: false });
   fixZeros($("tz-sheet"));
   renderToggles();
   goTitle();
@@ -389,6 +503,6 @@
   // לבדיקות אוטומטיות.
   window.__tz = {
     scene: scene, state: function () { return state; },
-    info: function () { return { phase: phase, idx: idx, score: score, q: q && { id: q.id, text: q.text, a: q.a }, results: results.map(function (r) { return { tier: r.tier, points: r.points }; }) }; }
+    info: function () { return { paused: paused, api: API, left: Math.max(0, deadline - Math.max(performance.now(), previewEnd)), phase: phase, idx: idx, score: score, q: q && { id: q.id, text: q.text, a: q.a }, results: results.map(function (r) { return { tier: r.tier, points: r.points }; }) }; }
   };
 })();

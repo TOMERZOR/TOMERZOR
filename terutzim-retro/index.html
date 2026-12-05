@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
 <title>תירוצים: כמה רחוק תברחו עם תירוץ טוב?</title>
 <meta name="description" content="משחק תירוצים בסגנון 8-ביט. מקבלים בקשה, מקלידים תירוץ מול השעון, וככל שהתירוץ נדיר יותר בורחים רחוק יותר.">
 <meta name="theme-color" content="#1a1c2c">
@@ -20,7 +20,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="תירוצים">
 <link rel="preload" href="fonts/handjet-hebrew.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/retro.css?v=2">
+<link rel="stylesheet" href="css/retro.css?v=3">
 </head>
 <body>
 <div id="tz-app" class="tz-app">
@@ -51,7 +51,10 @@
     <header class="tz-hud">
       <div class="tz-pips" id="tz-pips" aria-hidden="true"></div>
       <div class="tz-dist tz-outline" id="tz-dist" aria-live="polite">0 מ׳</div>
-      <button type="button" class="tz-icon-btn" id="tz-mute2" aria-label="צלילים"></button>
+      <div class="tz-hud-btns">
+        <button type="button" class="tz-icon-btn" id="tz-pause" aria-label="הפסקה"></button>
+        <button type="button" class="tz-icon-btn" id="tz-mute2" aria-label="צלילים"></button>
+      </div>
     </header>
     <div class="tz-stage" id="tz-stage" data-sky>
       <div class="tz-banner" id="tz-banner" hidden><span class="tz-banner-tier" id="tz-banner-tier"></span><span class="tz-banner-sub" id="tz-banner-sub"></span></div>
@@ -96,6 +99,16 @@
     </div>
   </section>
 
+  <!-- הפסקה -->
+  <div class="tz-sheet tz-sheet-solid" id="tz-pause-sheet" hidden>
+    <div class="tz-box tz-sheet-box" role="dialog" aria-labelledby="tz-pause-h">
+      <h2 id="tz-pause-h">הפסקה</h2>
+      <p>השעון עצר, והבקשה מוסתרת עד שחוזרים.</p>
+      <button type="button" class="tz-btn" id="tz-resume">המשך</button>
+      <button type="button" class="tz-btn tz-btn-plain" id="tz-quit">יציאה למסך הראשי</button>
+    </div>
+  </div>
+
   <!-- איך משחקים -->
   <div class="tz-sheet" id="tz-sheet" hidden>
     <div class="tz-box tz-sheet-box" role="dialog" aria-labelledby="tz-sheet-h">
@@ -107,10 +120,11 @@
     </div>
   </div>
 </div>
-<script src="js/engine.js?v=2"></script>
-<script src="js/data.js?v=2"></script>
-<script src="js/sfx.js?v=2"></script>
-<script src="js/scene.js?v=2"></script>
-<script src="js/game.js?v=2"></script>
+<script src="js/config.js?v=3"></script>
+<script src="js/engine.js?v=3"></script>
+<script src="js/data.js?v=3"></script>
+<script src="js/sfx.js?v=3"></script>
+<script src="js/scene.js?v=3"></script>
+<script src="js/game.js?v=3"></script>
 </body>
 </html>

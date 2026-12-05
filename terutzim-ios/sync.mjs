@@ -6,8 +6,8 @@ rmSync("www", { recursive: true, force: true });
 mkdirSync("www");
 cpSync("../terutzim-retro", "www", {
   recursive: true,
-  // developer files and the sound-assignment helper page stay out of the app
-  filter: (p) => !/\/(tools|README\.md|sfx\.html|manifest\.webmanifest)$/.test(p) && !p.includes("/tools/"),
+  // developer files, the judge server's code and the sound-assignment helper page stay out of the app
+  filter: (p) => !/\/(tools|worker|README\.md|sfx\.html|manifest\.webmanifest)$/.test(p) && !/\/(tools|worker)\//.test(p),
 });
 copyFileSync("native.js", "www/native.js");
 

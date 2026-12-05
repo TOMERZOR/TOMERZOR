@@ -4,7 +4,7 @@
 //
 // Bindings (all optional except the key): ANTHROPIC_API_KEY (secret),
 // ARSLATE_KV (KV namespace for caching and daily limits), ALLOWED_ORIGINS,
-// DAILY_LIMIT, ARSLATE_MODEL, ARSLATE_EFFORT.
+// DAILY_LIMIT, DAILY_LIMIT_WEB, APP_ORIGINS, ARSLATE_MODEL, ARSLATE_EFFORT.
 // The site falls back to its offline dictionary whenever this API says no.
 
 import Anthropic from "@anthropic-ai/sdk";
@@ -12,7 +12,8 @@ import { SYSTEM_PROMPT, userMessage } from "./prompt.js";
 
 export const DEFAULT_MODEL = "claude-haiku-5-5";
 const MAX_CHARS = 600;
-const CACHE_TTL = 60 * 60 * 24;
+// A translation costs money once; the same sentence asked again within a month costs nothing.
+const CACHE_TTL = 60 * 60 * 24 * 30;
 // Models that accept the server-side refusal fallback (`fallbacks: "default"`). Haiku has none: a refusal
 // falls back to the site's offline dictionary instead.
 const FALLBACK_MODELS = new Set(["claude-opus-5-5", "claude-opus-5", "claude-fable-5-1", "claude-sonnet-5-5"]);
@@ -84,12 +85,27 @@ function clientIp(request) {
   return request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "local";
 }
 
-/** Daily per-IP quota kept in KV. KV is not atomic, so a burst can slip a few past the limit. */
+/** "app" for a request from the phone app (APP_ORIGINS), "web" for the website and anything else. The app shows an ad
+ *  for its translations and the website earns nothing, so each has its own daily limit. An Origin header can be forged:
+ *  this keeps ordinary website use cheap, it is not a lock. */
+export function quotaClass(request, env) {
+  const apps = (env.APP_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
+  return apps.includes(request.headers.get("origin") || "") ? "app" : "web";
+}
+
+function dailyLimit(env, cls) {
+  const app = parseInt(env.DAILY_LIMIT || "0", 10);
+  if (cls === "app" || env.DAILY_LIMIT_WEB === undefined || env.DAILY_LIMIT_WEB === "") return app;
+  return parseInt(env.DAILY_LIMIT_WEB, 10) || 0;
+}
+
+/** Daily per-IP quota kept in KV, counted apart for the app and the website. KV is not atomic, so a burst can slip a few past the limit. */
 async function takeQuota(env, request) {
-  const limit = parseInt(env.DAILY_LIMIT || "0", 10);
+  const cls = quotaClass(request, env);
+  const limit = dailyLimit(env, cls);
   if (!env.ARSLATE_KV || !limit) return true;
   const day = new Date().toISOString().slice(0, 10);
-  const key = `quota:${day}:${await sha256(clientIp(request))}`;
+  const key = `quota:${day}:${cls}:${await sha256(clientIp(request))}`;
   const used = parseInt((await env.ARSLATE_KV.get(key)) || "0", 10);
   if (used >= limit) return false;
   await env.ARSLATE_KV.put(key, String(used + 1), { expirationTtl: 60 * 60 * 26 });
@@ -174,7 +190,8 @@ export default {
             ai: Boolean(env.ANTHROPIC_API_KEY),
             model: env.ARSLATE_MODEL || DEFAULT_MODEL,
             cache: Boolean(env.ARSLATE_KV),
-            daily_limit: parseInt(env.DAILY_LIMIT || "0", 10) || null,
+            daily_limit: dailyLimit(env, "app") || null,
+            daily_limit_web: dailyLimit(env, "web") || null,
           },
           200,
           cors,

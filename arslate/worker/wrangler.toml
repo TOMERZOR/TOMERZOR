@@ -9,7 +9,11 @@ compatibility_flags = ["nodejs_compat"]
 # Comma-separated list of sites allowed to call the API. "*" allows any site.
 ALLOWED_ORIGINS = "https://tomerzor.github.io,capacitor://localhost,http://localhost:8080,http://127.0.0.1:8080"
 # AI translations per visitor per day (needs the KV namespace below). 0 = no limit.
+# DAILY_LIMIT is for the phone app (requests from APP_ORIGINS), which shows an ad for its translations.
+# DAILY_LIMIT_WEB is for the website and everything else, which earn nothing.
 DAILY_LIMIT = "60"
+DAILY_LIMIT_WEB = "5"
+APP_ORIGINS = "capacitor://localhost"
 ARSLATE_MODEL = "claude-haiku-5-5"
 # "low" is the fastest and cheapest, but on a 20-sentence live check (2026-12-05) it kept making word and meaning
 # slips that the instructions forbid, a different one each run. "medium" is the trial answer to that.

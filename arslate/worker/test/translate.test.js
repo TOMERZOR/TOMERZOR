@@ -158,6 +158,17 @@ test("caches first versions and enforces the daily limit", async () => {
   assert.equal((await worker.fetch(post({ text: "רע" }), e)).status, 429);
 });
 
+test("the website and the app have separate daily limits", async () => {
+  const kv = new MemoryKV();
+  const e = env({ ARSLATE_KV: kv, DAILY_LIMIT: "3", DAILY_LIMIT_WEB: "1", APP_ORIGINS: "capacitor://localhost", ALLOWED_ORIGINS: "https://tomerzor.github.io,capacitor://localhost" });
+  reply = message("אש");
+  assert.equal((await worker.fetch(post({ text: "אחת" }), e)).status, 200);
+  assert.equal((await worker.fetch(post({ text: "שתיים" }), e)).status, 429, "the website stops at its own limit");
+  const app = { origin: "capacitor://localhost" };
+  for (const t of ["שלוש", "ארבע", "חמש"]) assert.equal((await worker.fetch(post({ text: t }, app), e)).status, 200);
+  assert.equal((await worker.fetch(post({ text: "שש" }, app), e)).status, 429);
+});
+
 test("health reports the setup", async () => {
   const res = await worker.fetch(new Request("https://api.test/api/health"), env());
   const data = await res.json();

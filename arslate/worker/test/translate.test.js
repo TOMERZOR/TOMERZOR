@@ -218,6 +218,10 @@ test("the checker's objection is passed to the retry", async () => {
   const res = await worker.fetch(post({ text: "הטכנאי עדיין לא הגיע" }), env({ ARSLATE_JUDGE: "on" }));
   assert.deepEqual(await res.json(), { text: "וואלה הטכנאי עדיין לא הגיע", model: "claude-haiku-5-5", quality: "retried" });
   assert.equal(seen.length, 3, "rewrite, checker, retry");
+  // With debug the sender also gets the first rewrite and the reason; without it, nothing of the check leaves.
+  reply = script(["הטכנאי עדיין לא הגיע אחשלי, מה הסיפור?", "וואלה הטכנאי עדיין לא הגיע"], [{ ok: false, problem: "Added: a question." }]);
+  const dbg = await (await worker.fetch(post({ text: "הטכנאי עדיין לא הגיע", debug: true }), env({ ARSLATE_JUDGE: "on" }))).json();
+  assert.deepEqual(dbg.checks, { first: "הטכנאי עדיין לא הגיע אחשלי, מה הסיפור?", reasons: ["Added: a question."], judge: "failed", retry_reasons: [] });
   assert.match(seen[2].body.messages[0].content, /<reasons>\n- Added: the original asks nothing, remove "מה הסיפור\?"\.\n<\/reasons>/);
 });
 

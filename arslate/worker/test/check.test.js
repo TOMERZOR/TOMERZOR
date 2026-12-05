@@ -37,6 +37,8 @@ test("the slips the live model made are caught", () => {
   has("השכן שלי משקר כל הזמן", "תכלס השכן שלי משקר", /"תכלס"/);
   has("הבוס שלי מעצבן", "הבוס שלי מעלה לי את העצבים", /"בוס"/);
   has("מה שלומך?", "מה קורה אחי, הכל טוב או מה?", /"או מה"/);
+  // The owner, 2026-12-05: an ars does not say "סורי".
+  has("אני מצטער שלא עניתי", "סורי אחשלי, לא עניתי", /"סורי"/);
   has("הרכב שלי עושה רעש מוזר", "הרכב שלי עושה רעש מוזר אחשלי", /only an address term added/);
   has("הרכב שלי עושה רעש מוזר", "הרכב שלי עושה רעש מוזר", /unchanged/);
   has("אני מאחר קצת", "אחשלי אני מאחר בקטנה יא מלך, נודר חביבי", /3 address terms/);
@@ -63,6 +65,9 @@ test("dictionary lines: the owner's wordings for what the text holds", () => {
   assert.ok(dictionaryLines("לא").some((l) => l.startsWith("לא = ") && l.includes("אין מצב")));
   // Her lines win for her.
   assert.ok(dictionaryLines("זה מצחיק", "arsit").some((l) => l.includes("אני פיפי, אני מתה")));
+  // A word that only strengthens another gets no line of its own; inside a listed phrase it still counts.
+  assert.ok(!dictionaryLines("אני מאוד רוצה את השמלה הזאת", "arsit").some((l) => l.startsWith("מאוד = ")));
+  assert.ok(dictionaryLines("קניתי אוטו חדש והוא ממש יפה").some((l) => l.startsWith("ממש יפה = ")));
   assert.deepEqual(dictionaryLines("Can you send me the invoice?"), []);
   assert.deepEqual(dictionaryLines(""), []);
 });

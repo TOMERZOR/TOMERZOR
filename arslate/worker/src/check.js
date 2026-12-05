@@ -16,7 +16,7 @@ export function norm(s) {
 const bare = (s) => norm(s).replace(/[^א-תa-zA-Z0-9' ]/g, " ").replace(/\s+/g, " ").trim();
 
 // Words the instructions forbid outright.
-const BANNED = [["תכלס", false], ["בקיצור", false], ["או מה", false], ["הכל דבש", false], ["בוס", true], ["תקשיב", false], ["תקשיבי", false]].map(([w, p]) => [w, word(w, p)]);
+const BANNED = [["תכלס", false], ["בקיצור", false], ["או מה", false], ["הכל דבש", false], ["בוס", true], ["תקשיב", false], ["תקשיבי", false], ["סורי", false]].map(([w, p]) => [w, word(w, p)]);
 
 // Address terms that are nothing else. (נשמה, כפרה, גבר, אבא, חיים are also ordinary words, so they are not counted.)
 const ADDRESS = ["אחשלי", "אחי", "אחותי", "יא מלך", "חיים שלי", "יא תותח", "צדיק", "חביבי", "נסיך", "ברבור", "מאמי", "יפה שלי", "מתוקה", "לבשלי"];

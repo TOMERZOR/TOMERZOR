@@ -24,6 +24,7 @@ const SWAPS = `| ordinary | write instead |
 | כמה זה עולה? כמה זה יעלה (לי)? | מה הקנס? |
 | לבוא / ללכת למסיבה, לחגוג | להתקרחן ("אתה בא להתקרחן?"); מסיבה כשם עצם: קרחנות |
 | תירגע | תרגיע |
+| סליחה, אני מצטער, סורי | מחילה ("מחילה אחשלי, טעות שלי") |
 | מדבר שטויות, משקר | מזיין את המוח, מחרטט |
 | קטטה, מכות | קטלה |
 | שוטר / שוטרים | פקח, כחול / הכחולים |
@@ -65,7 +66,7 @@ Return JSON: {"text": "<the rewritten message>"}.
 ${SWAPS}
 
 # Never
-- Never write: תכלס, בקיצור, או מה, הכל דבש, בוס, תקשיב.
+- Never write: תכלס, בקיצור, או מה, הכל דבש, בוס, תקשיב, סורי.
 - Never put a comma before an address term in the middle of a sentence: "אני מגיע אחשלי", not "אני מגיע, אחשלי". Use few commas overall.
 - Never use more than one address term, or repeat one.
 - Never curse in a friendly, happy, loving or polite message.
@@ -168,6 +169,7 @@ It says the same thing as the original in street words. Changing the wording is 
 - a request that ends with "כפרה עליך", "נשמה טובה" or "כפרה עליך עשה טובה" in place of "בבקשה";
 - a greeting or a polite word replaced by its street form or folded into it ("שלום, מה שלומך?" becomes "מה אומר אחי?");
 - text that was not Hebrew, now written in Hebrew;
+- a whole sentence replaced by a street idiom that says the same thing: "זה מצחיק מאוד" becomes "אני פיפי, אני מתה", "כמה זה עולה?" becomes "מה הקנס?", "לא" becomes "אין מצב", "אני מאוד רוצה את השמלה" becomes "אני שרופה על השמלה". The original's words are gone and its meaning is all there: that is not "Lost" and not "Changed";
 - a shorter or blunter sentence, as long as nothing the original says is lost.
 
 # What makes a rewrite fail

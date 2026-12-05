@@ -2,6 +2,8 @@
 //   GET  /api/health      what this deployment can do
 //   POST /api/translate   {text, previous?, persona?: "ars" | "arsit"} -> {text, model, quality}
 //                         quality: "clean" (passed its check), "retried" (the second try passed), "flagged" (did not pass)
+//                         with {debug: true} the answer also carries `checks`: the first rewrite and why it failed.
+//                         That goes back only to the sender of the text and is never logged; the deploy's sample run uses it.
 //
 // Bindings (all optional except the key): ANTHROPIC_API_KEY (secret),
 // ARSLATE_KV (KV namespace for caching and daily limits), ALLOWED_ORIGINS,
@@ -211,7 +213,7 @@ export async function checkedTranslate({ text, previous, persona, env }) {
   if (first.refused || !first.text || first.truncated) return { ...first, quality: "flagged", log };
 
   const r1 = await review({ text, rewrite: first.text, persona, env, timeout: Math.min(6000, Math.max(1500, left() - 3000)) });
-  Object.assign(log, { judge: r1.judge, reasons: r1.reasons });
+  Object.assign(log, { judge: r1.judge, reasons: r1.reasons, first: first.text });
   if (r1.usage) log.usage.push(r1.usage);
   if (!r1.reasons.length) return { ...first, quality: "clean", log };
   if (Date.now() - started > RETRY_UNTIL_MS) return { ...first, quality: "flagged", log };
@@ -277,7 +279,10 @@ async function handleTranslate(request, env, cors) {
   if (res.refused) return json({ error: "refused" }, 422, cors);
   if (!res.text || res.truncated) return json({ error: "no_text" }, 502, cors);
   if (cacheKey) await env.ARSLATE_KV.put(cacheKey, res.text, { expirationTtl: CACHE_TTL[res.quality] });
-  return json({ text: res.text, model: res.model, quality: res.quality }, 200, cors);
+  const checks = body.debug === true && res.log.reasons && res.log.reasons.length
+    ? { first: res.log.first, reasons: res.log.reasons, judge: res.log.judge, retry_reasons: res.log.retry_reasons }
+    : undefined;
+  return json({ text: res.text, model: res.model, quality: res.quality, checks }, 200, cors);
 }
 
 export default {

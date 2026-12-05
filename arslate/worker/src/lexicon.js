@@ -8,6 +8,9 @@ export const LEXICON = globalThis.ARS_LEXICON || "";
 const HE = "א-ת";
 const MAX_LINES = 12; // lines sent with one text
 const MAX_WORDINGS = 4; // wordings shown per line
+// Words that only strengthen another word. Their wording depends on that word, so a line for them alone misleads:
+// with "מאוד = רצח | ברמות" in hand the model wrote "אני רוצה את השמלה הזאת ברמות, רצח" where "אני שרופה על השמלה הזאת" was due.
+const SKIP_ALONE = new Set(["מאוד", "מאד", "ממש", "לגמרי", "הכי", "כל כך", "נורא"]);
 
 function norm(s) {
   return String(s || "").normalize("NFC").replace(/[֑-ׇ]/g, "").replace(/[׳‘’`]/g, "'").toLowerCase()
@@ -69,7 +72,7 @@ export function dictionaryLines(text, persona = "ars") {
     let step = 1;
     for (let n = Math.min(LONGEST, words.length - i); n >= 1; n--) {
       const hit = lookup(words.slice(i, i + n).join(" "), n === words.length);
-      if (hit) { hits.push({ ...hit, len: n, at: i }); step = n; break; }
+      if (hit) { if (!SKIP_ALONE.has(hit.key)) hits.push({ ...hit, len: n, at: i }); step = n; break; }
     }
     i += step;
   }

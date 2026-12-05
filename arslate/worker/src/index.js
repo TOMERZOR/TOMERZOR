@@ -40,11 +40,12 @@ const ANSWER_SCHEMA = {
 
 const VERDICT_SCHEMA = {
   type: "object",
+  // "problem" comes first so the verdict is decided after the finding is written, not before it.
   properties: {
-    ok: { type: "boolean", description: "true when the rewrite is acceptable." },
-    problem: { type: "string", description: "Empty when ok. Otherwise one short English sentence naming what is wrong." },
+    problem: { type: "string", description: "Empty when nothing fails. Otherwise one short English sentence naming what is wrong." },
+    ok: { type: "boolean", description: "true when the rewrite is acceptable, which is whenever problem is empty." },
   },
-  required: ["ok", "problem"],
+  required: ["problem", "ok"],
   additionalProperties: false,
 };
 

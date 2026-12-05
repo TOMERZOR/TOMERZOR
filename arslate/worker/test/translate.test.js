@@ -193,7 +193,7 @@ test("an answer that passes is read once by the checker and cached for a month",
   assert.ok(isJudge(j));
   assert.deepEqual(j.system[0].cache_control, { type: "ephemeral" });
   assert.equal(j.output_config.effort, "low");
-  assert.deepEqual(j.output_config.format.schema.required, ["ok", "problem"]);
+  assert.deepEqual(j.output_config.format.schema.required, ["problem", "ok"]);
   assert.match(j.messages[0].content, /<original>\nקניתי אוטו חדש\n<\/original>\n<rewrite>\nהבאתי כלי חדש אחשלי\n<\/rewrite>\n<dictionary>\n[^<]*אוטו = כלי[^<]*<\/dictionary>/, "the checker sees the owner's wordings too");
   assert.deepEqual([...kv.ttl.values()].filter(Boolean).filter((t) => t >= DAY * 7), [30 * DAY]);
 });

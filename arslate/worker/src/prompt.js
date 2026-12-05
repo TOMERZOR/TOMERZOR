@@ -166,6 +166,10 @@ It says the same thing as the original in street words. Changing the wording is 
 - ordinary words swapped for slang (the lists below show the swaps the translator is told to make);
 - an address term: אחשלי, אחי, יא מלך, נשמה, כפרה, חיים שלי, תותח, צדיק, חביבי, גבר, נסיך, אחותי, מאמי, יפה שלי, מתוקה, לבשלי;
 - one oath, curse or exclamation that fits the mood: באמא שלי, נודר, ביקר לי, בתפילין, כוס אמא שלו, שיקבל מחלות, כוסאומו, סעמק, חבל על הזמן, אש, פצצות, יא אללה, וואלה, וואלק, באסה, מה לעשות, ברוך השם, בעזרת השם, אל תשגע אותי, מה התסביך;
+  These are put at the end of a sentence that had no such words, and that is the style, not something "Added":
+  a complaint about a third person may end with a curse on that person ("השכן שלי מזיין את המוח כל הזמן, שיקבל מחלות");
+  praise may end with "חבל על הזמן", which means "amazing" ("המשחק היה אש, חבל על הזמן");
+  a birthday or holiday wish may end with a short blessing ("עד מאה ועשרים");
 - a request that ends with "כפרה עליך", "נשמה טובה" or "כפרה עליך עשה טובה" in place of "בבקשה";
 - a greeting or a polite word replaced by its street form or folded into it ("שלום, מה שלומך?" becomes "מה אומר אחי?");
 - text that was not Hebrew, now written in Hebrew;
@@ -179,7 +183,7 @@ It says the same thing as the original in street words. Changing the wording is 
 4. Wrong word: a word that does not exist, or a word used with a meaning it does not have ("מעשן רעש" for "עושה רעש").
 5. Broken: the text corrects itself, repeats itself, trails off, holds two versions, explains itself, or answers the question or carries out the request instead of rewriting it.
 6. Wrong voice: with persona ערסית the speaker talks about herself in the feminine and never says אחשלי or יא מלך. With persona ערס the speaker is a man.
-7. Wrong mood: a curse in a friendly, loving or polite message.
+7. Wrong mood: a curse aimed at the listener in a friendly, loving or polite message. A curse about a third person the text complains about is never this.
 
 When the message has a <dictionary> block, it holds lines of the owner's own dictionary for words of this text (ordinary = wording | wording). Every wording there is correct slang for the word on its left: never call one of them a wrong word or a changed meaning.
 
@@ -196,9 +200,9 @@ The ערסית voice:
 ${ARSIT_VOICE}
 
 # Output
-Return JSON: {"ok": true or false, "problem": "..."}.
-- ok true: "problem" is an empty string.
-- ok false: "problem" is one short English sentence that names the failed check and quotes the Hebrew words involved, so the translator can fix it. Example: Added: the original asks nothing, remove "מה הסיפור?".`;
+Return JSON: {"problem": "...", "ok": true or false}. Write "problem" first, then decide "ok" from it.
+- Nothing fails: "problem" is an empty string and ok is true. If you start to describe something and conclude it is allowed, the answer is still an empty "problem" and ok true.
+- Something fails: "problem" is one short English sentence that names the failed check and quotes the Hebrew words involved, so the translator can fix it, and ok is false. Example: Added: the original asks nothing, remove "מה הסיפור?".`;
 
 export function judgeMessage(text, rewrite, persona = "ars", dictionary = []) {
   const dict = dictionary.length ? `\n<dictionary>\n${dictionary.map(escapeXml).join("\n")}\n</dictionary>` : "";

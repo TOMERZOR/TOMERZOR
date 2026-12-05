@@ -36,7 +36,7 @@
   var SQUARES = ["⬛", "⬜", "🟩", "🟦", "🟪", "🟨"];
 
   // ---------- שמירה ----------
-  function blank() { return { best: 0, total: 0, rounds: 0, recent: [], mute: false, crt: true, seenHow: false }; }
+  function blank() { return { best: 0, total: 0, rounds: 0, recent: [], mute: false, crt: true, seenHow: false, kb: 0 }; }
   function load() {
     var s = blank();
     try {
@@ -79,15 +79,79 @@
     while ((t = w.nextNode())) if (/\d/.test(t.nodeValue)) t.nodeValue = t.nodeValue.replace(/0/g, "O");
   }
 
-  // ---------- פריסה ----------
-  // האפליקציה נצמדת לחלק הנראה של המסך, כדי שהמקלדת של הטלפון לא תכסה את השאלה, השעון ושדה ההקלדה.
-  function fit() {
+  // ---------- פריסה ומקלדת ----------
+  // המסך כולו נשאר במקום כשהמקלדת עולה. רק מסך המשחק משאיר למטה מקום בגובה המקלדת (--kb),
+  // כך שהשאלה, השעון ושדה ההקלדה יושבים בדיוק מעליה, והיא עולה ויורדת מעל האדמה בלי לדחוף כלום.
+  // מאיפה מגיע הגובה:
+  //   באפליקציה: מהאירועים של המקלדת, שמגיעים ברגע שהיא מתחילה לעלות (terutzim-ios).
+  //   בדפדפן: מהחלק הנראה של המסך, שמתעדכן רק אחרי שהיא כבר עלתה.
+  // בשני המקרים המסך מתייצב עוד לפני שהמקלדת נפתחת, לפי הגובה שנמדד בפעם הקודמת (kbOpen),
+  // ולכן שדה ההקלדה כבר נמצא מעל המקלדת ואין לדפדפן סיבה לגלול את הדף.
+  var IN_APP = !!(window.TRNative && window.TRNative.keyboard);
+  var kb = 0, kbNative = 0, kbGuess = 0, kbGuessFull = 0, kbTimer = null, glideEnd = 0;
+  function fullHeight() { return document.documentElement.clientHeight || window.innerHeight; }
+  // כמה מהמסך המקלדת מכסה לפי הדפדפן. באפליקציה זה תמיד 0, כי שם הדף לא יודע על המקלדת.
+  function kbSeen() {
     var vv = window.visualViewport;
-    if (vv) { app.style.height = vv.height + "px"; app.style.top = vv.offsetTop + "px"; }
-    // מסך נמוך (מקלדת פתוחה): מצמצמים רווחים כדי שהכול ייכנס.
-    app.classList.toggle("tz-short", (vv ? vv.height : window.innerHeight) < 440);
+    if (!vv || (vv.scale && Math.abs(vv.scale - 1) > 0.01)) return 0;
+    var d = Math.round(fullHeight() - vv.height);
+    return d > 80 ? d : 0;
+  }
+  function fit() {
+    var vv = window.visualViewport, full = fullHeight();
+    var real = Math.max(kbSeen(), kbNative);
+    if (real) {
+      // הגובה האמיתי הגיע: הניחוש כבר לא נחוץ, וזוכרים את הגובה לפעם הבאה.
+      kbGuess = 0; clearTimeout(kbTimer);
+      if (state.kb !== real) { state.kb = real; save(); }
+    }
+    // דפדפן שמכווץ את הדף בעצמו כשהמקלדת עולה (כרום באנדרואיד): המקום כבר פונה, אז לא מפנים פעמיים.
+    if (kbGuess && kbGuessFull - full > 80) { kbGuess = 0; clearTimeout(kbTimer); }
+    kb = Math.max(real, kbGuess);
+    app.style.top = (vv ? vv.offsetTop : 0) + "px";
+    app.style.setProperty("--kb", kb + "px");
+    app.classList.toggle("tz-kb", kb > 0);
+    // מסך נמוך (מקלדת פתוחה בטלפון קטן): מצמצמים רווחים כדי שהכול ייכנס.
+    app.classList.toggle("tz-short", full - kb < 440);
     layout();
   }
+  // רגע לפני שהמקלדת נפתחת: מסך המשחק מתייצב מיד בגובה שהיא עומדת לתפוס.
+  function kbOpen() {
+    clearTimeout(kbTimer);
+    var full = fullHeight(), touch = IN_APP || navigator.maxTouchPoints > 0;
+    kbGuess = touch ? Math.min(state.kb, Math.round(full * 0.6)) : 0;
+    kbGuessFull = full;
+    // בפעם הראשונה באפליקציה עוד אין מדידה, אז מעריכים. האירוע של המקלדת מתקן מיד.
+    if (!kbGuess && IN_APP) kbGuess = Math.round(Math.min(350, full * 0.42));
+    // המקלדת לא הגיעה (למשל מקלדת חיצונית): מחזירים את המקום.
+    if (kbGuess) kbTimer = setTimeout(function () { kbGuess = 0; fit(); }, 1500);
+    fit();
+  }
+  function kbClose() { clearTimeout(kbTimer); kbGuess = 0; fit(); }
+  function focusInput() {
+    if (document.activeElement !== input) kbOpen();
+    input.focus();
+  }
+  // באפליקציה: המקלדת מודיעה על הגובה שלה כשהיא מתחילה לזוז. אם מסך המשחק גלוי, הוא זז יחד איתה.
+  function onAppKeyboard(height) {
+    kbNative = height;
+    var before = kb;
+    var visible = current === "play" && !paused && !reduced;
+    if (visible) app.classList.add("tz-glide");
+    fit();
+    if (!visible || kb === before) { if (!glideEnd) app.classList.remove("tz-glide"); return; }
+    // הציור של הסצנה עוקב אחרי התזוזה עד שהיא נגמרת.
+    var running = glideEnd > 0;
+    glideEnd = performance.now() + 320;
+    if (running) return;
+    (function follow() {
+      layout();
+      if (performance.now() < glideEnd) requestAnimationFrame(follow);
+      else { glideEnd = 0; app.classList.remove("tz-glide"); layout(); }
+    })();
+  }
+  window.addEventListener("keyboardWillShow", function (e) { onAppKeyboard(Math.max(0, Math.round(e.keyboardHeight || 0))); });
+  window.addEventListener("keyboardWillHide", function () { onAppKeyboard(0); });
   function layout() {
     var sky = screens[current].querySelector("[data-sky]");
     var a = app.getBoundingClientRect(), r = sky.getBoundingClientRect();
@@ -115,7 +179,7 @@
   }
   function toggleMute() { state.mute = !state.mute; save(); renderToggles(); S.haptic("tap"); if (!state.mute) { S.unlock(); S.play("ok"); } }
   $("tz-mute").addEventListener("click", toggleMute);
-  $("tz-mute2").addEventListener("click", function () { toggleMute(); if (phase !== "idle" && !paused) input.focus(); });
+  $("tz-mute2").addEventListener("click", function () { toggleMute(); if (phase !== "idle" && !paused) focusInput(); });
   $("tz-crt-btn").addEventListener("click", function () { state.crt = !state.crt; save(); renderToggles(); S.haptic("tap"); });
 
   // ---------- מסך פתיחה ----------
@@ -171,8 +235,8 @@
     show("play");
     S.play("next");
     // המיקוד חייב לקרות בתוך הלחיצה, אחרת המקלדת של האייפון לא נפתחת.
-    input.value = ""; input.focus();
-    fit();
+    // מסך המשחק מתייצב מעל המקלדת עוד לפני שהיא עולה, כך ששום דבר לא קופץ.
+    input.value = ""; focusInput();
     nextQuestion();
   }
 
@@ -298,7 +362,7 @@
       else {
         reject(v ? (WHY[v.why] ? pick(WHY[v.why]) : null) : pick(NOJUDGE));
         startTimer();
-        input.focus();
+        focusInput();
       }
       // התשובה הגיעה כשהמשחק ברקע: עוצרים כמו בכל יציאה מהמסך.
       if (document.hidden) pause();
@@ -331,7 +395,7 @@
     paused = true; pauseAt = performance.now();
     stopTimer(); clearPending();
     if (phase === "reveal") $("tz-dist").textContent = meters(score);
-    input.blur();
+    input.blur(); kbClose();
     $("tz-pause-sheet").hidden = false;
   }
   function resume() {
@@ -341,7 +405,7 @@
     if (phase === "ask") {
       var d = performance.now() - pauseAt;
       deadline += d; previewEnd += d;
-      input.focus();
+      focusInput();
       startTimer();
     } else if (phase === "reveal") advance();
   }
@@ -418,7 +482,7 @@
   function finish() {
     phase = "idle";
     stopTimer(); clearPending();
-    input.blur();
+    input.blur(); kbClose();
     var isBest = score > state.best;
     state.rounds++; state.total += score;
     if (isBest) state.best = score;
@@ -465,7 +529,7 @@
   $("tz-home").addEventListener("click", function () { S.play("next"); S.haptic("tap"); goTitle(); });
 
   // ---------- קלט ----------
-  form.addEventListener("submit", function (e) { e.preventDefault(); submit(); input.focus(); });
+  form.addEventListener("submit", function (e) { e.preventDefault(); submit(); focusInput(); });
   input.addEventListener("input", function () {
     if (phase === "judge") return;
     if (phase !== "ask") { input.value = ""; return; }
@@ -474,7 +538,7 @@
   $("tz-stage").addEventListener("click", function () {
     if (paused) return;
     if (phase === "reveal" && performance.now() - revealAt > 700) { S.haptic("tap"); advance(); }
-    if (phase !== "idle") input.focus();
+    if (phase !== "idle") focusInput();
   });
 
   // ---------- התחלה ----------

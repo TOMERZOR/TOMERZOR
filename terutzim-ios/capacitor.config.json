@@ -7,6 +7,11 @@
     "contentInset": "never",
     "backgroundColor": "#1a1c2c",
     "preferredContentMode": "mobile",
-    "scrollEnabled": true
+    "scrollEnabled": false
+  },
+  "plugins": {
+    "Keyboard": {
+      "resize": "none"
+    }
   }
 }

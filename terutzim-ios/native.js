@@ -1,14 +1,16 @@
 // תירוצים לאייפון: מה שיש רק באפליקציה. sync.mjs מעתיק את הקובץ ל-www ומחבר אותו לפני הסקריפטים של המשחק.
-// באייפון אין navigator.vibrate, ולכן המשחק מקבל כאן רטט אמיתי דרך Capacitor Haptics.
+// רטט: באייפון אין navigator.vibrate, ולכן המשחק מקבל כאן רטט אמיתי דרך Capacitor Haptics.
 // המשחק קורא ל-TRSfx.haptic(שם של רגע), ו-sfx.js מעביר את השם לכאן (window.TRNative.haptic).
+// מקלדת: התוסף Capacitor Keyboard (ההגדרות ב-capacitor.config.json) מונע מהדף לזוז או להתכווץ כשהיא עולה,
+// ושולח לחלון את האירועים keyboardWillShow ו-keyboardWillHide. המשחק (game.js) מקשיב להם ומשאיר למקלדת מקום בעצמו.
+// הדגל keyboard אומר למשחק שהוא רץ בתוך האפליקציה ושהאירועים האלה יגיעו.
 (function () {
   "use strict";
   var Cap = window.Capacitor;
   if (!Cap || !Cap.isNativePlatform || !Cap.isNativePlatform()) return;
-  var H = (Cap.Plugins || {}).Haptics;
-  if (!H) return;
-  function impact(style) { try { H.impact({ style: style }); } catch (e) {} }
-  function note(type) { try { H.notification({ type: type }); } catch (e) {} }
+  var P = Cap.Plugins || {}, H = P.Haptics;
+  function impact(style) { try { if (H) H.impact({ style: style }); } catch (e) {} }
+  function note(type) { try { if (H) H.notification({ type: type }); } catch (e) {} }
   function later(ms, fn) { setTimeout(fn, ms); }
   var MOVES = {
     tap: function () { impact("LIGHT"); },                    // לחיצה על כפתור
@@ -25,5 +27,5 @@
     end: function () { impact("MEDIUM"); },                   // סוף הסבב
     best: function () { note("SUCCESS"); later(250, function () { impact("HEAVY"); }); }   // שיא חדש
   };
-  window.TRNative = { haptic: function (kind) { (MOVES[kind] || MOVES.tap)(); } };
+  window.TRNative = { keyboard: !!P.Keyboard, haptic: function (kind) { (MOVES[kind] || MOVES.tap)(); } };
 })();

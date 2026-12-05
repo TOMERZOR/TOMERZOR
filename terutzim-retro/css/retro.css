@@ -148,7 +148,12 @@ body { font-family: "Handjet", "Arial Hebrew", "Noto Sans Hebrew", Arial, sans-s
   .tz-tagline { margin-top: 26px; font-size: 22px; }
   .tz-start { font-size: 36px; padding: 8px 12px 16px; }
 }
-/* מקלדת פתוחה: המחלקה נקבעת ב-game.js לפי הגובה הנראה. */
+/* מקלדת: מסך המשחק משאיר לה מקום למטה (--kb נקבע ב-game.js), וכל השאר נשאר במקום. מתחתיו רואים את האדמה עד שהמקלדת מכסה אותה. */
+#tz-play { bottom: var(--kb, 0px); }
+.tz-glide #tz-play { transition: bottom 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* גובה המקלדת כבר כולל את הרצועה התחתונה של האייפון. */
+.tz-kb .tz-panel { padding-bottom: 6px; }
+/* מסך נמוך (מקלדת פתוחה בטלפון קטן): המחלקה נקבעת ב-game.js לפי הגובה שנשאר. */
 .tz-short .tz-stage { min-height: 64px; }
 .tz-short .tz-panel { padding-top: 12px; padding-bottom: 6px; gap: 4px; }
 .tz-short .tz-dialog { padding: 8px 10px 6px; }

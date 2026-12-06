@@ -323,17 +323,17 @@
   function pickRound(list, count, rand, avoid) {
     var pool = list.slice(), out = [], seen = {}, i, j, t;
     for (i = pool.length - 1; i > 0; i--) { j = Math.floor(rand() * (i + 1)); t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
-    // קודם בקשות שלא שוחקו לאחרונה, ולא יותר משתיים מאותה קטגוריה.
+    // קודם בקשות שלא שוחקו לאחרונה ואחת בלבד מכל קטגוריה; אם אין מספיק, מוותרים על הקטגוריה ורק בסוף על "לאחרונה".
     var cats = {};
-    function take(strict) {
+    function take(fresh, perCat) {
       pool.forEach(function (q) {
         if (out.length >= count || seen[q.id]) return;
-        if (strict && avoid && avoid[q.id]) return;
-        if (strict && (cats[q.cat] || 0) >= 2) return;
+        if (fresh && avoid && avoid[q.id]) return;
+        if (perCat && (cats[q.cat] || 0) >= perCat) return;
         seen[q.id] = true; cats[q.cat] = (cats[q.cat] || 0) + 1; out.push(q);
       });
     }
-    take(true); take(false);
+    take(true, 1); take(true, 2); take(true, 0); take(false, 2); take(false, 0);
     return out;
   }
 

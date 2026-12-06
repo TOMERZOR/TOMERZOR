@@ -498,7 +498,7 @@
     var isBest = score > state.best;
     state.rounds++; state.total += score;
     if (isBest) state.best = score;
-    state.recent = round.map(function (r) { return r.id; }).concat(state.recent).slice(0, Math.min(70, Math.max(0, REQUESTS.length - ROUND * 2)));
+    state.recent = round.map(function (r) { return r.id; }).concat(state.recent).slice(0, Math.max(0, REQUESTS.length - ROUND * 3));
     save();
 
     $("tz-res-head").textContent = score >= 400 ? "ברחת!" : score >= 100 ? "סוף הסבב" : "נתפסת";
@@ -506,18 +506,38 @@
     $("tz-res-rank").textContent = rankFor(score);
     $("tz-res-best").textContent = isBest && state.rounds > 1 ? "שיא חדש!" : "השיא שלך: " + meters(state.best);
     var pips = $("tz-res-pips"); pips.innerHTML = "";
+    // הרשימה מעוצבת כקבלה מהקופה: כותרת, שורה לכל תירוץ, סה״כ וברקוד.
     var list = $("tz-res-list"); list.innerHTML = "";
+    var now = new Date();
+    var two = function (n) { return (n < 10 ? "0" : "") + n; };
+    var head = el("div", "tz-rc-head");
+    head.appendChild(el("span", "tz-rc-shop", "תירוצים בע״מ"));
+    head.appendChild(el("span", "tz-rc-sub", "קבלה מס׳ " + ltr(num(state.rounds)) + " · " + ltr(num(two(now.getDate()) + "/" + two(now.getMonth() + 1) + "/" + now.getFullYear() + " " + two(now.getHours()) + ":" + two(now.getMinutes())))));
+    list.appendChild(head);
     results.forEach(function (r) {
       var p = el("span", "tz-pip"); p.setAttribute("data-t", r.tier); pips.appendChild(p);
       var row = el("div", "tz-res-row");
-      var p2 = el("span", "tz-pip"); p2.setAttribute("data-t", r.tier); row.appendChild(p2);
-      var mid = el("div");
-      mid.appendChild(el("span", "tz-res-q", r.q.text));
-      mid.appendChild(el("span", "tz-res-a", r.tier ? r.label + " · " + E.TIERS[r.tier].name : "בלי תירוץ"));
-      row.appendChild(mid);
-      row.appendChild(el("span", "tz-res-pts", r.tier ? ltr("+" + num(r.points * 10)) : num(0)));
+      row.appendChild(el("span", "tz-res-q", r.q.text));
+      var line = el("div", "tz-rc-line");
+      var p2 = el("span", "tz-pip"); p2.setAttribute("data-t", r.tier); line.appendChild(p2);
+      var a = el("span", "tz-res-a", r.tier ? r.label : "בלי תירוץ");
+      if (r.tier) { a.appendChild(el("span", "tz-rc-sep", " · ")); a.appendChild(el("span", "tz-rc-tier", E.TIERS[r.tier].name)); }
+      line.appendChild(a);
+      line.appendChild(el("span", "tz-rc-dots"));
+      line.appendChild(el("span", "tz-res-pts", r.tier ? ltr(num(r.points * 10)) : num(0)));
+      row.appendChild(line);
       list.appendChild(row);
     });
+    var sum = el("div", "tz-rc-total");
+    sum.appendChild(el("span", null, "סה״כ"));
+    sum.appendChild(el("span", "tz-rc-dots"));
+    sum.appendChild(el("span", "tz-rc-sum", meters(score)));
+    list.appendChild(sum);
+    var foot = el("div", "tz-rc-foot");
+    foot.appendChild(el("span", null, "אין החזרות על תירוצים"));
+    foot.appendChild(el("span", "tz-rc-bars"));
+    foot.appendChild(el("span", null, "תודה ולהתראות"));
+    list.appendChild(foot);
     scene.setMode("result");
     scene.cheer(score >= 250);
     show("results");

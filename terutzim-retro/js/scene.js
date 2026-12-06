@@ -231,6 +231,8 @@
     this.fx = 0;        // רמת התירוץ האחרון בזמן הבריחה: ממנה נקבעים קווי המהירות והזיקוקים
     this.fxT = 0;
     this.quake = 0;
+    this.motes = [];
+    this.shoot = null;
     this.running = false;
     this._frame = this._frame.bind(this);
   }
@@ -373,6 +375,15 @@
         var fgy = this.groundY(); this.burst(8 + Math.random() * (this.W - 16), Math.round(fgy * 0.42) + Math.random() * Math.max(4, fgy * 0.33), 14, 34);
       }
     }
+    var dsc = this.scroll - (this._lastScroll == null ? this.scroll : this._lastScroll); this._lastScroll = this.scroll;
+    this.updateMotes(dt, dsc);
+    if (this.stage >= 3 && !this.reduced) {
+      if (!this.shoot && Math.random() < dt * 0.22) {
+        var sgy = this.groundY();
+        this.shoot = { x: this.W * (0.35 + Math.random() * 0.6), y: 2 + Math.random() * sgy * 0.35, vx: -55 - Math.random() * 25, vy: 22 + Math.random() * 10, age: 0, life: 0.6 + Math.random() * 0.3 };
+      }
+      if (this.shoot) { var ss = this.shoot; ss.age += dt; ss.x += ss.vx * dt; ss.y += ss.vy * dt; if (ss.age > ss.life) this.shoot = null; }
+    } else this.shoot = null;
     for (var s = 0; s < this.sparks.length; s++) {
       var sp = this.sparks[s];
       sp.age += dt; sp.x += sp.vx * dt; sp.y += sp.vy * dt; sp.vy += 70 * dt;
@@ -403,6 +414,11 @@
 
     // כוכבים, שמש, ירח, כדור הארץ.
     this.heavens(st, gy, t);
+    this.rays(gy, t);
+    this.shootingStar();
+    if (st.cloud) this.farClouds(st, gy, t);
+    this.birds(st, gy, t);
+    this.plane(gy, t);
 
     // עננים: שלוש בועות מעוגלות, צל מתחת ונקודת אור למעלה.
     if (st.cloud) {
@@ -416,11 +432,14 @@
     }
 
     // רקע רחוק: שתי שכבות של דיונות או של בניינים, כל אחת זזה במהירות אחרת.
-    if (st.far === "dunes") this.dunes(st, gy);
+    if (st.far === "dunes") { this.mesas(st, gy); this.dunes(st, gy); }
     else if (st.far === "city") this.city(st, gy);
 
     // אדמה.
+    this.trees(gy);
+    this.mist(gy, t);
     this.ground(st, gy);
+    this.foreground(st, gy);
 
     // עצמים בדרך.
     var PC = 46, p0 = Math.floor((-PC - this.scroll) / PC), p1 = Math.ceil((W + PC - this.scroll) / PC);
@@ -429,6 +448,8 @@
       var px = h2(i * PC + this.scroll) + hash(i, 53) % 20;
       this.prop(st.prop, px, gy, hash(i, 55));
     }
+
+    this.drawMotes();
 
     // דמויות.
     var frame = this.reduced ? 0 : Math.floor(t * 9) % 2;
@@ -447,6 +468,12 @@
       var pl = this.player;
       var hop = pl.hop && !this.reduced ? (Math.floor(t * 5) % 2 ? 3 : 0) : 0;
       var vis = !(pl.blink > 0 && Math.floor(pl.blink * 12) % 2 === 0);
+      // שובל של רוח רפאים מאחורי הרץ, כשהתירוץ נדיר (רמה 4 ומעלה).
+      if (vis && pl.run && this.fx >= 4 && !this.reduced) {
+        g.globalAlpha = 0.3; this.actor("player", ppx + 4, gy - hop, 1 + (1 - frame), true, 1 - frame, true);
+        g.globalAlpha = 0.14; this.actor("player", ppx + 8, gy - hop, 1 + frame, true, frame, true);
+        g.globalAlpha = 1;
+      }
       if (vis) this.actor("player", ppx, gy - hop, pl.run ? 1 + frame : 0, pl.face < 0, pl.run ? frame : (hop ? 0 : bob));
       else this.shadow(ppx, gy);
       var c = this.chaser;
@@ -512,6 +539,7 @@
       g.fillStyle = mid; g.fillRect(0, y0 - 2, w, 4);
       dots(mid, y0 + 2, 2, 2); dots(mid, y0 + 4, 2, 4);
     });
+    if (this.stage === 4) this.nebula(g, w, h);
     if (st.haze) {
       var hz = mix(st.bands[st.bands.length - 1][0], st.haze, 0.45);
       dots(hz, h - 8, 2, 4); dots(hz, h - 6, 2, 2);
@@ -536,14 +564,19 @@
       }
     }
     if (this.stage === 4) {
+      // כוכב לכת קטן עם טבעת
+      var rx = h2(W * 0.18), ry = h2(gy * 0.2);
+      this.disc(rx, ry, 3, P.lilac); g.fillStyle = mix(P.lilac, P.white, 0.4); g.fillRect(rx - 1.5, ry - 2.5, 1.5, 0.5);
+      g.fillStyle = "rgba(7,8,15,0.35)"; g.fillRect(rx + 0.5, ry - 2, 2, 4.5);
+      g.fillStyle = P.fog; g.fillRect(rx - 6, ry + 0.5, 12, 0.5); g.fillStyle = P.white; g.fillRect(rx - 5, ry + 1, 2, 0.5); g.fillRect(rx + 3.5, ry, 2, 0.5);
       var ex = h2(W * 0.78), ey = h2(gy * 0.32), er = Math.min(12, Math.max(6, Math.round(gy * 0.24)));
       g.globalAlpha = 0.18; this.disc(ex, ey, er + 2.5, P.cyan); g.globalAlpha = 0.35; this.disc(ex, ey, er + 1, P.sky); g.globalAlpha = 1;
       this.disc(ex, ey, er, P.blue);
-      g.fillStyle = P.green;
-      g.fillRect(ex - h2(er * 0.55), ey - h2(er * 0.45), h2(er * 0.6), h2(er * 0.5));
-      g.fillRect(ex - h2(er * 0.35), ey - h2(er * 0.6), h2(er * 0.3), 0.5);
-      g.fillRect(ex + 1, ey + 1, h2(er * 0.5), h2(er * 0.4));
-      g.fillStyle = P.grass2; g.fillRect(ex + 1, ey + 1 + h2(er * 0.4) - 0.5, h2(er * 0.5), 0.5);
+      this.disc(ex - h2(er * 0.3), ey - h2(er * 0.2), h2(er * 0.34), P.green);
+      this.disc(ex - h2(er * 0.05), ey - h2(er * 0.45), h2(er * 0.22), P.green);
+      this.disc(ex - h2(er * 0.5), ey + h2(er * 0.15), h2(er * 0.2), P.grass2);
+      this.disc(ex + h2(er * 0.35), ey + h2(er * 0.35), h2(er * 0.28), P.green);
+      this.disc(ex + h2(er * 0.45), ey + h2(er * 0.5), h2(er * 0.15), P.grass2);
       g.fillStyle = P.white; g.fillRect(ex - h2(er * 0.3), ey - er + 1, h2(er * 0.6), 0.5); g.fillRect(ex - h2(er * 0.7), ey + 0.5, h2(er * 0.4), 0.5);
       // הצד המוצל
       g.fillStyle = "rgba(7,8,15,0.4)";
@@ -669,9 +702,9 @@
     g.fillStyle = "rgba(26,28,44,0.28)";
     g.fillRect(x + 1.5, gy, SW - 3, 0.5); g.fillRect(x + 3, gy + 0.5, SW - 6, 0.5);
   };
-  Scene.prototype.actor = function (who, x, gy, legs, flip, lift) {
+  Scene.prototype.actor = function (who, x, gy, legs, flip, lift, ghost) {
     x = h2(x);
-    this.shadow(x, gy);
+    if (!ghost) this.shadow(x, gy);
     this.ctx.drawImage(sprite(who, legs, flip), x - 0.5, gy - SH - (legs ? lift : 0) - 0.5, SW + 1, SH + 1);
   };
   var GLYPHS = { "!": ["1", "1", "1", "0", "1"], "?": ["111", "001", "011", "000", "010"] };
@@ -725,6 +758,184 @@
       g.fillStyle = P.slate; g.fillRect(x + 2, gy - 16, 0.5, 15);
       g.fillStyle = P.yellow; g.fillRect(x, gy - 16, 2, 1.5); g.fillStyle = P.white; g.fillRect(x + 0.5, gy - 16, 0.5, 0.5);
     }
+  };
+
+  // ---------- רבדים ואפקטים נוספים ----------
+  var BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+  // ערפילית בחלל: כתמים מנוקדים (נשמרים בתמונת השמיים, אז לא עולים כלום בכל פריים).
+  Scene.prototype.nebula = function (g, w, h) {
+    var blobs = [[0.22, 0.38, 0.3, "#3d1f45"], [0.42, 0.24, 0.22, "#173a52"], [0.1, 0.62, 0.2, "#2a2152"], [0.58, 0.52, 0.16, "#241a3d"]];
+    blobs.forEach(function (b) {
+      var cx = b[0] * w, cy = b[1] * h, R = b[2] * Math.min(w, h * 1.4);
+      g.fillStyle = b[3];
+      for (var y = Math.max(0, Math.floor(cy - R)); y < Math.min(h, cy + R); y++) for (var x = Math.max(0, Math.floor(cx - R)); x < Math.min(w, cx + R); x++) {
+        var d = Math.sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy) * 1.8) / R;
+        if (d < 1 && BAYER[(y % 4) * 4 + (x % 4)] / 16 < (1 - d) * (1 - d) * 0.9) g.fillRect(x, y, 1, 1);
+      }
+    });
+  };
+
+  // עננים רחוקים: קטנים, חיוורים ואיטיים, מאחורי העננים הרגילים.
+  Scene.prototype.farClouds = function (st, gy, t) {
+    var col = mix(st.cloud, st.bands[0][0], 0.45), W = this.W;
+    for (var i = 0; i < 4; i++) {
+      var cw = 6 + hash(i, 81) % 5;
+      var x = h2(mod(hash(i, 83) % (W + 30) + this.scroll * 0.05 + (this.reduced ? 0 : t * 0.6), W + 30) - 15);
+      var y = 3 + hash(i, 85) % Math.max(3, Math.round(gy * 0.22));
+      this.disc(x + 2, y + 1, 1.5, col); this.disc(h2(x + cw * 0.5), y + 0.5, 2, col);
+      this.ctx.fillStyle = col; this.ctx.fillRect(x + 1, y + 1, cw - 1, 1.5);
+    }
+  };
+
+  // ציפורים במבנה V, מנפנפות. במדבר, בעיר ובשקיעה.
+  Scene.prototype.birds = function (st, gy, t) {
+    if (this.stage > 2) return;
+    var g = this.ctx, W = this.W, col = this.stage === 2 ? "#3a2340" : P.dusk;
+    for (var f = 0; f < 2; f++) {
+      var fx = mod(t * (5 + f * 2) + this.scroll * 0.22 + f * 70, W + 60) - 30, fy = gy * (0.18 + f * 0.16) + Math.sin(t * 0.8 + f) * 1.5;
+      var n = f ? 3 : 5;
+      for (var i = 0; i < n; i++) {
+        var row = Math.ceil(i / 2), side = i % 2 ? 1 : -1;
+        var x = h2(fx - row * 3), y = h2(fy + side * row * 1.5);
+        var up = this.reduced ? 0 : Math.floor(t * 6 + i * 1.3) % 2;
+        g.fillStyle = col;
+        g.fillRect(x + 0.5, y + 0.5, 1, 0.5);
+        if (up) { g.fillRect(x, y, 0.5, 0.5); g.fillRect(x + 1.5, y, 0.5, 0.5); }
+        else { g.fillRect(x, y + 1, 0.5, 0.5); g.fillRect(x + 1.5, y + 1, 0.5, 0.5); }
+      }
+    }
+  };
+
+  // מטוס קטן עם שובל בשמי העיר, פעם בכמה שניות.
+  Scene.prototype.plane = function (gy, t) {
+    if (this.stage !== 1 || this.reduced) return;
+    var ph = (t % 16) / 16;
+    if (ph > 0.65) return;
+    var g = this.ctx, W = this.W, k = ph / 0.65, x = h2(W + 8 - k * (W + 40)), y = h2(gy * 0.14 + k * 2);
+    for (var s = 0; s < 10; s++) { g.fillStyle = "rgba(255,255,255," + (0.55 - s * 0.05).toFixed(2) + ")"; g.fillRect(x + 4 + s * 3, y + 0.5, 3, 0.5 + (s > 5 ? 0.5 : 0)); }
+    g.fillStyle = P.white; g.fillRect(x, y, 4, 1); g.fillRect(x + 1.5, y - 0.5, 1, 2); g.fillRect(x + 3.5, y - 1, 0.5, 1);
+    g.fillStyle = P.fog; g.fillRect(x + 0.5, y + 0.5, 3, 0.5);
+  };
+
+  // קרני שמש רכות מהשמש השוקעת.
+  Scene.prototype.rays = function (gy, t) {
+    if (this.stage !== 2) return;
+    var g = this.ctx, W = this.W, r2 = Math.min(15, Math.round(gy * 0.3)), cx = h2(W * 0.56), cy = Math.round(gy * 0.5);
+    var sway = this.reduced ? 0 : Math.sin(t * 0.25) * 0.06, L = Math.max(W, gy) * 1.2;
+    g.save(); g.fillStyle = "#fff0c4";
+    for (var i = 0; i < 6; i++) {
+      var a = -Math.PI + 0.35 + i * 0.48 + sway, wdt = 0.07 + (i % 2) * 0.04;
+      g.globalAlpha = 0.07 + (i % 3) * 0.02;
+      g.beginPath(); g.moveTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
+      g.lineTo(cx + Math.cos(a - wdt) * L, cy + Math.sin(a - wdt) * L); g.lineTo(cx + Math.cos(a + wdt) * L, cy + Math.sin(a + wdt) * L);
+      g.closePath(); g.fill();
+    }
+    g.restore();
+  };
+
+  // כוכב נופל בלילה ובחלל.
+  Scene.prototype.shootingStar = function () {
+    var s = this.shoot;
+    if (!s) return;
+    var g = this.ctx, k = s.age / s.life;
+    for (var i = 0; i < 12; i++) {
+      g.globalAlpha = Math.max(0, (1 - i / 12) * (1 - k));
+      g.fillStyle = i < 2 ? P.white : P.cyan;
+      g.fillRect(h2(s.x - s.vx * i * 0.012), h2(s.y - s.vy * i * 0.012), 0.5, 0.5);
+    }
+    g.globalAlpha = 1;
+  };
+
+  // שכבה רחוקה במדבר: מסות שטוחות באופק.
+  Scene.prototype.mesas = function (st, gy) {
+    var g = this.ctx, W = this.W, col = mix(st.farColor, st.bands[st.bands.length - 1][0], 0.55), top = mix(col, P.white, 0.2);
+    var C = 34, off = this.scroll * 0.12, c0 = Math.floor((-C - off) / C), c1 = Math.ceil((W - off) / C);
+    for (var i = c0; i <= c1; i++) {
+      if (hash(i, 91) % 3 === 0) continue;
+      var bx = h2(i * C + off + hash(i, 93) % 8), w = 12 + hash(i, 95) % 12, h = 5 + hash(i, 97) % 5;
+      g.fillStyle = col; g.fillRect(bx, gy - h, w, h); g.fillRect(bx + 2, gy - h - 1.5, w - 4, 1.5); g.fillRect(bx - 2, gy - 2, w + 4, 2);
+      g.fillStyle = top; g.fillRect(bx + 2, gy - h - 1.5, w - 4, 0.5);
+    }
+  };
+
+  // שורת עצים בין הבניינים לאדמה, בעיר ובשקיעה ובלילה.
+  Scene.prototype.trees = function (gy) {
+    if (this.stage < 1 || this.stage > 3) return;
+    var g = this.ctx, W = this.W, C = 7, off = this.scroll * 0.62;
+    var body = ["", "#2f7a4a", "#3a2340", "#141626"][this.stage], hi = ["", "#4fa356", "#4d2f55", "#1d2036"][this.stage];
+    var c0 = Math.floor((-C - off) / C), c1 = Math.ceil((W - off) / C);
+    for (var i = c0; i <= c1; i++) {
+      if (hash(i, 101) % 3 === 0) continue;
+      var bx = h2(i * C + off), r = 2.5 + (hash(i, 103) % 3) * 0.5;
+      g.fillStyle = body; g.fillRect(bx - 0.5, gy - 3, 1, 3);
+      this.disc(bx, gy - 3 - r, r, body);
+      if (hash(i, 105) % 2) this.disc(bx + r * 0.7, gy - 2.5 - r * 0.6, r * 0.7, body);
+      g.fillStyle = hi; g.fillRect(bx - r * 0.5, gy - 3 - r * 1.6, h2(r * 0.6), 0.5); g.fillRect(bx - r * 0.7, gy - 3 - r * 1.3, 0.5, 1);
+    }
+  };
+
+  // שכבה קרובה באדמה: אבנים ורגבים שזזים מהר יותר מהעולם, כדי שיהיה עומק.
+  Scene.prototype.foreground = function (st, gy) {
+    var g = this.ctx, W = this.W, H = this.H, C = 9, off = this.scroll * 1.35;
+    if (H - gy < 5) return;
+    var dark = mix(st.ground2, P.ink, 0.3), lite = mix(st.ground2, P.white, 0.12);
+    var c0 = Math.floor((-C - off) / C), c1 = Math.ceil((W - off) / C);
+    for (var i = c0; i <= c1; i++) {
+      var hv = hash(i, 111) % 4;
+      if (hv === 0) continue;
+      var bx = h2(i * C + off + hash(i, 113) % 4), by = gy + 3.5 + (hash(i, 115) % Math.max(2, Math.round((H - gy - 5) * 2))) / 2;
+      var w = 1.5 + (hash(i, 117) % 3) * 0.5;
+      g.fillStyle = dark; g.fillRect(bx, by, w, 1); g.fillRect(bx + 0.5, by - 0.5, w - 1, 0.5);
+      g.fillStyle = lite; g.fillRect(bx + 0.5, by - 0.5, 0.5, 0.5);
+    }
+  };
+
+  // חלקיקים שמרחפים באוויר, שונים בכל אזור: גרגרי חול, עלי כותרת, גצים, גחליליות.
+  var MOTES = [14, 10, 16, 12, 0];
+  Scene.prototype.updateMotes = function (dt, ds) {
+    if (this.reduced) { this.motes = []; return; }
+    var W = this.W, gy = this.groundY(), st = this.stage;
+    if (this._moteStage !== st) { this.motes = []; this._moteStage = st; }
+    while (this.motes.length < MOTES[st]) this.motes.push({ x: Math.random() * W, y: st === 3 ? gy - 2 - Math.random() * 14 : 4 + Math.random() * (gy - 6), ph: Math.random() * 6.28, sp: 0.6 + Math.random() * 0.8 });
+    for (var i = 0; i < this.motes.length; i++) {
+      var m = this.motes[i];
+      m.ph += dt * m.sp * 2;
+      m.x += ds * 0.7;
+      if (st === 0) { m.x += dt * 6 * m.sp; m.y -= dt * 0.8; }
+      else if (st === 1) { m.x += Math.sin(m.ph) * dt * 4; m.y += dt * 3 * m.sp; }
+      else if (st === 2) { m.y -= dt * 4 * m.sp; m.x += Math.sin(m.ph) * dt * 2; }
+      else if (st === 3) { m.x += Math.sin(m.ph * 0.7) * dt * 3; m.y += Math.cos(m.ph * 0.5) * dt * 2; }
+      if (m.x < -2) m.x += W + 4; if (m.x > W + 2) m.x -= W + 4;
+      if (m.y < 2) m.y = gy - 2; if (m.y > gy - 1) m.y = st === 3 ? gy - 14 : 3;
+    }
+  };
+  Scene.prototype.drawMotes = function () {
+    var g = this.ctx, st = this.stage;
+    for (var i = 0; i < this.motes.length; i++) {
+      var m = this.motes[i], x = h2(m.x), y = h2(m.y), a;
+      if (st === 0) { g.fillStyle = "rgba(255,240,196," + (0.35 + 0.3 * Math.sin(m.ph)).toFixed(2) + ")"; g.fillRect(x, y, 0.5, 0.5); }
+      else if (st === 1) { g.fillStyle = i % 3 ? P.pink : P.white; g.fillRect(x, y, Math.sin(m.ph) > 0 ? 1 : 0.5, 0.5); }
+      else if (st === 2) { a = 0.5 + 0.5 * Math.sin(m.ph * 3); g.fillStyle = "rgba(255," + (i % 2 ? 205 : 160) + ",117," + a.toFixed(2) + ")"; g.fillRect(x, y, 0.5, 0.5); }
+      else if (st === 3) {
+        a = Math.max(0, Math.sin(m.ph));
+        if (a < 0.1) continue;
+        g.fillStyle = "rgba(167,240,112," + (a * 0.22).toFixed(2) + ")"; g.fillRect(x - 0.5, y - 0.5, 1.5, 1.5);
+        g.fillStyle = "rgba(220,255,170," + a.toFixed(2) + ")"; g.fillRect(x, y, 0.5, 0.5);
+      }
+    }
+  };
+
+  // ערפל נמוך בלילה: נקודות חיוורות שזזות לאט מעל האדמה.
+  Scene.prototype.mist = function (gy, t) {
+    if (this.stage !== 3) return;
+    var g = this.ctx, W = this.W, off = this.reduced ? 0 : t * 1.5 + this.scroll * 0.5;
+    g.fillStyle = "rgba(148,176,194,0.16)";
+    for (var r = 0; r < 4; r++) {
+      var y = gy - 3 + r * 0.5, every = r < 2 ? 2 : 1.5;
+      for (var x = -mod(off + r, every * 2); x < W; x += every) g.fillRect(h2(x), y, 0.5, 0.5);
+    }
+    g.fillStyle = "rgba(148,176,194,0.08)"; g.fillRect(0, gy - 1, W, 1);
   };
 
   root.TRScene = { Scene: Scene, CHARS: CHARS, PALETTE: P, sprite: sprite, SW: SW, SH: SH };

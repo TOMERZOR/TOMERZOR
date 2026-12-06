@@ -60,6 +60,9 @@ body { font-family: "Handjet", "Arial Hebrew", "Noto Sans Hebrew", Arial, sans-s
 .tz-start span { display: inline-block; }
 .tz-blink { animation: tz-blink 1s steps(1) infinite; }
 @keyframes tz-blink { 0%, 60% { opacity: 1; } 61%, 100% { opacity: 0.25; } }
+.tz-daily { margin: 0; text-align: center; font-size: 22px; font-weight: 700; min-height: 26px; }
+.tz-free { font-size: 30px; padding: 6px 12px 12px; }
+.tz-free[hidden] { display: none; }
 .tz-title-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 40px; }
 .tz-best { margin: 0; font-size: 24px; font-weight: 700; }
 .tz-link { font: inherit; font-size: 24px; font-weight: 700; background: none; border: 0; padding: 8px 4px; color: var(--paper); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
@@ -181,6 +184,8 @@ body { font-family: "Handjet", "Arial Hebrew", "Noto Sans Hebrew", Arial, sans-s
   .tz-logo { margin-top: 1vh; font-size: min(22vw, 100px); }
   .tz-tagline { margin-top: 26px; font-size: 22px; }
   .tz-start { font-size: 36px; padding: 8px 12px 16px; }
+  .tz-free { font-size: 24px; padding: 4px 10px 9px; }
+  .tz-daily { font-size: 18px; min-height: 20px; }
 }
 /* מקלדת: מסך המשחק משאיר לה מקום למטה (--kb נקבע ב-game.js), וכל השאר נשאר במקום. מתחתיו רואים את האדמה עד שהמקלדת מכסה אותה. */
 #tz-play { bottom: var(--kb, 0px); }

@@ -45,7 +45,9 @@
   var SQUARES = ["⬛", "⬜", "🟩", "🟦", "🟪", "🟨"];
 
   // ---------- שמירה ----------
-  function blank() { return { best: 0, total: 0, rounds: 0, recent: [], mute: false, crt: true, seenHow: false, kb: 0 }; }
+  // dDay/dScore/dTiers: האתגר היומי של היום (נרשם כבר בהתחלה, כדי שאי אפשר לנסות שוב). sDay/streak: רצף ימים.
+  function blank() { return { best: 0, total: 0, rounds: 0, recent: [], mute: false, crt: true, seenHow: false, kb: 0,
+    dDay: "", dScore: 0, dTiers: "", sDay: "", streak: 0, bestStreak: 0 }; }
   function load() {
     var s = blank();
     try {
@@ -57,6 +59,30 @@
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
   var state = load();
+
+  // ---------- האתגר היומי: אותן 7 בקשות לכולם, יום חדש בחצות שעון ישראל ----------
+  var DAY_ONE = Date.UTC(2026, 11, 6);
+  function today() {
+    if (params.day) return params.day;   // לבדיקות בלבד
+    try { return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jerusalem" }); }
+    catch (e) { var d = new Date(); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  }
+  function dayUtc(s) { var p = s.split("-"); return Date.UTC(+p[0], +p[1] - 1, +p[2]); }
+  function dayShift(s, n) { return new Date(dayUtc(s) + n * 864e5).toISOString().slice(0, 10); }
+  function dayNumber(s) { return Math.max(1, Math.round((dayUtc(s) - DAY_ONE) / 864e5) + 1); }
+  function daySeed(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) || 1; }
+  function dailyDone() { return state.dDay === today(); }
+  // רצף שלא שוחק אתמול או היום כבר נשבר.
+  function liveStreak() { var t = today(); return state.sDay === t || state.sDay === dayShift(t, -1) ? state.streak : 0; }
+  function untilMidnight() {
+    var h = 0, m = 0, s = 0;
+    try {
+      new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" })
+        .formatToParts(new Date()).forEach(function (p) { if (p.type === "hour") h = +p.value; if (p.type === "minute") m = +p.value; if (p.type === "second") s = +p.value; });
+    } catch (e) { var d = new Date(); h = d.getHours(); m = d.getMinutes(); s = d.getSeconds(); }
+    var left = 86400 - (h * 3600 + m * 60 + s), two = function (n) { return (n < 10 ? "0" : "") + n; };
+    return two(Math.floor(left / 3600)) + ":" + two(Math.floor(left / 60) % 60) + ":" + two(left % 60);
+  }
 
   // ---------- אלמנטים ----------
   var app = $("tz-app"), canvas = $("tz-scene"), crt = $("tz-crt");
@@ -196,9 +222,28 @@
     stopTimer(); clearPending(); phase = "idle"; judgeToken++;
     paused = false; $("tz-pause-sheet").hidden = true;
     $("tz-best").textContent = state.rounds ? "השיא שלך: " + meters(state.best) : "";
+    renderDaily();
     setStage(2);
     scene.setMode("parade");
     show("title");
+  }
+  // אחרי היומי הכפתור הגדול עובר למשחק חופשי, ומעליו התוצאה של היום והזמן עד האתגר הבא.
+  var dailyIv = null;
+  function renderDaily() {
+    clearInterval(dailyIv);
+    var done = dailyDone(), st = liveStreak(), line = $("tz-daily");
+    $("tz-start-label").textContent = done ? "משחק חופשי" : "האתגר היומי #" + num(dayNumber(today()));
+    $("tz-free").hidden = done;
+    if (!done) {
+      line.textContent = st ? "רצף של " + ltr(num(st)) + (st === 1 ? " יום" : " ימים") + ". אל תשברו אותו!" : "אותן 7 בקשות לכולם. ניסיון אחד ביום.";
+      return;
+    }
+    var tick = function () {
+      if (!dailyDone()) { renderDaily(); return; }   // עבר חצות בזמן שהמסך פתוח
+      line.textContent = "היומי: " + meters(state.dScore) + " · רצף " + ltr(num(st)) + " · הבא בעוד " + ltr(num(untilMidnight()));
+    };
+    tick();
+    dailyIv = setInterval(function () { if (current === "title") tick(); else clearInterval(dailyIv); }, 1000);
   }
   var legend = $("tz-legend");
   E.TIERS.slice(1).forEach(function (t) {
@@ -214,13 +259,16 @@
     $("tz-sheet").hidden = true;
     S.haptic("tap");
     state.seenHow = true; save();
-    if (sheetThenStart) startRound(); else S.play("next");
+    if (sheetThenStart) startRound(sheetDaily); else S.play("next");
   });
-  $("tz-start").addEventListener("click", function () {
+  var sheetDaily = false;
+  function begin(daily) {
     S.unlock(); S.haptic("tap");
-    if (!state.seenHow) { S.play("next"); openSheet(true); return; }
-    startRound();
-  });
+    if (!state.seenHow) { sheetDaily = daily; S.play("next"); openSheet(true); return; }
+    startRound(daily);
+  }
+  $("tz-start").addEventListener("click", function () { begin(!dailyDone()); });
+  $("tz-free").addEventListener("click", function () { begin(false); });
 
   // ---------- סבב ----------
   var round = [], idx = 0, score = 0, results = [], phase = "idle", q = null;
@@ -237,12 +285,16 @@
   function later(fn, ms) { pending.push(setTimeout(fn, ms)); }
   function clearPending() { pending.forEach(clearTimeout); pending = []; }
 
-  function startRound() {
+  var daily = false;
+  function startRound(isDaily) {
     if (!REQUESTS.length) { alert("מאגר התירוצים לא נטען."); return; }
-    var seed = params.seed != null ? (+params.seed || 1) : (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0;
+    daily = !!isDaily && !dailyDone();
+    var seed = params.seed != null ? (+params.seed || 1) :
+      daily ? daySeed("terutzim|" + today()) : (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0;
     var avoid = {};
-    state.recent.forEach(function (id) { avoid[id] = true; });
+    if (!daily) state.recent.forEach(function (id) { avoid[id] = true; });
     round = E.pickRound(REQUESTS, ROUND, E.rng(seed), avoid);
+    if (daily) { state.dDay = today(); state.dScore = 0; state.dTiers = ""; save(); }
     idx = 0; score = 0; results = []; judged = {};
     var pips = $("tz-pips"); pips.innerHTML = "";
     for (var i = 0; i < round.length; i++) pips.appendChild(el("span", "tz-pip"));
@@ -549,13 +601,22 @@
     var isBest = score > state.best;
     state.rounds++; state.total += score;
     if (isBest) state.best = score;
-    state.recent = round.map(function (r) { return r.id; }).concat(state.recent).slice(0, Math.max(0, REQUESTS.length - ROUND * 3));
+    if (daily) {
+      var t = today();
+      state.dScore = score; state.dTiers = results.map(function (r) { return r.tier; }).join("");
+      if (state.sDay !== t) state.streak = state.sDay === dayShift(t, -1) ? state.streak + 1 : 1;
+      state.sDay = t; state.bestStreak = Math.max(state.bestStreak, state.streak);
+    } else {
+      state.recent = round.map(function (r) { return r.id; }).concat(state.recent).slice(0, Math.max(0, REQUESTS.length - ROUND * 3));
+    }
     save();
+    $("tz-again").textContent = daily ? "משחק חופשי" : "עוד סבב";
 
     $("tz-res-head").textContent = score >= 400 ? "ברחת!" : score >= 100 ? "סוף הסבב" : "נתפסת";
     $("tz-res-meters").textContent = meters(score);
     $("tz-res-rank").textContent = rankFor(score);
-    $("tz-res-best").textContent = isBest && state.rounds > 1 ? "שיא חדש!" : "השיא שלך: " + meters(state.best);
+    $("tz-res-best").textContent = (isBest && state.rounds > 1 ? "שיא חדש!" : "השיא שלך: " + meters(state.best)) +
+      (daily ? " · רצף " + ltr(num(state.streak)) + (state.streak === 1 ? " יום" : " ימים") : "");
     var pips = $("tz-res-pips"); pips.innerHTML = "";
     // הרשימה מעוצבת כקבלה מהקופה: כותרת, שורה לכל תירוץ, סה״כ וברקוד.
     var list = $("tz-res-list"); list.innerHTML = "";
@@ -563,7 +624,7 @@
     var two = function (n) { return (n < 10 ? "0" : "") + n; };
     var head = el("div", "tz-rc-head");
     head.appendChild(el("span", "tz-rc-shop", "תירוצים בע״מ"));
-    head.appendChild(el("span", "tz-rc-sub", "קבלה מס׳ " + ltr(num(state.rounds)) + " · " + ltr(num(two(now.getDate()) + "/" + two(now.getMonth() + 1) + "/" + now.getFullYear() + " " + two(now.getHours()) + ":" + two(now.getMinutes())))));
+    head.appendChild(el("span", "tz-rc-sub", (daily ? "האתגר היומי #" + ltr(num(dayNumber(today()))) + " · " : "") + "קבלה מס׳ " + ltr(num(state.rounds)) + " · " + ltr(num(two(now.getDate()) + "/" + two(now.getMonth() + 1) + "/" + now.getFullYear() + " " + two(now.getHours()) + ":" + two(now.getMinutes())))));
     list.appendChild(head);
     results.forEach(function (r) {
       var p = el("span", "tz-pip"); p.setAttribute("data-t", r.tier); pips.appendChild(p);
@@ -598,9 +659,11 @@
   }
 
   function shareText() {
-    return "תירוצים 🏃 ברחתי " + (score * 10).toLocaleString("he-IL") + " מטר\n" +
+    return "תירוצים" + (daily ? " · האתגר היומי #" + dayNumber(today()) : "") + "\n" +
+      "🏃 ברחתי " + (score * 10).toLocaleString("he-IL") + " מטר\n" +
       results.map(function (r) { return SQUARES[r.tier]; }).join("") + "\n" +
-      "מי בורח רחוק יותר?\n" + SITE;
+      (daily && state.streak > 1 ? "🔥 רצף של " + state.streak + " ימים\n" : "") +
+      (daily ? "אותן בקשות לכולם היום. תעקפו אותי?\n" : "מי בורח רחוק יותר?\n") + SITE;
   }
   $("tz-share").addEventListener("click", function () {
     var text = shareText();
@@ -665,6 +728,6 @@
   // לבדיקות אוטומטיות.
   window.__tz = {
     scene: scene, state: function () { return state; },
-    info: function () { return { paused: paused, api: API, left: Math.max(0, deadline - Math.max(performance.now(), previewEnd)), phase: phase, idx: idx, score: score, q: q && { id: q.id, text: q.text, a: q.a }, results: results.map(function (r) { return { tier: r.tier, points: r.points }; }) }; }
+    info: function () { return { daily: daily, paused: paused, api: API, left: Math.max(0, deadline - Math.max(performance.now(), previewEnd)), phase: phase, idx: idx, score: score, q: q && { id: q.id, text: q.text, a: q.a }, results: results.map(function (r) { return { tier: r.tier, points: r.points }; }) }; }
   };
 })();

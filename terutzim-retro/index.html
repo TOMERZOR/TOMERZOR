@@ -20,7 +20,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="תירוצים">
 <link rel="preload" href="fonts/handjet-hebrew.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/retro.css?v=11">
+<link rel="stylesheet" href="css/retro.css?v=12">
 </head>
 <body>
 <div id="tz-app" class="tz-app">
@@ -38,7 +38,9 @@
       <p class="tz-tagline tz-outline">כמה רחוק תברחו עם תירוץ טוב?</p>
     </div>
     <div class="tz-title-ground">
-      <button type="button" class="tz-btn tz-start" id="tz-start"><span class="tz-blink">לחצו להתחלה</span></button>
+      <p class="tz-daily tz-outline" id="tz-daily" aria-live="polite"></p>
+      <button type="button" class="tz-btn tz-start" id="tz-start"><span class="tz-blink" id="tz-start-label">האתגר היומי</span></button>
+      <button type="button" class="tz-btn tz-btn-plain tz-free" id="tz-free">משחק חופשי</button>
       <div class="tz-title-row">
         <p class="tz-best tz-outline" id="tz-best"></p>
         <button type="button" class="tz-link tz-outline" id="tz-how">איך משחקים?</button>
@@ -121,11 +123,11 @@
     </div>
   </div>
 </div>
-<script src="js/config.js?v=11"></script>
-<script src="js/engine.js?v=11"></script>
-<script src="js/data.js?v=11"></script>
-<script src="js/sfx.js?v=11"></script>
-<script src="js/scene.js?v=11"></script>
-<script src="js/game.js?v=11"></script>
+<script src="js/config.js?v=12"></script>
+<script src="js/engine.js?v=12"></script>
+<script src="js/data.js?v=12"></script>
+<script src="js/sfx.js?v=12"></script>
+<script src="js/scene.js?v=12"></script>
+<script src="js/game.js?v=12"></script>
 </body>
 </html>

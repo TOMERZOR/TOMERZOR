@@ -22,7 +22,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { SYSTEM_PROMPT, userMessage } from "./prompt.js";
 import { REQUESTS } from "./requests.js";
-import { learner, LEARN_TEXT_MAX } from "./learn.js";
+import { learner, canonKey, LEARN_TEXT_MAX } from "./learn.js";
 
 export const DEFAULT_MODEL = "claude-haiku-5-5";
 export const MAX_CHARS = 60;
@@ -220,9 +220,12 @@ export async function judge({ req, answer, env, timeout = JUDGE_TIMEOUT_MS }) {
 }
 
 /** Saves an accepted excuse in the learning store, after the answer is sent. Never fails the request. */
-function learnLater(env, ctx, request, id, answer, key, tier) {
+function learnLater(env, ctx, request, id, answer, tier) {
   const store = learner(env);
   if (!store) return;
+  // One excuse however it is worded: the store keeps the first wording and counts the others towards it.
+  const key = canonKey(answer);
+  if (!key) return;
   const saving = (async () => {
     const who = (await sha256("terutzim-player|" + clientIp(request))).slice(0, 16);
     const body = JSON.stringify({ rid: id, k: key, text: answer.slice(0, LEARN_TEXT_MAX), tier, who });
@@ -278,7 +281,7 @@ async function handleJudge(request, env, cors, ctx) {
   const cacheUrl = `https://verdicts.terutzim.invalid/${await version(env)}/${encodeURIComponent(id)}/${await sha256(key)}`;
   const hit = await cacheGet(cacheUrl);
   if (hit && typeof hit.ok === "boolean") {
-    if (hit.ok) learnLater(env, ctx, request, id, answer, key, hit.tier);
+    if (hit.ok) learnLater(env, ctx, request, id, answer, hit.tier);
     return json({ ...hit, cached: true }, 200, cors);
   }
 
@@ -306,7 +309,7 @@ async function handleJudge(request, env, cors, ctx) {
   if (!v) return json({ error: "judge_failed" }, 502, cors);
   const out = v.ok ? { ok: true, tier: v.tier, label: v.label } : { ok: false, why: v.why };
   const saving = cachePut(cacheUrl, out);
-  const learning = v.ok ? learnLater(env, ctx, request, id, answer, key, v.tier) : null;
+  const learning = v.ok ? learnLater(env, ctx, request, id, answer, v.tier) : null;
   if (ctx && ctx.waitUntil) ctx.waitUntil(saving);
   else await Promise.all([saving, learning]);
   return json(out, 200, cors);

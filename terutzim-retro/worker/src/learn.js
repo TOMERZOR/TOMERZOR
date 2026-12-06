@@ -11,6 +11,34 @@
 // is not asked again.
 
 export const LEARN_TEXT_MAX = 60;
+
+// Filler words that never change what an excuse says (the same list as DROP in js/engine.js).
+const FILLER = new Set(("את של זה זאת זו הזה הזאת כי אז ואז פשוט ממש מאוד מאד נורא כזה כזאת כאילו בעצם על אל עם יש שזה וזה " +
+  "וכי ועל ועם שעל שעם").split(" "));
+const FINALS = { ך: "כ", ם: "מ", ן: "נ", ף: "פ", ץ: "צ" };
+function dropHe(w) { while (w.length > 3 && w[0] === "ה") w = w.slice(1); return w; }
+
+/**
+ * What makes two wordings the same excuse: no vowel points, punctuation, final letter forms, letters typed three
+ * times, filler words, "ה" at the start, one prefix letter (ב ל מ ש ו כ) on longer words, double י/ו, or word order.
+ * "פינגווין חסם לי את היציאה!" and "את היציאה חסם לי פינגוין" give the same key, and are saved as one excuse.
+ */
+export function canonKey(text) {
+  const words = String(text).toLowerCase().normalize("NFC")
+    .replace(/[\u0591-\u05c7]/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/[ךםןףץ]/g, (c) => FINALS[c])
+    .replace(/(.)\1{2,}/gu, "$1$1")
+    .split(" ")
+    .filter((w) => w && !FILLER.has(w))
+    .map((w) => {
+      w = dropHe(w);
+      if (w.length >= 4 && /^[בלמשוכ]/.test(w)) w = dropHe(w.slice(1));
+      return w.replace(/יי+/g, "י").replace(/וו+/g, "ו");
+    })
+    .filter(Boolean);
+  return [...new Set(words)].sort().join(" ");
+}
 const PER_REQUEST_MAX = 400;   // learned excuses served per request
 const SERVE_MAX = 20000;       // learned excuses served in all
 

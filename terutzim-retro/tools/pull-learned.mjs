@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // מוריד מהשרת את התירוצים שהמאגר למד מהשחקנים וכותב אותם כתיקיית תוספות, כדי להכניס אותם לקובץ המאגר לתמיד.
-//   node tools/pull-learned.mjs DIR            כותב DIR/<id>.json לכל בקשה (רק תירוצים שהמאגר עוד לא מכיר)
+//   node tools/pull-learned.mjs DIR            כותב DIR/<id>.json לכל בקשה: רק תירוצים שהמאגר עוד לא מכיר, בלי כפילויות
+//                                              (גם לא עם שגיאת הקלדה או בסדר מילים אחר)
 //   node tools/check-db.mjs --add=DIR          בודק אותם
 //   node tools/build-data.mjs --add=DIR        מכניס אותם ל-js/data.js
 // כתובת השרת נלקחת מ-js/config.js, או מ-API_URL.
@@ -35,7 +36,9 @@ for (const [id, list] of Object.entries(data.items || {})) {
     const m = E.judge(q, text);
     if (m.ok && m.whole) continue;
     seen.add(k);
-    rows.push([text.trim(), Math.max(1, Math.min(5, tier | 0)), []]);
+    const row = [text.trim(), Math.max(1, Math.min(5, tier | 0)), []];
+    rows.push(row);
+    q.a = q.a.concat([row]);   // the next learned excuse is checked against this one too (typos, word order)
   }
   if (!rows.length) continue;
   fs.writeFileSync(path.join(dir, id + ".json"), JSON.stringify(rows, null, 1));

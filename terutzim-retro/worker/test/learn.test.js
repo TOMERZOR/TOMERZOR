@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import worker from "../src/index.js";
-import { LearnStore, Learner } from "../src/learn.js";
+import { LearnStore, Learner, canonKey } from "../src/learn.js";
 
 /** node's SQLite shaped like a Durable Object's ctx.storage.sql. */
 function fakeSql() {
@@ -121,4 +121,17 @@ test("learning can be turned off, and the list is empty without a store", async 
   assert.equal(env._obj.store.stats().excuses, 0);
   const none = await learned({ ANTHROPIC_API_KEY: "k", ALLOWED_ORIGINS: "*" });
   assert.deepEqual(none.body, { ok: true, items: {}, count: 0 });
+});
+
+test("different wordings of one excuse are saved once, and count its players together", async () => {
+  assert.equal(canonKey("פינגווין חסם לי את היציאה!"), canonKey("את היציאה, חסם לי הפינגוין"));
+  assert.notEqual(canonKey("פינגווין חסם לי את היציאה"), canonKey("פינגווין חסם לי את הכניסה"));
+  const env = boundEnv();
+  verdict = { verdict: "accept", level: 5 };
+  await judgeAs(env, "1.1.1.1", "פינגווין חסם לי את היציאה!");
+  await judgeAs(env, "2.2.2.2", "את היציאה חסם לי הפינגוין");
+  await judgeAs(env, "3.3.3.3", "פינגווין חסם לי את הכניסה");
+  const got = (await learned(env)).body;
+  assert.deepEqual(got.items, { late: [["פינגווין חסם לי את היציאה!", 5]] }, "one row, first wording, two players");
+  assert.equal(env._obj.store.stats().excuses, 2);
 });

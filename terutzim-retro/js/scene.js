@@ -326,6 +326,13 @@
     if (tier >= 5) { this.flash = 0.12; this.quake = 0.7; this.burst(px, gy - 12, 46, 70); }
     else { this.quake = 0.25; this.burst(px, gy - 12, 20, 50); }
   };
+  // עלייה לאזור חדש: הבזק, רעידה קטנה וגשם ניצוצות לרוחב כל המסך.
+  Scene.prototype.levelUp = function () {
+    if (this.reduced) return;
+    var gy = this.groundY();
+    this.flash = Math.max(this.flash, 0.1); this.quake = Math.max(this.quake, 0.3);
+    for (var i = 0; i < 6; i++) this.burst(10 + i * (this.W - 20) / 5, Math.round(gy * 0.35) + (i % 2) * 8, 12, 46);
+  };
   Scene.prototype.caught = function (done) {
     var self = this, c = this.chaser;
     if (!c) { if (done) done(); return; }

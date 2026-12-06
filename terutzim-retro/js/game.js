@@ -345,6 +345,7 @@
     markSeen(q.id);
     banner.hidden = true;
     $("tz-play").classList.remove("tz-quake");
+    hideLevelUp();
     setStage(zoneFor(score));
     showZone(false);
     scene.enter(q.who);
@@ -600,6 +601,23 @@
       later(function () { step(k); }, at);
     })(k);
   }
+  // "אזור חדש!" בגדול באמצע המסך, בסגנון לבל-אפ של משחקי פעם: פס שנפתח, שם האזור נופל אות אחרי אות ומהבהב.
+  var lvlTimer = null;
+  function levelUp(z) {
+    var box = $("tz-lvl"), name = $("tz-lvl-name");
+    clearTimeout(lvlTimer);
+    name.innerHTML = "";
+    ZONES[z].name.split("").forEach(function (ch, i) {
+      var sp = el("span", "tz-lvl-ch", ch); sp.style.animationDelay = (0.18 + i * 0.07) + "s"; name.appendChild(sp);
+    });
+    $("tz-lvl-sub").textContent = z === ZONES.length - 1 ? "הכי רחוק שיש!" : "שלב " + ltr(num(z + 1)) + " מתוך " + ltr(num(ZONES.length));
+    box.classList.remove("tz-lvl-out"); box.hidden = false; pop(box, "tz-lvl-in");
+    S.play("levelup"); S.haptic("best");
+    scene.levelUp();
+    lvlTimer = setTimeout(function () { box.classList.add("tz-lvl-out"); lvlTimer = setTimeout(function () { box.hidden = true; }, 260); }, reduced ? 1600 : 1900);
+  }
+  function hideLevelUp() { clearTimeout(lvlTimer); $("tz-lvl").hidden = true; }
+
   function countUp(node, from, to, ms) {
     if (reduced) { node.textContent = meters(to); return; }
     var steps = 12, i = 0;
@@ -627,10 +645,11 @@
     input.value = "";
     // עברת לאזור חדש: העולם מתחלף באמצע הריצה.
     var zone1 = zoneFor(score);
-    if (zone1 > zone0) later(function () { setStage(zone1); showZone(true); pop($("tz-zone"), "tz-pop"); S.play("next"); }, climbMs + 250);
+    if (zone1 > zone0) later(function () { setStage(zone1); showZone(true); pop($("tz-zone"), "tz-pop"); }, climbMs + 250);
+    if (zone1 > zone0) later(function () { levelUp(zone1); }, climbMs + (res.tier >= 4 ? 700 : 400));
     else later(function () { showZone(false); }, climbMs + 250);
     revealMin = climbMs + 400;
-    later(advance, reduced ? 1700 : climbMs + 1500 + res.tier * 220 + (zone1 > zone0 ? 600 : 0));
+    later(advance, reduced ? (zone1 > zone0 ? 2400 : 1700) : climbMs + 1500 + res.tier * 220 + (zone1 > zone0 ? 1300 : 0));
   }
 
   function timeUp(asked) {

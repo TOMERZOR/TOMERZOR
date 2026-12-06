@@ -110,7 +110,13 @@
     step1: function () { tone(392, ctx.currentTime, 0.09, 0.22, "square"); },
     step2: function () { tone(494, ctx.currentTime, 0.09, 0.22, "square"); },
     step3: function () { tone(587, ctx.currentTime, 0.09, 0.24, "square"); },
-    step4: function () { tone(740, ctx.currentTime, 0.1, 0.26, "square"); }
+    step4: function () { tone(740, ctx.currentTime, 0.1, 0.26, "square"); },
+    // עלייה לאזור חדש: ארפג'ו "פאואר-אפ" מהיר שמטפס שלוש פעמים, ואקורד בסוף
+    levelup: function () {
+      arp([262, 330, 392, 523, 330, 392, 523, 659, 392, 523, 659, 784, 1047], 0.045, 0.22);
+      var t = ctx.currentTime + 13 * 0.045;
+      tone(1047, t, 0.35, 0.18, "square"); tone(784, t, 0.35, 0.12, "square"); tone(523, t, 0.35, 0.1, "square");
+    }
   };
 
   function playClip(name, vol) {

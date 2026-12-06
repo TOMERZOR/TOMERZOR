@@ -645,6 +645,21 @@
   goTitle();
   fit();
   scene.start();
+
+  // מונה פריימים לבדיקה: ?fps=1 בכתובת, או שלוש נגיעות מהירות על המרחק. באייפון עם ProMotion אמור להראות 120.
+  var fpsEl = null, fpsIv = null, taps = [];
+  function toggleFps(on) {
+    if (on && !fpsEl) {
+      fpsEl = el("div", "tz-fps tz-outline"); app.appendChild(fpsEl);
+      fpsIv = setInterval(function () { fpsEl.textContent = ltr((scene.fps || 0) + " FPS"); }, 500);
+    } else if (!on && fpsEl) { clearInterval(fpsIv); fpsEl.remove(); fpsEl = null; }
+  }
+  if (params.fps === "1") toggleFps(true);
+  $("tz-dist").addEventListener("pointerdown", function () {
+    var now = performance.now();
+    taps = taps.filter(function (t) { return now - t < 600; }); taps.push(now);
+    if (taps.length >= 3) { taps = []; toggleFps(!fpsEl); }
+  });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
 
   // לבדיקות אוטומטיות.

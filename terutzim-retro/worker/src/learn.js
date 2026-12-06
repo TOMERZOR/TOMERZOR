@@ -49,6 +49,10 @@ const SCHEMA = [
      PRIMARY KEY (rid, k))`,
   `CREATE TABLE IF NOT EXISTS seen (rid TEXT NOT NULL, k TEXT NOT NULL, who TEXT NOT NULL, PRIMARY KEY (rid, k, who))`,
   `CREATE INDEX IF NOT EXISTS learned_players ON learned (players DESC, last DESC)`,
+  // How rare an excuse really is: different players per excuse (by a hash of its text) and per request.
+  `CREATE TABLE IF NOT EXISTS tally (rid TEXT NOT NULL, k TEXT NOT NULL, players INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (rid, k))`,
+  `CREATE TABLE IF NOT EXISTS tally_seen (rid TEXT NOT NULL, k TEXT NOT NULL, who TEXT NOT NULL, PRIMARY KEY (rid, k, who))`,
+  `CREATE TABLE IF NOT EXISTS rplayers (rid TEXT NOT NULL, who TEXT NOT NULL, PRIMARY KEY (rid, who))`,
 ];
 
 /** The SQL behind learning. `sql` is a Durable Object's `ctx.storage.sql` (or anything with the same `exec`). */
@@ -91,6 +95,27 @@ export class LearnStore {
     return { items, count };
   }
 
+  /** Counts one player's excuse for a request. Returns { same, total }: players who gave this excuse, and who answered. */
+  tally({ rid, k, who }) {
+    if (!rid || !k || !who) return { same: 0, total: 0 };
+    if (this.sql.exec("INSERT OR IGNORE INTO tally_seen (rid, k, who) VALUES (?, ?, ?)", rid, k, who).rowsWritten > 0) {
+      this.sql.exec("INSERT INTO tally (rid, k, players) VALUES (?, ?, 1) ON CONFLICT (rid, k) DO UPDATE SET players = players + 1", rid, k);
+    }
+    this.sql.exec("INSERT OR IGNORE INTO rplayers (rid, who) VALUES (?, ?)", rid, who);
+    const same = (this.sql.exec("SELECT players FROM tally WHERE rid = ? AND k = ?", rid, k).toArray()[0] || {}).players || 0;
+    const total = this.sql.exec("SELECT COUNT(*) AS n FROM rplayers WHERE rid = ?", rid).toArray()[0].n;
+    return { same, total };
+  }
+
+  /** The best learned excuse of the last two days: level 4 or 5, at least minPlayers players. */
+  top({ minPlayers = 2, now = Date.now() } = {}) {
+    const r = this.sql.exec(
+      "SELECT rid, text, tier FROM learned WHERE tier >= 4 AND players >= ? AND last >= ? ORDER BY tier DESC, players DESC, last DESC LIMIT 1",
+      Math.max(1, minPlayers | 0), now - 2 * 864e5,
+    ).toArray()[0];
+    return r ? { rid: r.rid, text: r.text, tier: r.tier } : null;
+  }
+
   /** Numbers only, for /api/health and the deploy log. */
   stats() {
     const r = this.sql.exec("SELECT COUNT(*) AS excuses, COALESCE(SUM(uses), 0) AS uses, COUNT(DISTINCT rid) AS requests FROM learned").toArray()[0];
@@ -118,6 +143,8 @@ export class Learner {
       return reply(this.store.list({ minPlayers: +url.searchParams.get("min") || 2, max: +url.searchParams.get("max") || SERVE_MAX }));
     }
     if (request.method === "GET" && url.pathname === "/stats") return reply(this.store.stats());
+    if (request.method === "POST" && url.pathname === "/tally") return reply(this.store.tally(await request.json()));
+    if (request.method === "GET" && url.pathname === "/top") return reply({ top: this.store.top({ minPlayers: +url.searchParams.get("min") || 2 }) });
     return reply({ error: "not_found" }, 404);
   }
 }

@@ -1,11 +1,15 @@
 // Terutzim judge API (Cloudflare Worker). Routes:
 //   GET  /api/health   what this deployment can do
-//   POST /api/judge    {id, answer} -> {ok: true, tier: 1-5, label} | {ok: false, why?}
+//   POST /api/judge    {id, answer} -> {ok: true, tier: 1-5, label, quip?} | {ok: false, why?, quip?}
+//                      quip: the demanding character's funny one-line reaction to this exact text, in Hebrew.
 //                      label is the player's own text, shortened (the first app build shows it; newer ones ignore it).
 //                      id: a request id from the game's database. answer: what the player typed (60 characters at most).
 //                      why: "gibberish" | "unrelated" | "not_excuse" | "rude".
 //   GET  /api/learned  {ok: true, items: {id: [[text, tier], ...]}, count} excuses the judge accepted that at least
 //                      LEARN_MIN_PLAYERS different players gave (src/learn.js). The game adds them to its own list.
+//   POST /api/seen     {id, answer} -> {ok: true, same, total}: different players who gave this excuse / answered this
+//                      request ("only 3% of players thought of this"). Keeps a hash of the excuse, never the text.
+//   GET  /api/top      {ok: true, top: {id, text, tier, request} | null}: the excuse of the day for the title screen.
 //
 // The game scores by itself whatever its own large list recognises (with typo correction) and asks here about the
 // rest: a text the list does not know, or knows only a word of. So every excuse gets a level of its own. It keeps working from that list whenever this API is slow or missing. The request id must be one of the game's own (src/requests.js), so the API cannot be
@@ -41,8 +45,9 @@ const VERDICT_SCHEMA = {
     note: { type: "string", description: "Up to ten words in English: what the text claims, or why it fails." },
     verdict: { type: "string", enum: ["accept", ...WHY] },
     level: { type: "integer", description: "Rarity, 1 to 5. For a rejected text, 1." },
+    quip: { type: "string", description: "The character's funny reaction in Hebrew, at most 8 words." },
   },
-  required: ["note", "verdict", "level"],
+  required: ["note", "verdict", "level", "quip"],
   additionalProperties: false,
 };
 
@@ -109,12 +114,22 @@ function cleanLabel(value) {
 }
 
 /** The game's answer for the model's verdict `v`, or null when `v` is unusable. */
+/** The character's reaction, made safe to show: one line, no brackets or quotes, at most QUIP_CHARS. */
+const QUIP_CHARS = 60;
+export function cleanQuip(value) {
+  if (typeof value !== "string") return "";
+  const q = cleanText(value).replace(/["'״`]/g, "").trim();
+  return q.length > QUIP_CHARS ? q.slice(0, QUIP_CHARS - 1).trim() + "…" : q;
+}
+
 export function verdictOf(req, answer, v) {
   if (!v || typeof v.verdict !== "string") return null;
-  if (v.verdict !== "accept") return WHY.includes(v.verdict) ? { ok: false, why: v.verdict } : null;
+  const quip = cleanQuip(v.quip);
+  const extra = quip ? { quip } : {};
+  if (v.verdict !== "accept") return WHY.includes(v.verdict) ? { ok: false, why: v.verdict, ...extra } : null;
   // Every excuse is levelled for what it says and named in the player's own words, never as the nearest list item.
   const tier = Math.max(1, Math.min(5, Math.round(Number(v.level)) || 1));
-  return { ok: true, tier, label: cleanLabel(answer) || answer.slice(0, LABEL_CHARS) };
+  return { ok: true, tier, label: cleanLabel(answer) || answer.slice(0, LABEL_CHARS), ...extra };
 }
 
 let versionMemo = null;
@@ -256,6 +271,46 @@ async function handleLearned(env, cors) {
   });
 }
 
+/**
+ * POST /api/seen {id, answer}: counts an accepted excuse (list or judge) and answers how many different players gave
+ * the same excuse and how many answered this request at all: {ok: true, same, total}. Only a hash of the normalised
+ * text is kept for this count, never the text.
+ */
+async function handleSeen(request, env, cors) {
+  const store = learner(env);
+  if (!store) return json({ ok: false }, 200, cors);
+  if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return json({ error: "bad_request" }, 415, cors);
+  let body;
+  try { body = await request.json(); } catch { return json({ error: "bad_request" }, 400, cors); }
+  const id = body && typeof body.id === "string" ? body.id : "";
+  if (!Object.hasOwn(REQUESTS, id)) return json({ error: "unknown_request" }, 404, cors);
+  const answer = cleanText(body.answer);
+  if (!answer || answer.length > MAX_CHARS) return json({ error: "bad_request" }, 400, cors);
+  const key = canonKey(answer);
+  if (!key) return json({ ok: false }, 200, cors);
+  const who = (await sha256("terutzim-player|" + clientIp(request))).slice(0, 16);
+  const k = (await sha256("tally|" + key)).slice(0, 20);
+  const res = await store.fetch("https://learn/tally", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ rid: id, k, who }) });
+  if (!res.ok) return json({ error: "learn_failed" }, 502, cors);
+  return json({ ok: true, ...(await res.json()) }, 200, cors);
+}
+
+/** GET /api/top: the best excuse players gave in the last two days (level 4 or 5, enough players), or none. */
+async function handleTop(env, cors) {
+  const store = learner(env);
+  const url = `https://top.terutzim.invalid/v1/${learnMin(env)}`;
+  let data = store ? await cacheGet(url) : { top: null };
+  if (!data) {
+    const res = await store.fetch(`https://learn/top?min=${learnMin(env)}`);
+    data = res.ok ? await res.json() : { top: null };
+    await cachePut(url, data, 10 * 60);
+  }
+  const top = data.top && REQUESTS[data.top.rid] ? { id: data.top.rid, text: data.top.text, tier: data.top.tier, request: REQUESTS[data.top.rid].t } : null;
+  return new Response(JSON.stringify({ ok: true, top }), {
+    status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=600", ...cors },
+  });
+}
+
 async function handleJudge(request, env, cors, ctx) {
   if (!judgeOn(env)) return json({ error: "not_configured" }, 503, cors);
   // JSON only: a text/plain body would skip the browser's CORS preflight.
@@ -309,6 +364,7 @@ async function handleJudge(request, env, cors, ctx) {
   if (res.refused) return json({ ok: false }, 200, cors);
   if (!v) return json({ error: "judge_failed" }, 502, cors);
   const out = v.ok ? { ok: true, tier: v.tier, label: v.label } : { ok: false, why: v.why };
+  if (v.quip) out.quip = v.quip;
   const saving = cachePut(cacheUrl, out);
   const learning = v.ok ? learnLater(env, ctx, request, id, answer, v.tier) : null;
   if (ctx && ctx.waitUntil) ctx.waitUntil(saving);
@@ -343,6 +399,8 @@ export default {
       }
       if (pathname === "/api/judge" && request.method === "POST") return await handleJudge(request, env, cors, ctx);
       if (pathname === "/api/learned" && request.method === "GET") return await handleLearned(env, cors);
+      if (pathname === "/api/seen" && request.method === "POST") return await handleSeen(request, env, cors);
+      if (pathname === "/api/top" && request.method === "GET") return await handleTop(env, cors);
       return json({ error: "not_found" }, 404, cors);
     } catch (err) {
       console.error("request failed", err && err.message);

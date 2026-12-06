@@ -143,3 +143,42 @@ test("the deploy's sample verdicts are not learned", async () => {
   await judgeAs(env, "2.2.2.2", "תירוץ לבדיקה", "late", { "x-terutzim-sample": "1" });
   assert.equal(env._obj.store.stats().excuses, 0);
 });
+
+test("seen: how many different players gave an excuse, out of those who answered the request", async () => {
+  const env = boundEnv();
+  const seen = async (ip, answer, id = "late") => (await worker.fetch(new Request("https://api.test/api/seen", {
+    method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": ip }, body: JSON.stringify({ id, answer }),
+  }), env, {})).json();
+  assert.deepEqual(await seen("1.1.1.1", "פקקים"), { ok: true, same: 1, total: 1 });
+  assert.deepEqual(await seen("1.1.1.1", "פקקים!"), { ok: true, same: 1, total: 1 }, "the same player again");
+  assert.deepEqual(await seen("2.2.2.2", "הפקקים"), { ok: true, same: 2, total: 2 });
+  assert.deepEqual(await seen("3.3.3.3", "דרקון"), { ok: true, same: 1, total: 3 });
+  assert.equal((await seen("3.3.3.3", "x", "no-such")).error, "unknown_request");
+  // only hashes are kept for the count
+  const keys = env._obj.store.sql.exec("SELECT k FROM tally").toArray().map((r) => r.k);
+  assert.ok(keys.every((k) => /^[0-9a-f]{20}$/.test(k)));
+});
+
+test("top: the best recent excuse that enough players gave", async () => {
+  const env = boundEnv();
+  const top = async () => (await worker.fetch(new Request("https://api.test/api/top"), env, {})).json();
+  assert.deepEqual(await top(), { ok: true, top: null });
+  verdict = { verdict: "accept", level: 5, quip: "רגע, מה?!" };
+  await judgeAs(env, "1.1.1.1", "חייזרים חטפו לי את ההגה");
+  await judgeAs(env, "2.2.2.2", "חייזרים חטפו לי את ההגה");
+  const t = (await top()).top;
+  assert.equal(t.text, "חייזרים חטפו לי את ההגה");
+  assert.equal(t.tier, 5);
+  assert.equal(t.id, "late");
+});
+
+test("the judge's quip is passed on, cleaned and short", async () => {
+  const env = boundEnv();
+  verdict = { verdict: "accept", level: 3, quip: '"<b>רגע, מה?!</b>" ' + "מילה ".repeat(30) };
+  const out = await judgeAs(env, "9.9.9.9", "תירוץ עם תגובה");
+  assert.ok(out.quip.startsWith("b רגע, מה?! /b") || out.quip.startsWith("רגע") || out.quip.includes("רגע, מה?!"));
+  assert.ok(out.quip.length <= 60 && !/[<>"]/.test(out.quip));
+  verdict = { verdict: "unrelated", level: 1, quip: "מה זה קשור?" };
+  const no = await judgeAs(env, "9.9.9.9", "שלום לכולם");
+  assert.deepEqual(no, { ok: false, why: "unrelated", quip: "מה זה קשור?" });
+});

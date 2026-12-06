@@ -35,7 +35,8 @@ Judge the excuse the player actually wrote. The game shows it in the player's ow
 
 - "note": up to ten words in English saying what the text claims, or why it fails.
 - "verdict": "accept", or one of the four reasons above.
-- "level": 1 to 5. For a rejected text, 1.`;
+- "level": 1 to 5. For a rejected text, 1.
+- "quip": the character's spoken reaction to this exact text, in Hebrew, at most 8 words, said by the one who demanded the excuse (a boss, a mother, a police officer...). It must be funny and specific to what the player wrote: pick up a detail from the text and react to it in character (disbelief, sarcasm, being impressed, mock outrage). Do not repeat the player's text, do not explain the joke, no emoji, no quotation marks. Never insult the player's looks, body, gender, religion or origin. Avoid gendered forms when you speak to the player (prefer forms like "רגע, מה?!", "ואני אמור להאמין לזה?", "זה הכי טוב שיש?"). For a rejected text, react to why it fails, still in character and still friendly.`;
 
 const WHO = {
   boss: "the boss", teacher: "a teacher", mom: "the player's mother", cop: "a police officer",

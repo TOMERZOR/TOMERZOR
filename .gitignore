@@ -56,3 +56,7 @@ hekerut/site/public/
 hekerut/server/node_modules/
 hekerut/server/.wrangler/
 hekerut/site/.wrangler/
+
+# Magav (squeegee) STL exporter
+magav/tools/node_modules/
+magav/tools/package-lock.json

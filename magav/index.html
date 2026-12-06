@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>מגב דו־כיווני</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Rubik:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE   everyday invention: friendly, but exact like a product designer's sheet
+   IDEA    the designer's working model on a wet balcony floor, then the mechanism drawings and the parts spec
+   PICTURE live 3D squeegee between two drain channels, pushing water away and pulling it back
+   COLOUR  white ground, ink #0c1d26, water blue #1386d6, squeegee red #e5392b, pale water panels
+   TYPE    Rubik 700 display + Assistant text (both carry Hebrew)
+   LAYOUT  title right, water meter left; full-width stage; drive buttons under it. Phone: title, stage, controls, meter */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b161c);--ink:light-dark(#0c1d26,#e4eef3);--mute:light-dark(#4b5d67,#9fb2bc);--line:light-dark(#d3dfe6,#26363f);--pane:light-dark(#e9f4fb,#11232c);--water:light-dark(#1386d6,#4fb3f5);--goink:light-dark(#ffffff,#04121b);--red:#e5392b;--scene:light-dark(#e8edf0,#0f1a20);--tile:light-dark(#e4dfd6,#2b3338);--alu:light-dark(#b7bec4,#8d969d);--fork:#343b41;--wood:#c58a48;--g:max(5vw,16px)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.55 Assistant,"Segoe UI",Arial,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Rubik,Assistant,Arial,sans-serif;line-height:1.05;letter-spacing:-.01em;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,50px);font-weight:700}
+h2{font-size:clamp(26px,3.4vw,36px);font-weight:700;max-width:26ch}
+h3{font-size:21px;font-weight:500;margin:16px 0 6px}
+p{margin:0 0 10px}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);grid-template-areas:"ttl meter" "stage stage" "ctrl ctrl";column-gap:40px}
+.ttl{grid-area:ttl;padding:clamp(22px,3vw,40px) var(--g) 18px;padding-inline-end:0}
+.lead{margin:10px 0 0;font-size:19px;color:var(--mute);max-width:44ch}
+.meter{grid-area:meter;align-self:end;display:grid;gap:8px;padding:24px 0 20px;padding-inline-end:var(--g)}
+.mrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;font-size:15px}
+.mrow b{font:600 16px Rubik,sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
+.mrow i{grid-column:1/-1;display:block;height:8px;border-radius:4px;background:var(--pane);overflow:hidden}
+.mrow u{display:block;height:100%;width:0;border-radius:4px;background:var(--water)}
+.far u{background:var(--ink)}
+.near u{background:var(--red)}
+#refill{justify-self:start;min-height:38px;padding:0 14px;font-size:15px;margin-top:2px}
+.stage{grid-area:stage;position:relative;height:clamp(380px,62vh,660px);background:var(--scene);overflow:hidden}
+#c{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:none}
+#c.drag{cursor:grabbing}
+#c:focus-visible{box-shadow:inset 0 0 0 3px var(--water)}
+#leads,#labels{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.lab{position:absolute;left:0;top:0;display:flex;gap:7px;align-items:center;padding:4px 11px 4px 5px;border-radius:999px;background:var(--bg);border:1px solid var(--line);font-size:14px;font-weight:600;white-space:nowrap}
+.lab[hidden]{display:none}
+.lab i{font:700 13px Rubik,sans-serif;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--red);color:#fff}
+.hud{position:absolute;inset-inline-start:14px;top:14px;display:grid;gap:1px;padding:10px 14px;border-radius:12px;background:color-mix(in srgb,var(--bg) 90%,transparent);font-size:14px;max-width:calc(100% - 28px);pointer-events:none}
+.hud b{font:700 18px Rubik,sans-serif}
+.hud span:last-child{color:var(--mute);font-variant-numeric:tabular-nums}
+#loading{position:absolute;inset:0;display:grid;place-items:center;margin:0;padding:20px;text-align:center;font-size:18px;color:var(--mute)}
+.ctrl{grid-area:ctrl;display:grid;gap:12px;padding:16px var(--g) 22px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button{font:600 16px Assistant,sans-serif;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;min-height:44px;padding:0 16px;cursor:pointer}
+button:hover{border-color:var(--mute)}
+button:focus-visible{outline:3px solid var(--water);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.go{min-height:58px;padding:0 22px;font-size:18px;display:inline-flex;align-items:center;justify-content:center;gap:10px;background:var(--water);border-color:var(--water);color:var(--goink);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+.go:hover{border-color:var(--ink)}
+.go.on{background:color-mix(in srgb,var(--water) 72%,#000)}
+.go svg{width:22px;height:22px;flex:none}
+.seg{display:inline-flex;flex-wrap:wrap;border:1.5px solid var(--line);border-radius:12px;padding:3px;gap:3px}
+.seg button{border:0;min-height:40px;border-radius:9px;padding:0 13px}
+.hint{margin:0;color:var(--mute);font-size:15px}
+.band{padding:clamp(30px,4.5vw,64px) var(--g)}
+.how{background:var(--pane)}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin-top:24px}
+figure{margin:0;background:var(--bg);border-radius:14px;padding:6px}
+figure svg{display:block;width:100%;height:auto}
+svg text{font:600 13px Assistant,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.cards p{font-size:16px;max-width:60ch}
+.spec{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:24px 48px;align-items:start}
+.spec h2{grid-column:1/-1}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:start;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:14px}
+td:first-child{font:700 15px Rubik,sans-serif;color:var(--red)}
+td bdi{white-space:nowrap}
+dl{display:grid;grid-template-columns:minmax(0,1fr) auto;margin:0;border-top:2px solid var(--ink)}
+dt,dd{padding:9px 0;border-bottom:1px solid var(--line);margin:0}
+dd{font:600 19px Rubik,sans-serif;white-space:nowrap;text-align:end;padding-inline-start:12px}
+.calc{margin-top:18px;font-size:16px}
+.calc b{font-family:Rubik,sans-serif}
+footer{padding:22px var(--g) 36px;color:var(--mute);font-size:14px;border-top:1px solid var(--line)}
+@media(max-width:1000px){.cards{grid-template-columns:minmax(0,1fr)}.cards article{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:0 26px;align-items:center}.cards h3{margin-top:0}}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr);grid-template-areas:"ttl" "stage" "ctrl" "meter"}.ttl{padding-inline-end:var(--g)}.meter{padding:0 var(--g) 24px}.spec{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.stage{height:56svh;min-height:340px}.drive{width:100%;flex-wrap:nowrap}.drive .go{flex:1 1 0;padding:0 8px;gap:6px;font-size:17px;white-space:nowrap}.hud{font-size:13px;padding:8px 10px;top:10px;inset-inline-start:10px}.hud b{font-size:16px}.cards article{display:block}.lead{font-size:17px}table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:14px;border:0;padding:3px 0;text-align:end}.stack td::before{content:attr(data-l);color:var(--mute);font:400 14px Assistant,sans-serif;text-align:start}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<main id="app">
+  <div class="ttl">
+    <h1>מגב דו־כיווני</h1>
+    <p class="lead">דוחפים, והמים הולכים קדימה. מושכים, והמים באים אליכם. הראש לא עוזב את הרצפה.</p>
+  </div>
+  <div class="meter" aria-label="לאן הלכו המים">
+    <div class="mrow"><span>נשאר על הרצפה</span><b id="mFloor">100%</b><i><u id="bFloor" style="width:100%"></u></i></div>
+    <div class="mrow far"><span>נדחף לתעלה הרחוקה</span><b id="mFar">0%</b><i><u id="bFar"></u></i></div>
+    <div class="mrow near"><span>נמשך לתעלה הקרובה</span><b id="mNear">0%</b><i><u id="bNear"></u></i></div>
+    <button type="button" id="refill">מים חדשים על הרצפה</button>
+  </div>
+  <div class="stage" id="stage">
+    <canvas id="c" tabindex="0" aria-label="מודל תלת־ממד של המגב על רצפה רטובה. גררו כדי להזיז אותו."></canvas>
+    <svg id="leads" aria-hidden="true"></svg>
+    <div id="labels"></div>
+    <div class="hud" aria-live="off"><b id="hDir">דחיפה קדימה</b><span id="hBlade">הלהב הקדמי אוטם</span><span id="hAng"></span></div>
+    <p id="loading">טוען את המודל…</p>
+  </div>
+  <div class="ctrl">
+    <div class="row">
+      <div class="row drive">
+        <button type="button" class="go" id="push"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>דחיפה קדימה</button>
+        <button type="button" class="go" id="pull"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>משיכה אליך</button>
+      </div>
+      <div class="seg" role="group" aria-label="איזה מגב">
+        <button type="button" id="mNew" data-mode="new" aria-pressed="true">המגב החדש</button>
+        <button type="button" id="mOld" data-mode="old" aria-pressed="false">מגב רגיל</button>
+      </div>
+      <div class="seg" role="group" aria-label="זווית מבט">
+        <button type="button" id="vIso" data-view="iso" aria-pressed="true">אלכסון</button>
+        <button type="button" id="vSide" data-view="side" aria-pressed="false">ראש מקרוב</button>
+        <button type="button" id="vTop" data-view="top" aria-pressed="false">מלמעלה</button>
+      </div>
+      <button type="button" id="demo" aria-pressed="true">הדגמה</button>
+      <button type="button" id="explode" aria-pressed="false">פירוק לחלקים</button>
+    </div>
+    <p class="hint">גררו את המגב על הרצפה או החזיקו כפתור. במקלדת: W דחיפה, S משיכה, A ו־D לצדדים, רווח עוצר את ההדגמה.</p>
+  </div>
+</main>
+
+<section class="band how">
+  <h2>החיכוך ברצפה הוא שמטה את הראש לכיוון התנועה</h2>
+  <div class="cards">
+    <article>
+      <figure data-fig="push"></figure>
+      <div><h3>דחיפה</h3>
+      <p>הראש תלוי על פין 72 מ״מ מעל הרצפה. כשדוחפים, הגומי נגרר ברצפה מתחת לפין, והחיכוך מסובב את הראש קדימה עד העצירה של 5°. כל המשקל עובר ללהב הקדמי: הוא אוטם ודוחף את המים, והאחורי מתרומם ומחליק מעל הרצפה שכבר נוגבה.</p></div>
+    </article>
+    <article>
+      <figure data-fig="pull"></figure>
+      <div><h3>משיכה</h3>
+      <p>ברגע שמשנים כיוון, החיכוך מתהפך והראש נוטה אחורה. עכשיו הלהב האחורי אוטם ואוסף את המים אליכם, והקדמי מתרומם ומשאיר במקום את מה שדחפתם קודם. אין צורך להרים את המגב או לסובב אותו.</p></div>
+    </article>
+    <article>
+      <figure data-fig="reg"></figure>
+      <div><h3>ולמה מגב רגיל לא מושך</h3>
+      <p>במגב רגיל המקל מוברג בזווית קבועה. כשמושכים, הכוח במקל מכוון למעלה ואחורה, מרים את הגומי ומקפל אותו, והמים עוברים מתחתיו. כאן המקל יושב על פין חופשי ולכן לא מטה את הראש, ומשקולת של 440 גרם בתוך הראש שומרת אותו צמוד לרצפה גם במשיכה.</p></div>
+    </article>
+  </div>
+</section>
+
+<section class="band spec">
+  <h2>שמונה חלקים סביב פין אחד</h2>
+  <table class="stack">
+    <thead><tr><th>#</th><th>חלק</th><th>חומר</th><th>מידות (מ״מ)</th><th>מה הוא עושה</th></tr></thead>
+    <tbody>
+      <tr><td data-l="#">1</td><td data-l="חלק">מקל</td><td data-l="חומר">אלומיניום, ידית גומי</td><td data-l="מידות (מ״מ)"><bdi dir="ltr">Ø24 × 1220</bdi></td><td data-l="מה הוא עושה">מוברג לשקע של המזלג</td></tr>
+      <tr><td data-l="#">2</td><td data-l="חלק">מזלג ציר</td><td data-l="חומר">ניילון עם סיבי זכוכית</td><td data-l="מידות (מ״מ)"><bdi dir="ltr">64 × 35 × 124</bdi></td><td data-l="מה הוא עושה">מסתובב חופשי סביב הפין, כך שזווית המקל לא מטה את הראש</td></tr>
+      <tr><td data-l="#">3</td><td data-l="חלק">פין</td><td data-l="חומר">נירוסטה 304</td><td data-l="מידות (מ״מ)"><bdi dir="ltr">Ø6 × 74</bdi></td><td data-l="מה הוא עושה">ציר הסיבוב, 72 מ״מ מעל הרצפה</td></tr>
+      <tr><td data-l="#">4</td><td data-l="חלק">גוף נדנדה</td><td data-l="חומר">פוליפרופילן</td><td data-l="מידות (מ״מ)"><bdi dir="ltr">540 × 81 × 62</bdi></td><td data-l="מה הוא עושה">נושא את שני הלהבים, עם עצירות הטיה ב־5°</td></tr>
+      <tr><td data-l="#">5</td><td data-l="חלק">משקולת</td><td data-l="חומר">פלדה מגולוונת</td><td data-l="מידות (מ״מ)"><bdi dir="ltr">500 × 14 × 8</bdi></td><td data-l="מה הוא עושה">440 גרם, מחזיקה את הראש צמוד לרצפה במשיכה</td></tr>
+      <tr><td data-l="#">6</td><td data-l="חלק">להב קדמי</td><td data-l="חומר">גומי EPDM רך, 60 שור A</td><td data-l="מידות (מ״מ)"><bdi dir="ltr">540 × 28 × 4</bdi></td><td data-l="מה הוא עושה">אוטם בדחיפה, נוטה 10° החוצה</td></tr>
+      <tr><td data-l="#">7</td><td data-l="חלק">להב אחורי</td><td data-l="חומר">גומי EPDM רך, 60 שור A</td><td data-l="מידות (מ״מ)"><bdi dir="ltr">540 × 28 × 4</bdi></td><td data-l="מה הוא עושה">אוטם במשיכה, נוטה 10° החוצה</td></tr>
+      <tr><td data-l="#">8</td><td data-l="חלק">כיפות קצה, 2</td><td data-l="חומר">TPE רך</td><td data-l="מידות (מ״מ)"><bdi dir="ltr">85 × 40 × 12</bdi></td><td data-l="מה הוא עושה">סוגרות את הצדדים ומגינות על רהיטים</td></tr>
+    </tbody>
+  </table>
+  <div>
+    <dl>
+      <dt>גובה הפין מעל הרצפה</dt><dd>72 מ״מ</dd>
+      <dt>קצה כל להב מהמרכז</dt><dd>29 מ״מ</dd>
+      <dt>הטיה מרבית לכל כיוון</dt><dd>5°</dd>
+      <dt>הרמת הלהב שמאחור</dt><dd>5 מ״מ</dd>
+      <dt>משקל הראש</dt><dd>כ־900 גרם</dd>
+      <dt>זווית עבודה של המקל</dt><dd>35°–75°</dd>
+    </dl>
+    <div class="calc">
+      <p><b>מתי הראש נוטה.</b> כשהכוח האופקי על הלהב (חיכוך הגומי ועוד המים שנערמים לפניו) גדול מ־0.40 מהכוח שלוחץ אותו לרצפה, כי 29 חלקי 72 הם 0.40. גומי רך על אריח רטוב נמצא בערך בין 0.4 ל־0.7, קרוב לגבול, ולכן באב־טיפוס כדאי לנסות גם פין בגובה 90 מ״מ (יחס 0.32).</p>
+      <p><b>למה המשיכה לא מרימה אותו.</b> הרכיב האנכי של הכוח במקל צריך להיות קטן ממשקל הראש. עם 0.9 ק״ג ומקל ב־50°, זה עד כ־11 ניוטון לאורך המקל, יותר ממה שצריך בדרך כלל כדי לגרור את הראש עם המים.</p>
+    </div>
+  </div>
+</section>
+<footer>מודל קונספט: המידות, החומרים והחישוב הם הצעה לתכנון אב־טיפוס, לא מוצר שנבדק.</footer>
+
+<script>
+{
+  /* ---------- side-view drawings (plain SVG, no library) ---------- */
+  const S = 1.45, FY = 176, PX = 170, W = 340, H = 204;
+  const P = (u, v) => (u * S).toFixed(1) + ',' + ((72 - v) * S).toFixed(1);
+  const arrow = (x1, y1, x2, y2, col) => {
+    const a = Math.atan2(y2 - y1, x2 - x1), bx = x2 - 11 * Math.cos(a), by = y2 - 11 * Math.sin(a), px = -Math.sin(a) * 6, py = Math.cos(a) * 6;
+    return `<path d="M${x1},${y1}L${bx.toFixed(1)},${by.toFixed(1)}" stroke="${col}" stroke-width="3" stroke-linecap="round"/><path d="M${x2},${y2}L${(bx + px).toFixed(1)},${(by + py).toFixed(1)}L${(bx - px).toFixed(1)},${(by - py).toFixed(1)}Z" fill="${col}"/>`;
+  };
+  const headPath = `M${P(-34, 24)}L${P(34, 24)}Q${P(38, 24)} ${P(38, 29)}L${P(36, 44)}C${P(31, 60)} ${P(-31, 60)} ${P(-36, 44)}L${P(-38, 29)}Q${P(-38, 24)} ${P(-34, 24)}Z`;
+  const handle = (deg) => `<g transform="rotate(${deg})"><rect x="${-12 * S}" y="-460" width="${24 * S}" height="${460 - 110 * S}" fill="var(--alu)"/><rect x="${-17.5 * S}" y="${-112 * S}" width="${35 * S}" height="${50 * S}" rx="4" fill="var(--fork)"/><rect x="${-13 * S}" y="${-62 * S}" width="${26 * S}" height="${12 * S}" fill="var(--fork)"/><rect x="${-12 * S}" y="${-50 * S}" width="${24 * S}" height="${50 * S}" fill="var(--fork)"/><circle r="${12 * S}" fill="var(--fork)"/></g>`;
+  function diagram(kind) {
+    let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${kind === 'push' ? 'מבט מהצד בדחיפה' : kind === 'pull' ? 'מבט מהצד במשיכה' : 'מגב רגיל במשיכה'}">`;
+    s += `<rect x="0" y="${FY}" width="${W}" height="${H - FY}" fill="var(--tile)"/>`;
+    if (kind !== 'reg') {
+      const push = kind === 'push', th = (push ? -6 : 6) * Math.PI / 180, lead = push ? -1 : 1;
+      const tipY = (u) => u * S * Math.sin(th) + 72 * S * Math.cos(th);
+      const py = FY - Math.max(tipY(-29), tipY(29)) + 1;
+      const rot = (u, v) => { const x = u * S, y = (72 - v) * S; return [PX + x * Math.cos(th) - y * Math.sin(th), py + x * Math.sin(th) + y * Math.cos(th)]; };
+      const [tx] = rot(lead * 24, 0), [rx, ry] = rot(-lead * 29, 0);
+      if (push) s += `<rect x="0" y="${FY - 3.5}" width="${tx}" height="3.5" fill="var(--water)" opacity=".55"/><path d="M${tx},${FY}C${tx - 2},${FY - 18} ${tx - 24},${FY - 15} ${tx - 50},${FY - 3.5}L${tx - 50},${FY}Z" fill="var(--water)"/>`;
+      else s += `<rect x="${tx}" y="${FY - 3.5}" width="${W - tx}" height="3.5" fill="var(--water)" opacity=".55"/><path d="M${tx},${FY}C${tx + 2},${FY - 18} ${tx + 24},${FY - 15} ${tx + 50},${FY - 3.5}L${tx + 50},${FY}Z" fill="var(--water)"/>`;
+      const deg = th * 180 / Math.PI, bF = push ? 5 : 0, bR = push ? 0 : 5;
+      s += `<g transform="translate(${PX},${py.toFixed(1)}) rotate(${deg})"><path d="${headPath}" fill="var(--red)"/><rect x="${-8 * S}" y="0" width="${16 * S}" height="${22 * S}" fill="var(--red)"/><circle r="${11 * S}" fill="var(--red)"/>`;
+      s += `<path d="M${P(-24, 27.6)}Q${P(-28.5, 12)} ${P(-29 + bF, 0.6)}" fill="none" stroke="#18191b" stroke-width="${4 * S}" stroke-linecap="round"/><path d="M${P(24, 27.6)}Q${P(28.5, 12)} ${P(29 - bR, 0.6)}" fill="none" stroke="#18191b" stroke-width="${4 * S}" stroke-linecap="round"/></g>`;
+      s += `<g transform="translate(${PX},${py.toFixed(1)})">${handle(push ? 46 : 34)}<circle r="${3.2 * S}" fill="#e3e6e9" stroke="#18191b" stroke-width="1"/></g>`;
+      s += `<path d="M${rx.toFixed(1)},${(ry + 2).toFixed(1)}V${FY - 1}" stroke="var(--ink)" stroke-width="1.5"/>`;
+      s += `<text x="${tx}" y="${FY + 19}" text-anchor="middle">אוטם</text><text x="${rx.toFixed(1)}" y="${FY + 19}" text-anchor="middle">מורם 5 מ״מ</text>`;
+      s += push ? arrow(128, 40, 40, 40, 'var(--ink)') + `<text x="84" y="28" text-anchor="middle">דחיפה</text>` : arrow(222, 40, 310, 40, 'var(--ink)') + `<text x="266" y="28" text-anchor="middle">משיכה</text>`;
+    } else {
+      s += `<rect x="0" y="${FY - 3.5}" width="${W}" height="3.5" fill="var(--water)" opacity=".55"/>`;
+      s += `<g transform="translate(${PX},${FY - 7}) rotate(5)"><rect x="${-21 * S}" y="${-60 * S}" width="${42 * S}" height="${32 * S}" rx="6" fill="var(--wood)"/><path d="M0,${-30.5 * S}Q${-1 * S},${-12 * S} ${-7 * S},${-1}" fill="none" stroke="#18191b" stroke-width="${5 * S}" stroke-linecap="round"/><g transform="translate(0,${-60 * S}) rotate(40)"><rect x="${-11.5 * S}" y="-460" width="${23 * S}" height="460" fill="#dcb27a"/><rect x="${-18 * S}" y="${-20 * S}" width="${36 * S}" height="${22 * S}" rx="4" fill="var(--wood)"/></g></g>`;
+      s += arrow(252, 118, 287, 76, 'var(--red)') + `<text x="300" y="128" text-anchor="middle" style="fill:var(--red)">מרים</text>`;
+      s += arrow(222, 40, 310, 40, 'var(--ink)') + `<text x="266" y="28" text-anchor="middle">משיכה</text>`;
+      s += `<text x="${PX}" y="${FY + 19}" text-anchor="middle">הגומי מתרומם, המים עוברים מתחתיו</text>`;
+    }
+    return s + '</svg>';
+  }
+  for (const f of document.querySelectorAll('[data-fig]')) f.innerHTML = diagram(f.dataset.fig);
+}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="model.js"></script>
+<script>
+{
+  const $ = (s) => document.querySelector(s);
+  const stage = $('#stage'), canvas = $('#c'), loading = $('#loading');
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  function start() {
+    const THREE = window.THREE;
+    THREE.ColorManagement.legacyMode = false;
+    let renderer;
+    try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true }); }
+    catch (e) { loading.textContent = 'הדפדפן הזה לא מציג תלת־ממד (WebGL). השרטוטים והמפרט למטה עדיין זמינים.'; return; }
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 0.9;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    const V3 = THREE.Vector3, deg = Math.PI / 180;
+    const MG = window.buildMagav(THREE), D = MG.D;
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.Fog(0xffffff, 6, 14);
+    const cam = new THREE.PerspectiveCamera(40, 1, 0.02, 40);
+
+    // light: a soft room for reflections, plus a low sun from the far side so the water glints
+    const pm = new THREE.PMREMGenerator(renderer), env = new THREE.Scene();
+    env.add(new THREE.Mesh(new THREE.BoxGeometry(10, 6, 10), new THREE.MeshBasicMaterial({ color: 0x646d74, side: THREE.BackSide })));
+    const panel = (w, h, pos, rot, k) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(k, k, k), side: THREE.DoubleSide })); m.position.set(...pos); m.rotation.set(...rot); env.add(m); };
+    panel(5, 1.4, [0, 2.9, 0], [Math.PI / 2, 0, 0], 2.4);
+    panel(2.6, 2, [0, 1.6, -4.9], [0, 0, 0], 1.6);
+    panel(2, 1.6, [-4.9, 1.5, 1], [0, Math.PI / 2, 0], 1);
+    scene.environment = pm.fromScene(env, 0.04).texture;
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x8b9196, 0.3));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+    sun.position.set(1.4, 3.4, -2.2);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -2, right: 2, top: 2, bottom: -2, near: 0.5, far: 9 });
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.015;
+    scene.add(sun);
+
+    // terrazzo tiles, 40 cm
+    const tc = document.createElement('canvas'); tc.width = tc.height = 512;
+    const g = tc.getContext('2d');
+    let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) { g.fillStyle = (x + y) % 2 ? '#d8d2c8' : '#dfdad1'; g.fillRect(x * 256, y * 256, 256, 256); }
+    const chips = ['#c8c1b5', '#b2aba1', '#d9d1c5', '#9a938a', '#e1d6c4', '#a9b1b3'];
+    for (let i = 0; i < 2000; i++) { g.fillStyle = chips[i % 6]; const r = 0.6 + rnd() * 2.3; g.beginPath(); g.ellipse(rnd() * 512, rnd() * 512, r, r * (0.55 + rnd() * 0.45), rnd() * 3, 0, 7); g.fill(); }
+    g.fillStyle = '#bbb5ab';
+    for (const p of [0, 256, 512]) { g.fillRect(p - 1.5, 0, 3, 512); g.fillRect(0, p - 1.5, 512, 3); }
+    const tex = new THREE.CanvasTexture(tc);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(12.5, 12.5);
+    tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    tex.encoding = THREE.sRGBEncoding;
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    // two linear drains: the far one collects what you push, the near one what you pull
+    const NX = 100, NZ = 122, DX = 0.02, X0 = -1, Z0 = -1.22, N = NX * NZ, DZ = 1.268;
+    const steel = MG.materials.steel, waterCol = new THREE.Color(0x2f9be0);
+    const drainFill = [];
+    for (const sz of [-1, 1]) {
+      const slot = new THREE.Mesh(new THREE.PlaneGeometry(2.08, 0.058), new THREE.MeshStandardMaterial({ color: 0x15191c, roughness: 0.9 }));
+      slot.rotation.x = -Math.PI / 2; slot.position.set(0, 0.0005, sz * DZ); scene.add(slot);
+      const fill = new THREE.Mesh(new THREE.PlaneGeometry(2.06, 0.05), new THREE.MeshStandardMaterial({ color: waterCol, roughness: 0.1, transparent: true, opacity: 0 }));
+      fill.rotation.x = -Math.PI / 2; fill.position.set(0, 0.0009, sz * DZ); scene.add(fill); drainFill.push(fill);
+      const bars = new THREE.InstancedMesh(new THREE.BoxGeometry(0.005, 0.003, 0.056), steel, 83);
+      const m4 = new THREE.Matrix4();
+      for (let i = 0; i < 83; i++) bars.setMatrixAt(i, m4.makeTranslation(-1.025 + i * 0.025, 0.0015, sz * DZ));
+      bars.receiveShadow = true; scene.add(bars);
+      for (const e of [-1, 1]) { const rail = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.004, 0.004), steel); rail.position.set(0, 0.002, sz * DZ + e * 0.03); scene.add(rail); }
+    }
+
+    // water: depth grid (m) on 2 cm cells
+    const h = new Float32Array(N), h0 = new Float32Array(N), wall = new Uint8Array(N);
+    const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+    seed = 11;
+    const blobs = Array.from({ length: 9 }, () => [X0 + rnd() * 2, Z0 + rnd() * 2.44, 0.18 + rnd() * 0.3, 0.0004 + rnd() * 0.0009]);
+    let M0 = 0;
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+      const x = X0 + (i + 0.5) * DX, z = Z0 + (j + 0.5) * DX;
+      let d = 0.0011;
+      for (const b of blobs) d += b[3] * Math.exp(-((x - b[0]) ** 2 + (z - b[1]) ** 2) / (b[2] ** 2));
+      d *= smooth(0, 0.16, 0.985 - Math.abs(x) + 0.03 * Math.sin(z * 9) + 0.02 * Math.sin(z * 23 + 1));
+      h0[i + j * NX] = d; M0 += d;
+    }
+    h.set(h0);
+    let far = 0, near = 0, refillAnim = null;
+    const wg = new THREE.PlaneGeometry((NX - 1) * DX, (NZ - 1) * DX, NX - 1, NZ - 1);
+    wg.rotateX(-Math.PI / 2);
+    const wpos = wg.attributes.position, wcol = new THREE.BufferAttribute(new Float32Array(N * 4), 4);
+    wg.setAttribute('color', wcol);
+    const water = new THREE.Mesh(wg, new THREE.MeshPhysicalMaterial({ vertexColors: true, transparent: true, roughness: 0.05, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04, depthWrite: false }));
+    water.frustumCulled = false;
+    scene.add(water);
+    function drawWater() {
+      const p = wpos.array, c = wcol.array;
+      for (let k = 0; k < N; k++) {
+        const d = h[k];
+        const t = Math.min(1, d / 0.007);
+        p[k * 3 + 1] = Math.min(d * 2.2, 0.024) + 0.0007;
+        c[k * 4] = 0.1 - 0.08 * t; c[k * 4 + 1] = 0.42 - 0.22 * t; c[k * 4 + 2] = 0.8 - 0.25 * t; c[k * 4 + 3] = smooth(0.00005, 0.0004, d) * (0.5 + 0.38 * t);
+      }
+      wpos.needsUpdate = true; wcol.needsUpdate = true;
+      wg.computeVertexNormals();
+    }
+    const walls = [];
+    function span(xc, half) { return [Math.max(0, Math.ceil((xc - half - X0) / DX - 0.5)), Math.min(NX - 1, Math.floor((xc + half - X0) / DX - 0.5))]; }
+    function setWall(xc, zb, half) {
+      const jj = Math.floor((zb - Z0) / DX - 0.5);
+      if (jj < 0 || jj >= NZ - 1) return;
+      const [i0, i1] = span(xc, half);
+      for (let i = i0; i <= i1; i++) { const k = i + jj * NX; if (!wall[k]) { wall[k] = 1; walls.push(k); } }
+    }
+    // the sealing blade moved from zPrev to zNow: everything it passed over is carried in front of it
+    function sweep(xc, half, zPrev, zNow, eff) {
+      const [i0, i1] = span(xc, half);
+      if (zNow < zPrev) {
+        const jt = Math.floor((zNow - Z0) / DX - 0.5), jp = Math.min(NZ - 1, Math.floor((zPrev - Z0) / DX - 0.5));
+        if (jp <= jt) return;
+        for (let i = i0; i <= i1; i++) {
+          let sum = 0;
+          for (let j = Math.max(0, jt + 1); j <= jp; j++) { const k = i + j * NX, m = h[k] * eff; h[k] -= m; sum += m; }
+          if (jt >= 0) h[i + jt * NX] += sum; else far += sum;
+        }
+      } else if (zNow > zPrev) {
+        const jt = Math.ceil((zNow - Z0) / DX - 0.5), jp = Math.max(0, Math.ceil((zPrev - Z0) / DX - 0.5));
+        if (jp >= jt) return;
+        for (let i = i0; i <= i1; i++) {
+          let sum = 0;
+          for (let j = jp; j <= Math.min(NZ - 1, jt - 1); j++) { const k = i + j * NX, m = h[k] * eff; h[k] -= m; sum += m; }
+          if (jt < NZ) h[i + jt * NX] += sum; else near += sum;
+        }
+      }
+    }
+    // a thin film clings to the tiles; anything thicker slumps toward its neighbours (but not through a blade)
+    function spread() {
+      const K = 0.11, T = 0.0005;
+      for (let j = 0; j < NZ; j++) {
+        const r = j * NX;
+        for (let i = 0; i < NX - 1; i++) {
+          const a = r + i, d = h[a] - h[a + 1];
+          if (d > T) { const f = K * (d - T); h[a] -= f; h[a + 1] += f; }
+          else if (d < -T) { const f = K * (-d - T); h[a + 1] -= f; h[a] += f; }
+        }
+      }
+      for (let j = 0; j < NZ - 1; j++) {
+        for (let i = 0; i < NX; i++) {
+          const a = i + j * NX;
+          if (wall[a]) continue;
+          const d = h[a] - h[a + NX];
+          if (d > T) { const f = K * (d - T); h[a] -= f; h[a + NX] += f; }
+          else if (d < -T) { const f = K * (-d - T); h[a + NX] -= f; h[a] += f; }
+        }
+      }
+      for (let i = 0; i < NX; i++) {
+        const a = i, b = i + (NZ - 1) * NX;
+        if (h[a] > 0.0016) { const f = K * (h[a] - 0.0016); h[a] -= f; far += f; }
+        if (h[b] > 0.0016) { const f = K * (h[b] - 0.0016); h[b] -= f; near += f; }
+      }
+    }
+    function refill() { refillAnim = { t: 0, from: h.slice(), far, near }; }
+
+    // the two squeegees
+    const nu = MG.buildNew(), old = MG.buildClassic();
+    scene.add(nu.group, old.group);
+    old.group.visible = false;
+
+    const st = { x: -0.73, z: 1.215, vx: 0, vz: 0, tilt: 0, alpha: D.alpha, bF: 0, bR: 0, oLift: 0, oTilt: 0, oBend: 0, ex: 0 };
+    let mode = 'new', view = 'iso', demo = true, exploded = false;
+    let prevF = st.z - D.tipZ, prevR = st.z + D.tipZ, prevB = st.z, acc = 0;
+    const hold = { z: 0, kz: 0, kx: 0 }, drag = { on: false, ox: 0, oz: 0, tx: 0, tz: 0 };
+    const ZMIN = -1.245, ZMAX = 1.215, XL = 0.74;
+
+    // demo: four lanes, alternately pushed to the far drain and pulled to the near one
+    const L = [-0.73, -0.245, 0.245, 0.73];
+    const plan = [[L[0], ZMAX], [L[0], ZMIN], [L[1], ZMIN], [L[1], ZMAX], [L[2], ZMAX], [L[2], ZMIN], [L[3], ZMIN], [L[3], ZMAX], 'wait', 'refill', [L[0], ZMAX]];
+    let pi = 1, waitT = 0;
+    function demoVel(dt) {
+      const s = plan[pi];
+      if (s === 'wait') { if ((waitT += dt) > 1.4) { waitT = 0; pi++; } return [0, 0]; }
+      if (s === 'refill') { refill(); pi++; return [0, 0]; }
+      const dx = s[0] - st.x, dz = s[1] - st.z;
+      if (Math.abs(dx) < 0.003 && Math.abs(dz) < 0.003) { pi = (pi + 1) % plan.length; return [0, 0]; }
+      const v = (d, m) => Math.abs(d) < 1e-4 ? 0 : Math.sign(d) * Math.min(m, Math.abs(d) * 3 + 0.04, Math.abs(d) / dt);
+      return [v(dx, 0.45), v(dz, 0.55)];
+    }
+
+    function step(dt) {
+      let vx = 0, vz = 0;
+      if (!exploded) {
+        if (drag.on) { vx = clamp((drag.tx - st.x) * 10, -1.2, 1.2); vz = clamp((drag.tz - st.z) * 10, -1.2, 1.2); }
+        else if (hold.z || hold.kz || hold.kx) {
+          const k = Math.min(1, dt * 9);
+          vx = st.vx + (hold.kx * 0.4 - st.vx) * k; vz = st.vz + ((hold.z || hold.kz) * 0.5 - st.vz) * k;
+        } else if (demo) [vx, vz] = demoVel(dt);
+        else { const k = Math.min(1, dt * 9); vx = st.vx * (1 - k); vz = st.vz * (1 - k); }
+      }
+      st.vx = vx; st.vz = vz;
+      const nx = clamp(st.x + vx * dt, -XL, XL), nz = clamp(st.z + vz * dt, ZMIN, ZMAX);
+      if (nx === st.x) st.vx = 0;
+      if (nz === st.z) st.vz = 0;
+      st.x = nx; st.z = nz;
+      const sp = st.vz, eng = clamp(Math.abs(sp) / 0.06, 0, 1), moving = Math.abs(sp) > 0.02, k = Math.min(1, dt * 16);
+      st.ex += ((exploded ? 1 : 0) - st.ex) * Math.min(1, dt * 4);
+      st.tilt += ((sp < 0 ? -1 : 1) * D.tiltMax * eng - st.tilt) * k;
+      st.alpha += (D.alpha + 7 * deg * clamp(sp / 0.45, -1, 1) - st.alpha) * Math.min(1, dt * 5);
+      st.bF += ((sp < 0 ? 0.0055 * eng : 0) - st.bF) * k;
+      st.bR += ((sp > 0 ? -0.0055 * eng : 0) - st.bR) * k;
+      st.oLift += ((sp > 0 ? 0.0055 * eng : 0) - st.oLift) * k;
+      st.oTilt += ((sp > 0 ? 5 : -2) * deg * eng - st.oTilt) * k;
+      st.oBend += ((sp > 0 ? -0.004 : 0.006) * eng - st.oBend) * k;
+
+      for (const w of walls) wall[w] = 0;
+      walls.length = 0;
+      if (mode === 'new') {
+        const fz = st.z - D.tipZ, rz = st.z + D.tipZ;
+        if (!moving || sp < 0) setWall(st.x, fz, 0.27);
+        if (!moving || sp > 0) setWall(st.x, rz, 0.27);
+        if (sp < 0) sweep(st.x, 0.27, prevF, fz, 1);
+        if (sp > 0) sweep(st.x, 0.27, prevR, rz, 1);
+        prevF = fz; prevR = rz; prevB = st.z;
+      } else {
+        if (!moving || sp < 0) setWall(st.x, st.z, 0.22);
+        if (sp < 0) sweep(st.x, 0.22, prevB, st.z, 1);
+        else if (sp > 0) sweep(st.x, 0.22, prevB, st.z, 0.05);
+        prevB = st.z; prevF = st.z - D.tipZ; prevR = st.z + D.tipZ;
+      }
+      acc = Math.min(acc + dt, 4 / 120);
+      while (acc >= 1 / 120) { spread(); acc -= 1 / 120; }
+      if (refillAnim) {
+        const r = refillAnim; r.t = Math.min(1, r.t + dt / 0.9);
+        const e = r.t * r.t * (3 - 2 * r.t);
+        for (let i = 0; i < N; i++) h[i] = r.from[i] + (h0[i] - r.from[i]) * e;
+        far = r.far * (1 - e); near = r.near * (1 - e);
+        if (r.t >= 1) refillAnim = null;
+      }
+    }
+
+    function pose() {
+      nu.group.position.set(st.x, 0, st.z);
+      old.group.position.set(st.x, 0, st.z);
+      nu.pose({ tilt: st.tilt, alpha: st.alpha, bendFront: st.bF, bendRear: st.bR, explode: st.ex });
+      old.pose({ lift: st.oLift, tilt: st.oTilt, bend: st.oBend });
+    }
+
+    // camera
+    const camPos = new V3(), camLook = new V3();
+    function viewTarget() {
+      const a = cam.aspect, k = clamp(1.2 / a, 0.9, 1.22);
+      if (exploded) return [new V3(st.x - 0.5 * k, 0.42 * k, st.z + 0.56 * k), new V3(st.x, 0.15, st.z)];
+      if (view === 'side') return [new V3(st.x - 0.72 * k, 0.15, st.z + 0.22), new V3(st.x, 0.06, st.z)];
+      if (view === 'top') return [new V3(0, 3 * Math.max(1, 0.95 / a), 0.45), new V3(0, 0, 0.06)];
+      const lx = st.x * 0.55, lz = st.z * 0.5 - 0.1;
+      return [new V3(lx - 1.15 * k, 1.25 * k, lz + 1.75 * k), new V3(lx, 0.1, lz)];
+    }
+    function moveCam(dt, snap) {
+      if (drag.on && !snap) return;
+      const [p, l] = viewTarget(), f = snap ? 1 : 1 - Math.exp(-dt * 3.5);
+      camPos.lerp(p, f); camLook.lerp(l, f);
+      cam.position.copy(camPos); cam.lookAt(camLook);
+    }
+
+    // labels for the exploded view
+    const LAB = [
+      [1, 'מקל אלומיניום', nu.parts.tube, [0, -0.4, 0], [60, -10]],
+      [2, 'מזלג ציר', nu.parts.bridge, [0, 0, 0], [-80, -26]],
+      [3, 'פין נירוסטה', nu.parts.pinM, [0.037, 0, 0], [86, 40]],
+      [4, 'גוף נדנדה', nu.parts.shell, [-0.06, 0.05, -0.02], [-20, 58]],
+      [5, 'משקולת פלדה', nu.parts.ballast, [-0.18, 0, 0], [-60, -34]],
+      [6, 'להב קדמי', nu.parts.front, [-0.17, -0.02, 0], [-70, 30]],
+      [7, 'להב אחורי', nu.parts.rear, [0.15, -0.02, 0], [10, 44]],
+      [8, 'כיפת קצה', nu.parts.capR, [0.004, 0.045, 0], [80, -30]]
+    ];
+    const labBox = $('#labels'), leads = $('#leads');
+    labBox.innerHTML = LAB.map((l) => `<div class="lab" hidden><i>${l[0]}</i>${l[1]}</div>`).join('');
+    const labEls = [...labBox.children], tmp = new V3();
+    function drawLabels() {
+      const show = st.ex > 0.6 && mode === 'new', w = stage.clientWidth, hgt = stage.clientHeight;
+      let lines = '';
+      LAB.forEach((l, n) => {
+        const el = labEls[n];
+        if (!show) { el.hidden = true; return; }
+        l[2].localToWorld(tmp.set(...l[3])).project(cam);
+        const x = (tmp.x * 0.5 + 0.5) * w, y = (-tmp.y * 0.5 + 0.5) * hgt;
+        const lx = clamp(x + l[4][0] * (w < 600 ? 0.6 : 1), 60, w - 60), ly = clamp(y + l[4][1], 18, hgt - 18);
+        el.hidden = tmp.z > 1;
+        el.style.transform = `translate(${lx.toFixed(0)}px,${ly.toFixed(0)}px) translate(-50%,-50%)`;
+        el.style.opacity = clamp((st.ex - 0.6) / 0.3, 0, 1);
+        lines += `<line x1="${x.toFixed(0)}" y1="${y.toFixed(0)}" x2="${lx.toFixed(0)}" y2="${ly.toFixed(0)}" stroke="#e5392b" stroke-width="1.5"/><circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="3.5" fill="#e5392b"/>`;
+      });
+      leads.innerHTML = show ? lines : '';
+    }
+
+    // status and meter
+    const el = { dir: $('#hDir'), blade: $('#hBlade'), ang: $('#hAng'), mF: $('#mFloor'), mFa: $('#mFar'), mN: $('#mNear'), bF: $('#bFloor'), bFa: $('#bFar'), bN: $('#bNear') };
+    function hud() {
+      const sp = st.vz, mv = Math.abs(sp) > 0.03;
+      let dir = !mv ? (Math.abs(st.vx) > 0.03 ? 'הזזה הצידה' : 'עומד במקום') : sp < 0 ? 'דחיפה קדימה' : 'משיכה אליך', bl, an;
+      if (exploded) { dir = 'פירוק לחלקים'; bl = 'שמונה חלקים, המפרט למטה'; an = 'לחצו שוב כדי להרכיב'; }
+      else if (mode === 'new') {
+        const lift = (2 * D.tipZ * Math.sin(Math.abs(st.tilt)) * 1000).toFixed(1);
+        bl = !mv ? 'שני הלהבים על הרצפה' : sp < 0 ? `הלהב הקדמי אוטם, האחורי מורם ${lift} מ״מ` : `הלהב האחורי אוטם, הקדמי מורם ${lift} מ״מ`;
+        an = `הטיית הראש ${(Math.abs(st.tilt) / deg).toFixed(1)}°, זווית המקל ${(st.alpha / deg).toFixed(0)}°`;
+      } else {
+        bl = !mv ? 'הגומי על הרצפה' : sp < 0 ? 'הגומי אוטם ודוחף' : 'הגומי מתרומם, המים עוברים מתחתיו';
+        an = 'מקל מוברג בזווית קבועה של 50°';
+      }
+      el.dir.textContent = dir; el.blade.textContent = bl; el.ang.textContent = an;
+      let s = 0; for (let i = 0; i < N; i++) s += h[i];
+      const pct = (v) => Math.round(clamp(v / M0, 0, 1) * 100);
+      const a = pct(s), b = pct(far), c = pct(near);
+      el.mF.textContent = a + '%'; el.mFa.textContent = b + '%'; el.mN.textContent = c + '%';
+      el.bF.style.width = a + '%'; el.bFa.style.width = b + '%'; el.bN.style.width = c + '%';
+      drainFill[0].material.opacity = clamp(far / M0 * 2.2, 0, 0.85);
+      drainFill[1].material.opacity = clamp(near / M0 * 2.2, 0, 0.85);
+    }
+
+    // controls
+    const demoBtn = $('#demo');
+    function setDemo(on) { demo = on; demoBtn.setAttribute('aria-pressed', on); }
+    function bindHold(btn, dz) {
+      const up = () => { if (hold.z === dz) hold.z = 0; btn.classList.remove('on'); };
+      btn.addEventListener('pointerdown', (e) => { e.preventDefault(); hold.z = dz; btn.classList.add('on'); setDemo(false); try { btn.setPointerCapture(e.pointerId); } catch (x) {} });
+      for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) btn.addEventListener(t, up);
+      btn.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); hold.z = dz; btn.classList.add('on'); setDemo(false); } });
+      btn.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') up(); });
+      btn.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
+    bindHold($('#push'), -1);
+    bindHold($('#pull'), 1);
+    demoBtn.addEventListener('click', () => { if (exploded) setExplode(false); setDemo(!demo); });
+    $('#refill').addEventListener('click', refill);
+    const segs = (attr, fn) => { const bs = document.querySelectorAll(`[data-${attr}]`); bs.forEach((b) => b.addEventListener('click', () => { bs.forEach((x) => x.setAttribute('aria-pressed', x === b)); fn(b.dataset[attr]); })); };
+    segs('mode', (m) => { mode = m; nu.group.visible = m === 'new'; old.group.visible = m === 'old'; if (m === 'old' && exploded) setExplode(false); refill(); });
+    segs('view', (v) => { view = v; if (exploded) setExplode(false); });
+    const exBtn = $('#explode');
+    function setExplode(on) {
+      exploded = on; exBtn.setAttribute('aria-pressed', on);
+      if (on && mode === 'old') document.querySelector('[data-mode=new]').click();
+    }
+    exBtn.addEventListener('click', () => setExplode(!exploded));
+
+    const ray = new THREE.Raycaster(), plane = new THREE.Plane(new V3(0, 1, 0), 0), hit = new V3(), ndc = new THREE.Vector2();
+    function floorHit(e) {
+      const r = canvas.getBoundingClientRect();
+      ndc.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, cam);
+      return ray.ray.intersectPlane(plane, hit);
+    }
+    canvas.addEventListener('pointerdown', (e) => {
+      canvas.focus({ preventScroll: true });
+      if (exploded) return;
+      const p = floorHit(e); if (!p) return;
+      Object.assign(drag, { on: true, ox: st.x - p.x, oz: st.z - p.z, tx: st.x, tz: st.z });
+      canvas.classList.add('drag'); setDemo(false);
+      try { canvas.setPointerCapture(e.pointerId); } catch (x) {}
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!drag.on) return;
+      const p = floorHit(e); if (!p) return;
+      drag.tx = clamp(p.x + drag.ox, -XL, XL); drag.tz = clamp(p.z + drag.oz, ZMIN, ZMAX);
+    });
+    const endDrag = () => { drag.on = false; canvas.classList.remove('drag'); };
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(t, endDrag);
+
+    const inApp = () => document.getElementById('app').contains(document.activeElement);
+    const keyMap = { w: ['kz', -1], s: ['kz', 1], a: ['kx', -1], d: ['kx', 1], arrowup: ['kz', -1], arrowdown: ['kz', 1], arrowleft: ['kx', -1], arrowright: ['kx', 1] };
+    const fromKey = (e) => { const t = e.target; if (t && /INPUT|TEXTAREA|SELECT/.test(t.tagName)) return null; const k = keyMap[e.key.toLowerCase()] || keyMap[{ 'ו': 'w', 'ד': 's', 'ש': 'a', 'ג': 'd' }[e.key]]; if (!k) return null; if (e.key.startsWith('Arrow') && !inApp()) return null; return k; };
+    addEventListener('keydown', (e) => {
+      if (e.key === ' ' && document.activeElement === canvas) { e.preventDefault(); setDemo(!demo); return; }
+      const k = fromKey(e); if (!k || exploded) return;
+      e.preventDefault(); hold[k[0]] = k[1]; setDemo(false);
+    });
+    addEventListener('keyup', (e) => { const k = fromKey(e); if (k && hold[k[0]] === k[1]) hold[k[0]] = 0; });
+    addEventListener('blur', () => { hold.z = hold.kz = hold.kx = 0; endDrag(); });
+
+    function setBg() {
+      const c = new THREE.Color(getComputedStyle(stage).backgroundColor);
+      scene.background = c; scene.fog.color.copy(c);
+    }
+    setBg();
+    new MutationObserver(setBg).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', setBg);
+
+    function resize() {
+      const w = stage.clientWidth, hh = stage.clientHeight;
+      if (!w || !hh) return;
+      renderer.setSize(w, hh, false);
+      cam.aspect = w / hh; cam.fov = cam.aspect < 1 ? 50 : 40; cam.updateProjectionMatrix();
+    }
+    const ro = new ResizeObserver(resize); ro.observe(stage); resize();
+    let visible = true;
+    const io = new IntersectionObserver((en) => { visible = en[0].isIntersecting; }); io.observe(stage);
+
+    // open mid-use: run the demo for a moment before the first frame
+    for (let i = 0; i < 150; i++) step(1 / 60);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) setDemo(false);
+    pose(); moveCam(0, true); drawWater(); hud();
+    loading.remove();
+    let last = performance.now(), hudT = 0;
+    function frame(now) {
+      requestAnimationFrame(frame);
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      if (!visible || document.hidden) return;
+      step(dt); pose(); moveCam(dt);
+      drawWater();
+      if ((hudT += dt) > 0.1) { hudT = 0; hud(); }
+      renderer.render(scene, cam);
+      drawLabels();
+    }
+    requestAnimationFrame(frame);
+  }
+  if (window.THREE && window.buildMagav) {
+    try { start(); } catch (e) { loading.textContent = 'התלת־ממד לא נטען: ' + e.message; }
+  } else loading.textContent = 'לא הצלחתי לטעון את מנוע התלת־ממד. בדקו את החיבור ורעננו. השרטוטים והמפרט למטה זמינים.';
+}
+</script>
+</body>
+</html>

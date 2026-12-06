@@ -1,0 +1,7 @@
+{
+  "name": "magav-tools",
+  "private": true,
+  "description": "Exports the squeegee model to STL",
+  "scripts": { "stl": "node export-stl.cjs" },
+  "dependencies": { "three": "0.147.0" }
+}

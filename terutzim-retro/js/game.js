@@ -5,7 +5,13 @@
   var $ = function (id) { return document.getElementById(id); };
 
   var ROUND = 7;
-  var STAGE_FOR = [0, 0, 1, 1, 2, 2, 3];
+  // העולם מתקדם לפי המרחק שברחת (בנקודות; מטר = נקודה × 10). רק תירוצים נדירים מביאים עד החלל.
+  var ZONES = [
+    { at: 0, name: "המדבר" }, { at: 90, name: "העיר" }, { at: 220, name: "השקיעה" },
+    { at: 360, name: "הלילה" }, { at: 500, name: "החלל" }
+  ];
+  var CLIMB_MS = 300;   // כל מדרגה בסולם הנדירות
+  var RARE = { 3: "לא שגרתי", 4: "נדיר!", 5: "נדיר ביותר!" };
   var SITE = "https://tomerzor.github.io/TOMERZOR/terutzim-retro/";
   var KEY = "terutzim-retro/v1";
 
@@ -218,7 +224,14 @@
 
   // ---------- סבב ----------
   var round = [], idx = 0, score = 0, results = [], phase = "idle", q = null;
-  var deadline = 0, previewEnd = 0, timerId = null, lastSecs = -1, revealAt = 0, pending = [];
+  var deadline = 0, previewEnd = 0, timerId = null, lastSecs = -1, revealAt = 0, revealMin = 700, pending = [];
+  function zoneFor(points) { for (var i = ZONES.length - 1; i > 0; i--) if (points >= ZONES[i].at) return i; return 0; }
+  function showZone(fresh) {
+    var z = zoneFor(score), next = ZONES[z + 1], node = $("tz-zone");
+    node.textContent = fresh ? "הגעת ל" + ZONES[z].name.slice(1) + "!" :
+      ZONES[z].name + (next ? " · עוד " + ltr(num((next.at - score) * 10)) + " מ׳ ל" + next.name.slice(1) : " · הכי רחוק שיש");
+    node.classList.toggle("tz-zone-new", !!fresh);
+  }
   var paused = false, pauseAt = 0, judgeToken = 0, judgeAt = 0, judged = {};
 
   function later(fn, ms) { pending.push(setTimeout(fn, ms)); }
@@ -235,6 +248,7 @@
     for (var i = 0; i < round.length; i++) pips.appendChild(el("span", "tz-pip"));
     $("tz-dist").textContent = meters(0);
     scene.setMode("ask");
+    showZone(false);
     show("play");
     S.play("next");
     // המיקוד חייב לקרות בתוך הלחיצה, אחרת המקלדת של האייפון לא נפתחת.
@@ -267,7 +281,9 @@
     clearPending();
     q = round[idx];
     banner.hidden = true;
-    setStage(STAGE_FOR[Math.min(idx, STAGE_FOR.length - 1)]);
+    $("tz-play").classList.remove("tz-quake");
+    setStage(zoneFor(score));
+    showZone(false);
     scene.enter(q.who);
     var ch = SC.CHARS[q.who] || SC.CHARS.clerk;
     $("tz-who").textContent = ch.name;
@@ -314,7 +330,7 @@
 
   function submit() {
     if (paused) return;
-    if (phase === "reveal") { if (performance.now() - revealAt > 700) advance(); return; }
+    if (phase === "reveal") { if (performance.now() - revealAt > revealMin) advance(); return; }
     if (phase !== "ask") return;
     var text = input.value.trim();
     if (!text) return;
@@ -427,12 +443,43 @@
   $("tz-resume").addEventListener("click", function () { S.unlock(); S.play("next"); S.haptic("tap"); resume(); });
   $("tz-quit").addEventListener("click", function () { S.play("next"); S.haptic("tap"); goTitle(); });
 
-  function showBanner(tier, title, sub) {
+  function showBanner(tier, title, sub, steps) {
     banner.setAttribute("data-t", tier);
+    banner.removeAttribute("data-rare");
     $("tz-banner-tier").textContent = title;
     $("tz-banner-sub").textContent = sub;
+    setBar(steps || 0);
     banner.hidden = false;
-    if (!reduced) { banner.classList.remove("tz-pop"); void banner.offsetWidth; banner.classList.add("tz-pop"); }
+    pop(banner, "tz-pop");
+  }
+  function pop(node, cls) { if (!reduced) { node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls); } }
+  function setBar(n) {
+    var bar = $("tz-banner-bar"), cells = bar.children;
+    bar.hidden = !n;
+    for (var i = 0; i < cells.length; i++) cells[i].setAttribute("data-t", i < n ? i + 1 : "");
+  }
+  // סולם הנדירות: שם הרמה עולה מדרגה אחרי מדרגה, עם צליל שעולה, עד שהוא נעצר ברמה של התירוץ.
+  // ככה מרגישים כמה רחוק הגעת: תירוץ עלוב נעצר מיד, האולטימטיבי מטפס עד הסוף.
+  function climb(res, sub) {
+    var top = res.tier, step = function (k) {
+      var last = k === top;
+      banner.setAttribute("data-t", k);
+      $("tz-banner-tier").textContent = E.TIERS[k].name + (last ? "!" : "…");
+      setBar(k);
+      pop(banner, last && top >= 4 ? "tz-pop-big" : "tz-pop");
+      if (!last) { S.play("step" + k); S.haptic("tick"); return; }
+      if (RARE[top]) banner.setAttribute("data-rare", RARE[top]);
+      S.play(top >= 5 ? "win" : top >= 4 ? "rank" : "ok");
+      S.haptic("ok" + top);
+      scene.boost(top);
+      if (top >= 4) scene.jackpot(top);
+      if (top >= 5) pop($("tz-play"), "tz-quake");
+    };
+    showBanner(1, E.TIERS[1].name + (top > 1 ? "…" : "!"), sub, 1);
+    if (reduced) { step(top); return; }
+    if (top === 1) { step(1); return; }
+    S.play("step1"); S.haptic("tick");
+    for (var k = 2; k <= top; k++) (function (k) { later(function () { step(k); }, (k - 1) * CLIMB_MS); })(k);
   }
   function countUp(node, from, to, ms) {
     if (reduced) { node.textContent = meters(to); return; }
@@ -451,16 +498,20 @@
     // התירוץ מוצג במילים של השחקן, לא בניסוח של המאגר.
     var shown = text.length > 40 ? text.slice(0, 39).trim() + "…" : text;
     results.push({ q: q, text: text, tier: res.tier, points: res.points, label: shown });
-    var from = score; score += res.points;
+    var from = score, zone0 = zoneFor(score); score += res.points;
+    var climbMs = reduced ? 0 : (res.tier - 1) * CLIMB_MS;
     setPip(idx, res.tier);
-    S.play(res.tier >= 4 ? "rank" : "ok");
-    S.haptic("ok" + res.tier);
-    showBanner(res.tier, res.tierName + "!", "״" + shown + "״ · " + ltr("+" + num(res.points * 10)) + " מ׳");
+    climb(res, "״" + shown + "״ · " + ltr("+" + num(res.points * 10)) + " מ׳");
     say(pick(REACT[res.tier]), "tz-say-good");
-    countUp($("tz-dist"), from, score, 700);
-    scene.escape(res.points);
+    countUp($("tz-dist"), from, score, climbMs + 500);
+    scene.escape(res.points, null, res.tier);
     input.value = "";
-    later(advance, reduced ? 1700 : 2100 + res.points * 8);
+    // עברת לאזור חדש: העולם מתחלף באמצע הריצה.
+    var zone1 = zoneFor(score);
+    if (zone1 > zone0) later(function () { setStage(zone1); showZone(true); pop($("tz-zone"), "tz-pop"); S.play("next"); }, climbMs + 250);
+    else later(function () { showZone(false); }, climbMs + 250);
+    revealMin = climbMs + 400;
+    later(advance, reduced ? 1700 : climbMs + 1500 + res.tier * 220 + (zone1 > zone0 ? 600 : 0));
   }
 
   function timeUp(asked) {
@@ -468,7 +519,7 @@
     // תירוץ שהוקלד ולא נשלח נבדק ברגע האחרון, גם אצל השופט.
     var text = input.value.trim();
     if (text && asked !== true && decide(text, true)) return;
-    phase = "reveal"; revealAt = performance.now();
+    phase = "reveal"; revealAt = performance.now(); revealMin = 700;
     stopTimer();
     $("tz-timer-fill").style.width = "0%"; $("tz-secs").textContent = num(0);
     results.push({ q: q, text: text, tier: 0, points: 0, label: "" });
@@ -569,7 +620,7 @@
   });
   $("tz-stage").addEventListener("click", function () {
     if (paused) return;
-    if (phase === "reveal" && performance.now() - revealAt > 700) { S.haptic("tap"); advance(); }
+    if (phase === "reveal" && performance.now() - revealAt > revealMin) { S.haptic("tap"); advance(); }
     if (phase !== "idle") focusInput();
   });
 

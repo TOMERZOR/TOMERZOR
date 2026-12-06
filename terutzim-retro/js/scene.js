@@ -173,8 +173,13 @@
     { // לילה
       bands: [[P.ink, 0.55], [P.navy, 0.45]], ground: P.dusk, ground2: "#262b44", earth: P.ink,
       cloud: P.dusk, far: "city", farColor: "#10111c", prop: "lamp"
+    },
+    { // החלל: רק מי שברח ממש רחוק מגיע לכאן
+      bands: [["#07080f", 0.6], ["#11132a", 0.4]], ground: P.slate, ground2: P.dusk, earth: "#262b44",
+      cloud: null, far: "none", farColor: P.dusk, prop: "rock"
     }
   ];
+  var SPARK = [P.yellow, P.white, P.lilac, P.cyan, P.pink, P.lime];
 
   function Scene(canvas, opts) {
     opts = opts || {};
@@ -189,6 +194,10 @@
     this.chaser = null;
     this.tweens = [];
     this.dust = [];
+    this.sparks = [];
+    this.fx = 0;        // רמת התירוץ האחרון בזמן הבריחה: ממנה נקבעים קווי המהירות והזיקוקים
+    this.fxT = 0;
+    this.quake = 0;
     this.running = false;
     this._frame = this._frame.bind(this);
   }
@@ -210,7 +219,7 @@
   Scene.prototype.chaserHome = function () { return Math.round(this.W * 0.7) - 6; };
 
   Scene.prototype.setMode = function (m) {
-    this.mode = m; this.tweens = []; this.dust = [];
+    this.mode = m; this.tweens = []; this.dust = []; this.sparks = []; this.fx = 0; this.quake = 0;
     this.player.run = m === "parade"; this.player.face = m === "parade" ? -1 : 1;
     this.player.blink = 0; this.player.hop = false;
     if (m !== "ask") this.chaser = null;
@@ -241,20 +250,39 @@
     this.tween(0.5, function (k) { c.shake = k < 1 ? (Math.floor(k * 8) % 2 ? 1 : -1) : 0; }, function () { c.shake = 0; c.mark = ""; });
   };
   // בריחה: השחקן רץ שמאלה, והעולם נגלל ימינה. כל נקודה היא 3 פיקסלים.
-  Scene.prototype.escape = function (points, done) {
+  // ככל שהתירוץ נדיר יותר הריצה ארוכה יותר, ומעל רמה 3 יש קווי מהירות, ניצוצות וזיקוקים.
+  Scene.prototype.escape = function (points, done, tier) {
     var self = this, c = this.chaser, from = this.scroll, dist = points * 3;
     var cx0 = c ? c.x : 0;
+    tier = tier || 0;
     this.player.face = -1; this.player.run = true;
     if (c) c.mark = "!";
-    this.tween(0.8 + points / 100 * 1.0, function (k) {
+    this.fx = 0; this.fxT = 0;   // האפקטים נדלקים רק כשסולם הנדירות נעצר (boost), כדי לא לגלות את הרמה מראש
+    this.tween(0.8 + points / 100 * (tier >= 5 ? 1.8 : 1.1), function (k) {
       var e = 1 - (1 - k) * (1 - k);
       self.scroll = from + dist * e;
       if (c) c.x = Math.round(cx0 + dist * e);
     }, function () {
-      self.player.run = false; self.player.face = 1;
+      self.player.run = false; self.player.face = 1; self.fx = 0;
       if (self.chaser === c) self.chaser = null;
       if (done) done();
     });
+  };
+  Scene.prototype.boost = function (tier) { if (this.player.run) this.fx = tier; };
+  // פרץ ניצוצות מנקודה, למשל מהדמות כשהתירוץ נדיר.
+  Scene.prototype.burst = function (x, y, n, speed) {
+    if (this.reduced) return;
+    for (var i = 0; i < n; i++) {
+      var a = Math.random() * Math.PI * 2, v = speed * (0.4 + Math.random() * 0.8);
+      this.sparks.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - speed * 0.3, age: 0, life: 0.7 + Math.random() * 0.5, c: SPARK[i % SPARK.length] });
+    }
+  };
+  // רגע השיא: הבזק, רעידה וניצוצות. רמה 4 קטן, רמה 5 גדול.
+  Scene.prototype.jackpot = function (tier) {
+    if (this.reduced) return;
+    var gy = this.groundY(), px = this.playerX() + 6;
+    if (tier >= 5) { this.flash = 0.12; this.quake = 0.7; this.burst(px, gy - 12, 46, 70); }
+    else { this.quake = 0.25; this.burst(px, gy - 12, 20, 50); }
   };
   Scene.prototype.caught = function (done) {
     var self = this, c = this.chaser;
@@ -299,6 +327,24 @@
         this.dust.push({ x: this.playerX() + (this.player.face < 0 ? 12 : -2), age: 0 });
       }
     }
+    if (this.fx >= 5 && !this.reduced) {
+      this.fxT += dt;
+      if (!this._fwT || this.t - this._fwT > 0.28) {
+        this._fwT = this.t;
+        var fgy = this.groundY(); this.burst(8 + Math.random() * (this.W - 16), Math.round(fgy * 0.42) + Math.random() * Math.max(4, fgy * 0.33), 14, 34);
+      }
+    }
+    for (var s = 0; s < this.sparks.length; s++) {
+      var sp = this.sparks[s];
+      sp.age += dt; sp.x += sp.vx * dt; sp.y += sp.vy * dt; sp.vy += 70 * dt;
+      if (sp.age > sp.life) { this.sparks.splice(s, 1); s--; }
+    }
+    if (this.quake > 0) {
+      this.quake -= dt;
+      var q = this.quake > 0 ? Math.round((Math.random() - 0.5) * 2 * (this.quake > 0.3 ? 2 : 1)) * this.scale : 0;
+      this.cv.style.marginLeft = q + "px";
+      this.cv.style.marginTop = (this.quake > 0 ? Math.round((Math.random() - 0.5) * 2) * this.scale : 0) + "px";
+    }
     for (var d = 0; d < this.dust.length; d++) {
       this.dust[d].age += dt; this.dust[d].x += dt * 30;
       if (this.dust[d].age > 0.36) { this.dust.splice(d, 1); d--; }
@@ -324,7 +370,21 @@
     }
 
     // כוכבים, שמש, ירח.
-    if (this.stage === 3) {
+    if (this.stage === 4) {
+      for (i = 0; i < 70; i++) {
+        var zx = mod(hash(i, 7) % W + Math.floor(this.scroll * 0.05), W), zy = hash(i, 9) % Math.max(4, gy - 2);
+        if (!this.reduced && (hash(i, 3) + Math.floor(t * 3)) % 9 === 0) continue;
+        g.fillStyle = i % 7 === 0 ? P.cyan : (i % 5 === 0 ? P.yellow : P.fog);
+        g.fillRect(zx, zy, 1, 1);
+      }
+      // כדור הארץ, רחוק מאחור
+      var ex = Math.round(W * 0.78), ey = Math.round(gy * 0.32), er = Math.min(11, Math.max(6, Math.round(gy * 0.22)));
+      this.disc(ex, ey, er, P.blue);
+      g.fillStyle = P.green;
+      g.fillRect(ex - Math.round(er * 0.5), ey - Math.round(er * 0.4), Math.round(er * 0.6), Math.round(er * 0.5));
+      g.fillRect(ex + 1, ey + 1, Math.round(er * 0.5), Math.round(er * 0.4));
+      g.fillStyle = P.white; g.fillRect(ex - Math.round(er * 0.3), ey - er + 1, Math.round(er * 0.6), 1);
+    } else if (this.stage === 3) {
       for (i = 0; i < 26; i++) {
         var sx = hash(i, 7) % W, sy = hash(i, 9) % Math.max(4, gy - 14);
         if (!this.reduced && (hash(i, 3) + Math.floor(t * 2)) % 7 === 0) continue;
@@ -345,7 +405,7 @@
     }
 
     // עננים.
-    if (this.stage !== 3) {
+    if (this.stage < 3) {
       for (i = 0; i < 4; i++) {
         var cw = 10 + hash(i, 21) % 8;
         var cxp = mod(hash(i, 5) % (W + 40) + this.scroll * 0.12 + (this.reduced ? 0 : t * 1.5), W + 40) - 20;
@@ -356,7 +416,9 @@
 
     // רקע רחוק: דיונות או קו רקיע.
     g.fillStyle = st.farColor;
-    if (st.far === "dunes") {
+    if (st.far === "none") {
+      // בחלל אין קו רקיע
+    } else if (st.far === "dunes") {
       for (x = 0; x < W; x++) {
         var wx = x - this.scroll * 0.3;
         var dh = Math.round(4 + 3 * Math.sin(wx / 19) + 2 * Math.sin(wx / 7.3));
@@ -427,9 +489,27 @@
     }
     for (i = 0; i < this.dust.length; i++) {
       var du = this.dust[i];
-      g.fillStyle = this.stage === 3 ? P.slate : P.white;
+      g.fillStyle = this.stage >= 3 ? P.slate : P.white;
       var ds = du.age < 0.18 ? 2 : 1;
       g.fillRect(Math.round(du.x), gy - 1 - ds, ds, ds);
+    }
+
+    // קווי מהירות: מרמה 3, יותר קווים ככל שהרמה גבוהה.
+    if (this.fx >= 3 && this.player.run && !this.reduced) {
+      var nl = (this.fx - 2) * 5;
+      for (i = 0; i < nl; i++) {
+        var ly = 2 + hash(i, 61) % Math.max(4, gy - 4), ll = 6 + hash(i, 63) % 10;
+        var lx = mod(hash(i, 65) % (W + 30) + t * (160 + hash(i, 67) % 120), W + 30) - 30;
+        g.fillStyle = this.fx >= 5 ? (i % 3 ? P.yellow : P.white) : (this.stage >= 3 ? P.fog : P.white);
+        g.fillRect(Math.round(lx), ly, ll, 1);
+      }
+    }
+    for (i = 0; i < this.sparks.length; i++) {
+      var spk = this.sparks[i];
+      if (spk.age > spk.life * 0.75 && Math.floor(spk.age * 20) % 2) continue;
+      g.fillStyle = spk.c;
+      var sz = spk.age < spk.life * 0.4 ? 2 : 1;
+      g.fillRect(Math.round(spk.x), Math.round(spk.y), sz, sz);
     }
 
     if (this.flash > 0) { g.fillStyle = P.white; g.fillRect(0, 0, W, H); }
@@ -490,6 +570,11 @@
         g.fillRect(x, gy - 3, 8, 3); g.fillRect(x + 1, gy - 5, 6, 2);
         if (h % 2) { g.fillStyle = this.stage === 2 ? P.orange : P.yellow; g.fillRect(x + 2, gy - 4, 1, 1); g.fillRect(x + 5, gy - 3, 1, 1); }
       }
+    } else if (kind === "rock") {
+      var rw = 4 + h % 5;
+      g.fillStyle = P.fog; g.fillRect(x, gy - 2, rw, 2); g.fillRect(x + 1, gy - 3, rw - 2, 1);
+      g.fillStyle = P.dusk; g.fillRect(x + 1, gy - 1, rw - 1, 1);
+      if (h % 3 === 0) { g.fillStyle = "#262b44"; g.fillRect(x + rw + 3, gy + 2, 5, 1); g.fillRect(x + rw + 4, gy + 3, 3, 1); }
     } else if (kind === "lamp") {
       g.fillStyle = "#0c0d16"; g.fillRect(x + 2, gy - 16, 1, 16); g.fillRect(x, gy - 17, 5, 1);
       g.fillStyle = P.yellow; g.fillRect(x, gy - 16, 2, 2);

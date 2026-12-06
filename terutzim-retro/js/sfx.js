@@ -105,7 +105,12 @@
     no: function () { tone(170, ctx.currentTime, 0.2, 0.3, "square", 110); },
     lose: function () { arp([392, 330, 262, 196], 0.13, 0.25); },
     next: function () { tone(440, ctx.currentTime, 0.12, 0.2, "square", 880); },
-    win: function () { arp([523, 659, 784, 659, 784, 1047], 0.09, 0.25); }
+    win: function () { arp([523, 659, 784, 659, 784, 1047], 0.09, 0.25); },
+    // מדרגות סולם הנדירות: כל מדרגה צליל גבוה יותר
+    step1: function () { tone(392, ctx.currentTime, 0.09, 0.22, "square"); },
+    step2: function () { tone(494, ctx.currentTime, 0.09, 0.22, "square"); },
+    step3: function () { tone(587, ctx.currentTime, 0.09, 0.24, "square"); },
+    step4: function () { tone(740, ctx.currentTime, 0.1, 0.26, "square"); }
   };
 
   function playClip(name, vol) {

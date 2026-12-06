@@ -291,8 +291,9 @@
     daily = !!isDaily && !dailyDone();
     var seed = params.seed != null ? (+params.seed || 1) :
       daily ? daySeed("terutzim|" + today()) : (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0;
+    // כמה סבבים עברו מאז שכל בקשה הופיעה (1 = הכי לאחרונה). כשאין מספיק בקשות חדשות, חוזרות קודם הישנות ביותר.
     var avoid = {};
-    if (!daily) state.recent.forEach(function (id) { avoid[id] = true; });
+    if (!daily) state.recent.forEach(function (id, i) { avoid[id] = i + 1; });
     round = E.pickRound(REQUESTS, ROUND, E.rng(seed), avoid);
     if (daily) { state.dDay = today(); state.dScore = 0; state.dTiers = ""; save(); }
     idx = 0; score = 0; results = []; judged = {};
@@ -329,9 +330,16 @@
     if (tier != null && pips[i]) pips[i].setAttribute("data-t", tier);
   }
 
+  // בקשה נחשבת "שוחקה" ברגע שהיא מופיעה, גם כשיוצאים באמצע הסבב או סוגרים את האפליקציה, וגם באתגר היומי.
+  var RECENT_MAX = Math.max(0, REQUESTS.length - ROUND * 3);
+  function markSeen(id) {
+    state.recent = [id].concat(state.recent.filter(function (x) { return x !== id; })).slice(0, RECENT_MAX);
+    save();
+  }
   function nextQuestion() {
     clearPending();
     q = round[idx];
+    markSeen(q.id);
     banner.hidden = true;
     $("tz-play").classList.remove("tz-quake");
     setStage(zoneFor(score));
@@ -656,8 +664,6 @@
       state.dScore = score; state.dTiers = results.map(function (r) { return r.tier; }).join("");
       if (state.sDay !== t) state.streak = state.sDay === dayShift(t, -1) ? state.streak + 1 : 1;
       state.sDay = t; state.bestStreak = Math.max(state.bestStreak, state.streak);
-    } else {
-      state.recent = round.map(function (r) { return r.id; }).concat(state.recent).slice(0, Math.max(0, REQUESTS.length - ROUND * 3));
     }
     save();
     $("tz-again").textContent = daily ? "משחק חופשי" : "עוד סבב";

@@ -333,7 +333,13 @@
         seen[q.id] = true; cats[q.cat] = (cats[q.cat] || 0) + 1; out.push(q);
       });
     }
-    take(true, 1); take(true, 2); take(true, 0); take(false, 2); take(false, 0);
+    take(true, 1); take(true, 2); take(true, 0);
+    // אין מספיק בקשות שלא שוחקו: חוזרות קודם אלה ששוחקו הכי מזמן (avoid[id] = כמה סבבים עברו, מספר גדול = מזמן).
+    if (out.length < count && avoid) {
+      var age = function (q) { var v = avoid[q.id]; return !v ? 1e9 : typeof v === "number" ? v : 0; };
+      pool.sort(function (a, b) { return age(b) - age(a); });
+    }
+    take(false, 2); take(false, 0);
     return out;
   }
 

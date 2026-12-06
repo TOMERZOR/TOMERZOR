@@ -1146,6 +1146,12 @@ document.addEventListener('dragstart', (e) => { if (e.target.tagName === 'IMG') 
 // The game opens only with a valid key (from the current invite link, or remembered from it).
 // Any other link, an old one included, gets a locked page and nothing of the game.
 window.addEventListener('load', async () => {
+  // Closed for now (js/closed.js): a notice, and nothing of the game.
+  if (typeof NETIBOT_CLOSED !== 'undefined' && NETIBOT_CLOSED) {
+    document.body.classList.add('locked');
+    UI.screen('<div class="content"><div class="locked-msg"><div class="lk">🔒</div><p>המשחק סגור כרגע.<br>נעדכן כשהוא חוזר.</p></div></div>');
+    return;
+  }
   document.body.classList.add('booting');
   await Lobby.unlock();
   if (!Lobby.cryptoKey) {

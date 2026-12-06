@@ -291,19 +291,21 @@
   };
   // בריחה: השחקן רץ שמאלה, והעולם נגלל ימינה. כל נקודה היא 3 פיקסלים.
   // ככל שהתירוץ נדיר יותר הריצה ארוכה יותר, ומעל רמה 3 יש קווי מהירות, ניצוצות וזיקוקים.
-  Scene.prototype.escape = function (points, done, tier) {
+  // minSec: הריצה נמשכת לפחות עד שסולם הנדירות נעצר, כדי שהאפקטים של הרמה יופיעו בזמן הריצה.
+  Scene.prototype.escape = function (points, done, tier, minSec) {
     var self = this, c = this.chaser, from = this.scroll, dist = points * 3;
     var cx0 = c ? c.x : 0;
     tier = tier || 0;
-    this.player.face = -1; this.player.run = true;
+    this.player.face = -1; this.player.run = true; this.escaping = true;
     if (c) c.mark = "!";
     this.fx = 0; this.fxT = 0;   // האפקטים נדלקים רק כשסולם הנדירות נעצר (boost), כדי לא לגלות את הרמה מראש
-    this.tween(0.8 + points / 100 * (tier >= 5 ? 1.8 : 1.1), function (k) {
-      var e = 1 - (1 - k) * (1 - k);
+    this.tween(Math.max(0.8 + points / 100 * (tier >= 5 ? 1.8 : 1.1), minSec || 0), function (k) {
+      // מהירות כמעט קבועה רוב הדרך ובלימה רק בסוף, כדי שהריצה תרגיש מהירה לכל אורכה.
+      var e = k < 0.75 ? k / 0.75 * 0.85 : 0.85 + 0.15 * (1 - Math.pow(1 - (k - 0.75) / 0.25, 2));
       self.scroll = from + dist * e;
       if (c) c.x = h2(cx0 + dist * e);
     }, function () {
-      self.player.run = false; self.player.face = 1; self.fx = 0;
+      self.player.run = false; self.player.face = 1; self.fx = 0; self.escaping = false;
       if (self.chaser === c) self.chaser = null;
       if (done) done();
     });
@@ -376,6 +378,8 @@
       }
     }
     var dsc = this.scroll - (this._lastScroll == null ? this.scroll : this._lastScroll); this._lastScroll = this.scroll;
+    // מהירות הגלילה (יחידות לשנייה), מוחלקת: ממנה נקבעים טשטוש התנועה וקווי הריצה.
+    if (dt > 0) this.vel = (this.vel || 0) * 0.7 + (dsc / dt) * 0.3;
     this.updateMotes(dt, dsc);
     if (this.stage >= 3 && !this.reduced) {
       if (!this.shoot && Math.random() < dt * 0.22) {
@@ -449,6 +453,18 @@
       this.prop(st.prop, px, gy, hash(i, 55));
     }
 
+    // טשטוש תנועה (motion blur) בזמן הבריחה: העולם הקרוב נמרח לכיוון התנועה, יותר ככל שהריצה מהירה.
+    var spd = this.escaping && !this.reduced ? Math.abs(this.vel || 0) : 0;
+    if (spd > 15) {
+      var cv = this.cv, top = Math.floor(gy * 0.42 * D), sh = cv.height - top;
+      var off = Math.min(4, spd * 0.035) * D;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalAlpha = 0.32; g.drawImage(cv, 0, top, cv.width, sh, -Math.round(off * 0.5), top, cv.width, sh);
+      g.globalAlpha = 0.18; g.drawImage(cv, 0, top, cv.width, sh, -Math.round(off), top, cv.width, sh);
+      g.globalAlpha = 1;
+      g.setTransform(D, 0, 0, D, 0, 0);
+    }
+
     this.drawMotes();
 
     // דמויות.
@@ -468,10 +484,13 @@
       var pl = this.player;
       var hop = pl.hop && !this.reduced ? (Math.floor(t * 5) % 2 ? 3 : 0) : 0;
       var vis = !(pl.blink > 0 && Math.floor(pl.blink * 12) % 2 === 0);
-      // שובל של רוח רפאים מאחורי הרץ, כשהתירוץ נדיר (רמה 4 ומעלה).
-      if (vis && pl.run && this.fx >= 4 && !this.reduced) {
-        g.globalAlpha = 0.3; this.actor("player", ppx + 4, gy - hop, 1 + (1 - frame), true, 1 - frame, true);
-        g.globalAlpha = 0.14; this.actor("player", ppx + 8, gy - hop, 1 + frame, true, frame, true);
+      // טשטוש תנועה של הרץ: עותקים שקופים מאחוריו בכל בריחה; בתירוץ נדיר (רמה 4 ומעלה) שובל ארוך יותר.
+      if (vis && pl.run && this.escaping && !this.reduced) {
+        var ghosts = this.fx >= 4 ? [[2, 0.34], [4.5, 0.2], [7, 0.12], [10, 0.06]] : [[1.5, 0.3], [3.5, 0.14]];
+        for (var gi = ghosts.length - 1; gi >= 0; gi--) {
+          var gf = (frame + gi + 1) % 2;
+          g.globalAlpha = ghosts[gi][1]; this.actor("player", h2(ppx + ghosts[gi][0]), gy - hop, 1 + gf, true, gf, true);
+        }
         g.globalAlpha = 1;
       }
       if (vis) this.actor("player", ppx, gy - hop, pl.run ? 1 + frame : 0, pl.face < 0, pl.run ? frame : (hop ? 0 : bob));
@@ -489,6 +508,21 @@
       var du = this.dust[i], k = du.age / 0.36, ds = k < 0.35 ? 1.5 : k < 0.7 ? 1 : 0.5;
       g.fillStyle = "rgba(" + dc + "," + (0.9 - k * 0.6).toFixed(2) + ")";
       g.fillRect(h2(du.x), h2(gy - 0.5 - ds + (du.y || 0)), ds, ds);
+    }
+
+    // קווי ריצה: בכל בריחה, פסים לבנים קצרים שיוצאים מגב הרץ ונשארים מאחור.
+    if (this.escaping && this.player.run && !this.reduced) {
+      var rx = this.playerX() + 12, rlc = this.stage >= 3 ? P.fog : P.white, rsh = P.ink;
+      for (i = 0; i < 7; i++) {
+        var ph = mod(t * 2.6 + hash(i, 71) % 100 / 100, 1);         // כל קו נולד, מתארך ונעלם
+        var rl = Math.round(4 + ph * (8 + hash(i, 73) % 10));
+        var ry = h2(gy - 2 - (hash(i, 75) % 14));
+        var rxs = h2(rx + ph * 14 + (hash(i, 77) % 3));
+        var ra = 1 - ph * ph;
+        g.globalAlpha = 0.35 * ra; g.fillStyle = rsh; g.fillRect(rxs, ry + 1, rl, 0.5);   // צל דק, כדי שהקו ייראה גם על שמיים בהירים
+        g.globalAlpha = 0.95 * ra; g.fillStyle = rlc; g.fillRect(rxs, ry, rl, 1);
+      }
+      g.globalAlpha = 1;
     }
 
     // קווי מהירות: מרמה 3, יותר קווים ככל שהרמה גבוהה. קו דק עם ראש בהיר.

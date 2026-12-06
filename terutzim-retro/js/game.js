@@ -10,7 +10,10 @@
     { at: 0, name: "המדבר" }, { at: 90, name: "העיר" }, { at: 220, name: "השקיעה" },
     { at: 360, name: "הלילה" }, { at: 500, name: "החלל" }
   ];
-  var CLIMB_MS = 300;   // כל מדרגה בסולם הנדירות
+  // סולם הנדירות עוצר בכל רמה כאילו זו התוצאה, ואחרי הפסקה ממשיך לרמה הבאה. ההפסקה מתארכת עם כל מדרגה.
+  var CLIMB_GAP = [0, 0, 700, 820, 940, 1080];   // ms עד שעולים לרמה k
+  var TEASE_MS = 200;                              // רעד קטן רגע לפני שממשיכים
+  function climbTime(top) { var ms = 0; for (var k = 2; k <= top; k++) ms += CLIMB_GAP[k]; return ms; }
   var RARE = { 3: "לא שגרתי", 4: "נדיר!", 5: "נדיר ביותר!" };
   var SITE = "https://tomerzor.github.io/TOMERZOR/terutzim-retro/";
   var KEY = "terutzim-retro/v1";
@@ -562,7 +565,7 @@
     banner.hidden = false;
     pop(banner, "tz-pop");
   }
-  function pop(node, cls) { if (!reduced) { node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls); } }
+  function pop(node, cls) { if (!reduced) { node.classList.remove(cls, "tz-tease", "tz-pop", "tz-pop-big"); void node.offsetWidth; node.classList.add(cls); } }
   function setBar(n) {
     var bar = $("tz-banner-bar"), cells = bar.children;
     bar.hidden = !n;
@@ -574,7 +577,8 @@
     var top = res.tier, step = function (k) {
       var last = k === top;
       banner.setAttribute("data-t", k);
-      $("tz-banner-tier").textContent = E.TIERS[k].name + (last ? "!" : "…");
+      // כל רמה נראית כמו התוצאה הסופית; רק הסוף מקבל את החגיגה.
+      $("tz-banner-tier").textContent = E.TIERS[k].name + "!";
       setBar(k);
       pop(banner, last && top >= 4 ? "tz-pop-big" : "tz-pop");
       if (!last) { S.play("step" + k); S.haptic("tick"); return; }
@@ -585,11 +589,16 @@
       if (top >= 4) scene.jackpot(top);
       if (top >= 5) pop($("tz-play"), "tz-quake");
     };
-    showBanner(1, E.TIERS[1].name + (top > 1 ? "…" : "!"), sub, 1);
+    showBanner(1, E.TIERS[1].name + "!", sub, 1);
     if (reduced) { step(top); return; }
     if (top === 1) { step(1); return; }
     S.play("step1"); S.haptic("tick");
-    for (var k = 2; k <= top; k++) (function (k) { later(function () { step(k); }, (k - 1) * CLIMB_MS); })(k);
+    var at = 0;
+    for (var k = 2; k <= top; k++) (function (k) {
+      at += CLIMB_GAP[k];
+      later(function () { pop(banner, "tz-tease"); }, at - TEASE_MS);
+      later(function () { step(k); }, at);
+    })(k);
   }
   function countUp(node, from, to, ms) {
     if (reduced) { node.textContent = meters(to); return; }
@@ -609,12 +618,12 @@
     var shown = text.length > 40 ? text.slice(0, 39).trim() + "…" : text;
     results.push({ q: q, text: text, tier: res.tier, points: res.points, label: shown });
     var from = score, zone0 = zoneFor(score); score += res.points;
-    var climbMs = reduced ? 0 : (res.tier - 1) * CLIMB_MS;
+    var climbMs = reduced ? 0 : climbTime(res.tier);
     setPip(idx, res.tier);
     climb(res, "״" + shown + "״ · " + ltr("+" + num(res.points * 10)) + " מ׳");
     say(pick(REACT[res.tier]), "tz-say-good");
     countUp($("tz-dist"), from, score, climbMs + 500);
-    scene.escape(res.points, null, res.tier);
+    scene.escape(res.points, null, res.tier, climbMs / 1000 + 0.9);
     input.value = "";
     // עברת לאזור חדש: העולם מתחלף באמצע הריצה.
     var zone1 = zoneFor(score);

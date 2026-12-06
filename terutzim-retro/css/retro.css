@@ -222,3 +222,41 @@ body { font-family: "Handjet", "Arial Hebrew", "Noto Sans Hebrew", Arial, sans-s
 @media (prefers-reduced-motion: reduce) {
   .tz-blink, .tz-pip-now, .tz-pop, .tz-pop-big, .tz-quake, .tz-banner-tier, .tz-shake, .tz-say-wait, .tz-timer[data-s="hot"] .tz-secs { animation: none !important; }
 }
+
+/* התירוץ של היום */
+.tz-eod { margin: 14px 16px 0; max-width: 340px; background: var(--paper); color: var(--ink); padding: 6px 12px 8px; text-align: center;
+  box-shadow: 0 -3px 0 0 var(--ink), 0 3px 0 0 var(--ink), -3px 0 0 0 var(--ink), 3px 0 0 0 var(--ink), inset 0 -4px 0 0 rgba(26, 28, 44, 0.15); transform: rotate(-1.5deg); }
+.tz-eod[hidden] { display: none; }
+.tz-eod-h { display: block; font-size: 16px; font-weight: 900; color: var(--red); letter-spacing: 1px; }
+.tz-eod-q { display: block; font-size: 18px; font-weight: 700; color: var(--slate); }
+.tz-eod-a { display: block; font-size: 22px; font-weight: 800; line-height: 1.05; }
+@media (max-height: 640px) { .tz-eod-q { display: none; } .tz-eod { margin-top: 8px; } }
+@media (max-height: 600px) { .tz-eod { display: none !important; } }
+#tz-skin[hidden] { display: none; }
+/* אחוז השחקנים מתחת לבאנר */
+.tz-banner-pct { display: block; font-size: 19px; font-weight: 800; margin-top: 4px; color: var(--ink); background: rgba(255, 255, 255, 0.55); padding: 1px 6px 3px; }
+.tz-banner-pct[hidden] { display: none; }
+/* קומבו והרודף */
+.tz-combo { position: absolute; bottom: -24px; right: 6px; transform: rotate(5deg); background: var(--ink); color: var(--yellow); font-size: 20px; font-weight: 900; padding: 2px 8px 4px; box-shadow: 0 0 0 3px var(--orange, #ef7d57); pointer-events: none; animation: tz-fire 0.3s steps(2) infinite; }
+.tz-combo[hidden] { display: none; }
+.tz-combo-broke { color: var(--paper); background: var(--slate); box-shadow: 0 0 0 3px var(--ink); animation: none; }
+@keyframes tz-fire { 50% { color: var(--orange, #ef7d57); } }
+.tz-heat { position: absolute; left: 10px; bottom: 4px; z-index: 2; display: flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 800; pointer-events: none; }
+.tz-heat[hidden] { display: none; }
+.tz-heat-bar { display: flex; gap: 3px; direction: ltr; }
+.tz-heat-bar i { width: 10px; height: 10px; background: rgba(26, 28, 44, 0.35); box-shadow: 0 0 0 2px var(--ink); }
+.tz-heat-bar i.on { background: var(--red); }
+.tz-heat[data-h="3"] .tz-heat-bar i.on { animation: tz-lvl-blink 0.4s steps(1) infinite; }
+.tz-lvl[data-kind="boss"] .tz-lvl-name { color: var(--red, #b13e53); }
+@media (prefers-reduced-motion: reduce) { .tz-combo, .tz-heat-bar i.on { animation: none !important; } }
+/* תוצאות: כמה חסר, דמות חדשה, דו-קרב */
+.tz-res-next { display: block; font-size: 22px; font-weight: 800; color: var(--slate); margin-top: 6px; }
+.tz-res-unlock { display: block; font-size: 22px; font-weight: 900; color: var(--red); margin-top: 6px; animation: tz-lvl-blink 0.3s steps(1) 6; }
+.tz-res-next[hidden], .tz-res-unlock[hidden], .tz-res-duel[hidden] { display: none; }
+.tz-res-duel { margin-top: 8px; padding-top: 6px; border-top: 3px dashed rgba(26, 28, 44, 0.3); }
+.tz-duel-h { display: block; font-size: 28px; font-weight: 900; }
+.tz-duel-row { display: flex; align-items: center; gap: 8px; justify-content: center; font-size: 20px; font-weight: 700; margin-top: 4px; }
+.tz-duel-who { min-width: 52px; text-align: start; }
+.tz-duel-pips { display: flex; gap: 3px; direction: rtl; }
+.tz-duel-pips .tz-pip { width: 14px; height: 14px; }
+.tz-rc-seen { display: block; font-size: 18px; font-weight: 700; color: var(--red); }

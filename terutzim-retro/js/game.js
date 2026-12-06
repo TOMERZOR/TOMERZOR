@@ -46,11 +46,39 @@
     [550, "אגדה של תירוצים"], [400, "אמנות ההתחמקות"], [250, "יש לך את זה"], [100, "בקושי התחמקת"], [0, "נתפסת על חם"]
   ];
   var SQUARES = ["⬛", "⬜", "🟩", "🟦", "🟪", "🟨"];
+  // כל רודף מגיב בסגנון שלו: low לתירוצים נפוצים (רמה 1-2), high לנדירים (4-5). ברמה 3 ובחצי מהפעמים: REACT.
+  var LINES = {
+    boss: { low: ["זה מה שתגידו גם ללקוחות?", "תרשמו לכם: לא משכנע."], high: ["אני חייב לספר את זה בישיבה.", "קידום. מיד."] },
+    clerk: { low: ["טופס 17. הבא בתור.", "זה לא נכנס לשום סעיף."], high: ["אין לי סעיף לזה!", "צריך טופס חדש בשביל זה."] },
+    teacher: { low: ["גם הכלב אכל את שיעורי הבית?", "שמעתי את זה כבר בכיתה ז׳."], high: ["מאה! עם כוכב!", "את זה אני מקריאה לכל הכיתה."] },
+    mom: { low: ["אני אמא, אני יודעת הכל.", "יפה. ועכשיו האמת."], high: ["מאיפה הבאת את זה?!", "טוב, את זה עוד לא שמעתי."] },
+    cop: { low: ["רשמתי. וזה לא עוזר.", "שומעת את זה בכל מחסום."], high: ["אין סעיף בחוק לזה!", "אני חייבת להתקשר לתחנה."] },
+    commander: { low: ["עשר שכיבות סמיכה.", "תירוץ של טירונים."], high: ["צל״ש על יצירתיות!", "את זה לא לימדו בטירונות."] },
+    partner: { low: ["שוב? באמת?", "את התירוץ הזה כבר שמעתי."], high: ["טוב, זה חמוד.", "לא יודעים אם לכעוס או לצחוק."] },
+    friend: { low: ["אחי, באמת?", "זה תירוץ של יום ראשון."], high: ["חחח אין מצב!", "אני גונב לך את זה."] },
+    neighbor: { low: ["כל הבניין שמע את זה.", "גם בשבוע שעבר אמרו את זה."], high: ["אני מספר את זה בוועד הבית!", "את זה לא שמעתי מאף שכן."] },
+    grandma: { low: ["חמוד. ועכשיו לאכול.", "גם סבא היה אומר את זה."], high: ["אוי, איזה סיפור!", "את זה אני מספרת לחברות בקלפים."] },
+    doctor: { low: ["האבחנה: תירוץ כרוני.", "שתי אקמול ולחזור מחר."], high: ["מקרה נדיר! אני כותבת מאמר.", "אין לזה אבחנה ברפואה."] },
+    coach: { low: ["עוד סיבוב מסביב למגרש!", "תירוץ של ספסל."], high: ["זה תירוץ של אלופים!", "עולים להרכב!"] }
+  };
+  function reactLine(who, tier) {
+    var mine = LINES[who];
+    if (mine && tier !== 3 && Math.random() < 0.6) return pick(tier >= 4 ? mine.high : mine.low);
+    return pick(REACT[tier]);
+  }
+  // שאלת הבוס: השאלה האחרונה בסבב, עם פחות זמן ופי 2 נקודות.
+  var BOSS_SECONDS = 15;
+  // הרודף מתקרב: תירוץ נפוץ +1, בלי תירוץ +2, תירוץ לא שגרתי ומעלה −1. ב-HEAT_MAX הוא תופס ונגמר הסבב.
+  var HEAT_MAX = 4;
+  // דמויות שנפתחות כשמגיעים לאזור חדש (בסבב אחד).
+  var SKINS = [{ who: "player", zone: 0 }, { who: "friend", zone: 1 }, { who: "grandma", zone: 2 }, { who: "cop", zone: 3 }, { who: "boss", zone: 4 }];
+  // "רק X% מהשחקנים חשבו על זה": רק כשכבר ענו על הבקשה לפחות SEEN_MIN שחקנים.
+  var SEEN_MIN = Math.max(1, +params.seenmin || 10);
 
   // ---------- שמירה ----------
   // dDay/dScore/dTiers: האתגר היומי של היום (נרשם כבר בהתחלה, כדי שאי אפשר לנסות שוב). sDay/streak: רצף ימים.
   function blank() { return { best: 0, total: 0, rounds: 0, recent: [], mute: false, crt: true, seenHow: false, kb: 0,
-    dDay: "", dScore: 0, dTiers: "", sDay: "", streak: 0, bestStreak: 0 }; }
+    dDay: "", dScore: 0, dTiers: "", sDay: "", streak: 0, bestStreak: 0, maxZone: 0, skin: "player" }; }
   function load() {
     var s = blank();
     try {
@@ -62,6 +90,13 @@
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
   var state = load();
+
+  // דו-קרב: קישור ?duel=seed.score.tiers משחק את אותן 7 בקשות ומשווה בסוף.
+  var duel = null;
+  (function () {
+    var m = /^(\d{1,10})\.(\d{1,5})\.([0-5]{1,7})$/.exec(params.duel || "");
+    if (m) duel = { seed: (+m[1] >>> 0) || 1, score: +m[2], tiers: m[3] };
+  })();
 
   // ---------- האתגר היומי: אותן 7 בקשות לכולם, יום חדש בחצות שעון ישראל ----------
   var DAY_ONE = Date.UTC(2026, 11, 6);
@@ -92,6 +127,9 @@
   var screens = { title: $("tz-title"), play: $("tz-play"), results: $("tz-results") };
   var input = $("tz-input"), form = $("tz-form"), sayEl = $("tz-say"), banner = $("tz-banner");
   var scene = new SC.Scene(canvas, { reduced: reduced });
+  function skinOk(who) { return SKINS.some(function (k) { return k.who === who && k.zone <= state.maxZone; }); }
+  if (!skinOk(state.skin)) state.skin = "player";
+  scene.skin = state.skin;
   var current = "title";
 
   // אייקונים מפיקסלים.
@@ -226,6 +264,8 @@
     paused = false; $("tz-pause-sheet").hidden = true;
     $("tz-best").textContent = state.rounds ? "השיא שלך: " + meters(state.best) : "";
     renderDaily();
+    renderSkin();
+    renderEod();
     setStage(2);
     scene.setMode("parade");
     show("title");
@@ -235,6 +275,12 @@
   function renderDaily() {
     clearInterval(dailyIv);
     var done = dailyDone(), st = liveStreak(), line = $("tz-daily");
+    if (duel) {
+      $("tz-start-label").textContent = "קבלו את האתגר";
+      $("tz-free").hidden = false;
+      line.textContent = "דו-קרב! מישהו ברח " + meters(duel.score) + ". אותן 7 בקשות, תעקפו?";
+      return;
+    }
     $("tz-start-label").textContent = done ? "משחק חופשי" : "האתגר היומי #" + num(dayNumber(today()));
     $("tz-free").hidden = done;
     if (!done) {
@@ -264,17 +310,61 @@
     state.seenHow = true; save();
     if (sheetThenStart) startRound(sheetDaily); else S.play("next");
   });
-  var sheetDaily = false;
-  function begin(daily) {
+  var sheetDaily = "free";
+  function begin(mode) {
     S.unlock(); S.haptic("tap");
-    if (!state.seenHow) { sheetDaily = daily; S.play("next"); openSheet(true); return; }
-    startRound(daily);
+    if (!state.seenHow) { sheetDaily = mode; S.play("next"); openSheet(true); return; }
+    startRound(mode);
   }
-  $("tz-start").addEventListener("click", function () { begin(!dailyDone()); });
-  $("tz-free").addEventListener("click", function () { begin(false); });
+  $("tz-start").addEventListener("click", function () { begin(duel ? "duel" : dailyDone() ? "free" : "daily"); });
+  $("tz-free").addEventListener("click", function () { begin("free"); });
+
+  // ---------- דמויות ----------
+  function renderSkin() {
+    var btn = $("tz-skin"), open = SKINS.filter(function (k) { return k.zone <= state.maxZone; });
+    btn.hidden = open.length < 2;
+    btn.textContent = "דמות: " + (SC.CHARS[state.skin] || SC.CHARS.player).name;
+    scene.skin = state.skin;
+  }
+  $("tz-skin").addEventListener("click", function () {
+    var open = SKINS.filter(function (k) { return k.zone <= state.maxZone; });
+    var i = open.findIndex(function (k) { return k.who === state.skin; });
+    state.skin = open[(i + 1) % open.length].who; save();
+    S.unlock(); S.play("next"); S.haptic("tap");
+    renderSkin();
+  });
+
+  // ---------- התירוץ של היום ----------
+  // התירוץ הכי טוב שהשחקנים נתנו ביומיים האחרונים (מהשרת). בלי שרת: תירוץ אגדי מהמאגר, אחד לכל יום.
+  var EOD_KEY = "terutzim-retro/eod", eodFetched = false;
+  function showEod(req, text) {
+    if (!req || !text) return;
+    $("tz-eod-q").textContent = req;
+    $("tz-eod-a").textContent = "״" + text + "״";
+    $("tz-eod").hidden = false;
+  }
+  function renderEod() {
+    var seed = daySeed("eod|" + today()), list = REQUESTS.filter(function (r) { return r.a.some(function (x) { return x[1] === 5; }); });
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(EOD_KEY) || "null"); } catch (e) {}
+    if (saved && saved.day === today() && saved.req) showEod(saved.req, saved.text);
+    else if (list.length) {
+      var r = list[seed % list.length], best = r.a.filter(function (x) { return x[1] === 5; });
+      showEod(r.text, best[(seed >>> 8) % best.length][0]);
+    }
+    if (eodFetched || !API || navigator.onLine === false) return;
+    eodFetched = true;
+    fetch(API + "/api/top").then(function (r) { return r.ok ? r.json() : null; }).then(function (v) {
+      var t = v && v.ok && v.top, r = t && byId[t.id];
+      if (!r || typeof t.text !== "string") return;
+      try { localStorage.setItem(EOD_KEY, JSON.stringify({ day: today(), req: r.text, text: t.text.slice(0, 60) })); } catch (e) {}
+      if (current === "title") showEod(r.text, t.text.slice(0, 60));
+    }).catch(function () {});
+  }
 
   // ---------- סבב ----------
   var round = [], idx = 0, score = 0, results = [], phase = "idle", q = null;
+  var combo = 0, heat = 0, caughtEarly = false, roundSeed = 1, dueling = null, curSecs = SECONDS;
   var deadline = 0, previewEnd = 0, timerId = null, lastSecs = -1, revealAt = 0, revealMin = 700, pending = [];
   function zoneFor(points) { for (var i = ZONES.length - 1; i > 0; i--) if (points >= ZONES[i].at) return i; return 0; }
   function showZone(fresh) {
@@ -289,20 +379,25 @@
   function clearPending() { pending.forEach(clearTimeout); pending = []; }
 
   var daily = false;
-  function startRound(isDaily) {
+  function startRound(mode) {
     if (!REQUESTS.length) { alert("מאגר התירוצים לא נטען."); return; }
-    daily = !!isDaily && !dailyDone();
-    var seed = params.seed != null ? (+params.seed || 1) :
-      daily ? daySeed("terutzim|" + today()) : (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0;
+    daily = mode === "daily" && !dailyDone();
+    dueling = mode === "duel" && duel ? duel : null;
+    var seed = params.seed != null ? (+params.seed || 1) : daily ? daySeed("terutzim|" + today()) :
+      dueling ? dueling.seed : ((Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0) || 1;
+    roundSeed = seed;
+    combo = 0; heat = 0; caughtEarly = false;
     // כמה סבבים עברו מאז שכל בקשה הופיעה (1 = הכי לאחרונה). כשאין מספיק בקשות חדשות, חוזרות קודם הישנות ביותר.
+    // ביומי ובדו-קרב כולם מקבלים אותן בקשות, ולכן שם לא מדלגים על כלום.
     var avoid = {};
-    if (!daily) state.recent.forEach(function (id, i) { avoid[id] = i + 1; });
+    if (!daily && !dueling) state.recent.forEach(function (id, i) { avoid[id] = i + 1; });
     round = E.pickRound(REQUESTS, ROUND, E.rng(seed), avoid);
     if (daily) { state.dDay = today(); state.dScore = 0; state.dTiers = ""; save(); }
     idx = 0; score = 0; results = []; judged = {};
     var pips = $("tz-pips"); pips.innerHTML = "";
     for (var i = 0; i < round.length; i++) pips.appendChild(el("span", "tz-pip"));
     $("tz-dist").textContent = meters(0);
+    renderHeat(); renderCombo(false);
     scene.setMode("ask");
     showZone(false);
     show("play");
@@ -348,8 +443,11 @@
     hideLevelUp();
     setStage(zoneFor(score));
     showZone(false);
-    scene.enter(q.who);
+    var boss = idx === round.length - 1;
+    scene.enter(q.who, heat, boss);
     var ch = SC.CHARS[q.who] || SC.CHARS.clerk;
+    curSecs = boss ? Math.min(SECONDS, BOSS_SECONDS) : SECONDS;
+    if (boss) band("שאלת בוס!", ch.name, ltr(num(curSecs)) + " שניות · ניקוד כפול", "rank");
     $("tz-who").textContent = ch.name;
     $("tz-count").textContent = ltr(num(idx + 1) + "/" + num(round.length));
     typeOut(q.text);
@@ -360,7 +458,7 @@
     phase = "ask";
     var now = performance.now();
     previewEnd = now + PREVIEW * 1000;
-    deadline = previewEnd + SECONDS * 1000;
+    deadline = previewEnd + curSecs * 1000;
     lastSecs = -1;
     startTimer();
   }
@@ -373,7 +471,7 @@
     var left = Math.max(0, (deadline - Math.max(now, previewEnd)) / 1000);
     var secs = Math.ceil(left);
     // הפס יורד בקפיצות, כמו במשחק ישן.
-    $("tz-timer-fill").style.width = (Math.ceil(left * 2) / (SECONDS * 2) * 100) + "%";
+    $("tz-timer-fill").style.width = (Math.ceil(left * 2) / (curSecs * 2) * 100) + "%";
     if (secs !== lastSecs) {
       lastSecs = secs;
       $("tz-secs").textContent = num(secs);
@@ -500,11 +598,11 @@
       var waited = performance.now() - judgeAt;
       deadline += waited; previewEnd += waited;
       phase = "ask";
-      if (v && v.ok) accept(fromJudge(v), text);
+      if (v && v.ok) accept(fromJudge(v), text, v.quip);
       else if (!v && fallback) accept(fallback, text);
       else if (last) timeUp(true);
       else {
-        reject(v ? (WHY[v.why] ? pick(WHY[v.why]) : null) : pick(NOJUDGE));
+        reject(v ? (typeof v.quip === "string" && v.quip ? v.quip : WHY[v.why] ? pick(WHY[v.why]) : null) : pick(NOJUDGE));
         startTimer();
         focusInput();
       }
@@ -562,6 +660,8 @@
     banner.removeAttribute("data-rare");
     $("tz-banner-tier").textContent = title;
     $("tz-banner-sub").textContent = sub;
+    $("tz-banner-pct").textContent = ""; $("tz-banner-pct").hidden = true;
+    $("tz-combo").hidden = true;
     setBar(steps || 0);
     banner.hidden = false;
     pop(banner, "tz-pop");
@@ -604,16 +704,23 @@
   // "אזור חדש!" בגדול באמצע המסך, בסגנון לבל-אפ של משחקי פעם: פס שנפתח, שם האזור נופל אות אחרי אות ומהבהב.
   var lvlTimer = null;
   function levelUp(z) {
+    band("אזור חדש!", ZONES[z].name, z === ZONES.length - 1 ? "הכי רחוק שיש!" : "שלב " + ltr(num(z + 1)) + " מתוך " + ltr(num(ZONES.length)), "levelup");
+    S.haptic("best");
+    scene.levelUp();
+  }
+  // הפס הגדול באמצע המסך: גם ל"אזור חדש!" וגם להכרזה על שאלת הבוס.
+  function band(top, title, sub, sound) {
     var box = $("tz-lvl"), name = $("tz-lvl-name");
     clearTimeout(lvlTimer);
+    $("tz-lvl-top").textContent = top;
+    box.setAttribute("data-kind", sound === "levelup" ? "zone" : "boss");
     name.innerHTML = "";
-    ZONES[z].name.split("").forEach(function (ch, i) {
+    title.split("").forEach(function (ch, i) {
       var sp = el("span", "tz-lvl-ch", ch); sp.style.animationDelay = (0.18 + i * 0.07) + "s"; name.appendChild(sp);
     });
-    $("tz-lvl-sub").textContent = z === ZONES.length - 1 ? "הכי רחוק שיש!" : "שלב " + ltr(num(z + 1)) + " מתוך " + ltr(num(ZONES.length));
+    $("tz-lvl-sub").textContent = sub;
     box.classList.remove("tz-lvl-out"); box.hidden = false; pop(box, "tz-lvl-in");
-    S.play("levelup"); S.haptic("best");
-    scene.levelUp();
+    S.play(sound);
     lvlTimer = setTimeout(function () { box.classList.add("tz-lvl-out"); lvlTimer = setTimeout(function () { box.hidden = true; }, 260); }, reduced ? 1600 : 1900);
   }
   function hideLevelUp() { clearTimeout(lvlTimer); $("tz-lvl").hidden = true; }
@@ -629,19 +736,30 @@
     pending.push(iv);
   }
 
-  function accept(res, text) {
+  function accept(res, text, quip) {
     phase = "reveal"; revealAt = performance.now();
     stopTimer();
     // התירוץ מוצג במילים של השחקן, לא בניסוח של המאגר.
     var shown = text.length > 40 ? text.slice(0, 39).trim() + "…" : text;
-    results.push({ q: q, text: text, tier: res.tier, points: res.points, label: shown });
-    var from = score, zone0 = zoneFor(score); score += res.points;
+    // קומבו: תירוץ לא שגרתי ומעלה כמה פעמים ברצף מכפיל את הנקודות. תירוץ נפוץ שובר אותו.
+    var broke = res.tier < 3 && combo >= 2;
+    combo = res.tier >= 3 ? combo + 1 : 0;
+    var boss = idx === round.length - 1, mult = (combo >= 2 ? 2 : 1) * (boss ? 2 : 1), pts = res.points * mult;
+    heat = Math.max(0, Math.min(HEAT_MAX, heat + (res.tier === 1 ? 1 : res.tier >= 3 ? -1 : 0)));
+    results.push({ q: q, text: text, tier: res.tier, points: pts, label: shown, mult: mult, combo: combo >= 2, boss: boss });
+    var from = score, zone0 = zoneFor(score); score += pts;
     var climbMs = reduced ? 0 : climbTime(res.tier);
     setPip(idx, res.tier);
-    climb(res, "״" + shown + "״ · " + ltr("+" + num(res.points * 10)) + " מ׳");
-    say(pick(REACT[res.tier]), "tz-say-good");
+    climb(res, "״" + shown + "״ · " + ltr("+" + num(pts * 10)) + " מ׳" + (mult > 1 ? " · " + ltr("x" + num(mult)) : ""));
+    say(typeof quip === "string" && quip ? quip : reactLine(q.who, res.tier), "tz-say-good");
     countUp($("tz-dist"), from, score, climbMs + 500);
-    scene.escape(res.points, null, res.tier, climbMs / 1000 + 0.9);
+    scene.escape(pts, null, res.tier, climbMs / 1000 + 0.9);
+    later(function () {
+      scene.react(res.tier >= 5 ? "faint" : res.tier >= 4 ? "clap" : "");
+      if (combo >= 2) { scene.fire = combo - 1; renderCombo(true); } else if (broke) renderCombo(false, true);
+      renderHeat();
+    }, climbMs);
+    postSeen(q, text, results.length - 1);
     input.value = "";
     // עברת לאזור חדש: העולם מתחלף באמצע הריצה.
     var zone1 = zoneFor(score);
@@ -652,6 +770,42 @@
     later(advance, reduced ? (zone1 > zone0 ? 2400 : 1700) : climbMs + 1500 + res.tier * 220 + (zone1 > zone0 ? 1300 : 0));
   }
 
+  // הרודף: פס קטן בפינה. כשהוא מלא, הוא תופס אותך.
+  function renderHeat() {
+    var node = $("tz-heat"), cells = node.querySelectorAll("i");
+    node.hidden = heat === 0;
+    node.setAttribute("data-h", heat);
+    for (var i = 0; i < cells.length; i++) cells[i].className = i < heat ? "on" : "";
+    $("tz-heat-label").textContent = heat >= HEAT_MAX - 1 ? "הרודף ממש קרוב!" : "הרודף מתקרב";
+  }
+  function renderCombo(on, broke) {
+    var node = $("tz-combo");
+    if (broke) { node.textContent = "הקומבו נשבר!"; node.className = "tz-combo tz-combo-broke"; node.hidden = false; pop(node, "tz-pop"); return; }
+    node.hidden = !on || combo < 2;
+    if (node.hidden) return;
+    node.textContent = "קומבו " + ltr(num(combo)) + " ברצף · " + ltr("x" + num(2));
+    node.className = "tz-combo";
+    pop(node, "tz-pop");
+  }
+
+  // כמה מהשחקנים נתנו את אותו תירוץ לאותה בקשה (השרת שומר רק גיבוב של הטקסט).
+  function seenLine(same, total) {
+    if (same <= 1) return "אף אחד לא חשב על זה לפניך!";
+    var pct = Math.max(1, Math.round(same / total * 100));
+    return (pct <= 50 ? "רק " : "") + ltr(num(pct) + "%") + " מהשחקנים חשבו על זה";
+  }
+  function postSeen(qq, text, ri) {
+    if (!API || navigator.onLine === false) return;
+    fetch(API + "/api/seen", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: qq.id, answer: text.slice(0, 60) }) })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (v) {
+        if (!v || v.ok !== true || !(v.total >= SEEN_MIN) || !(v.same >= 0)) return;
+        var line = seenLine(v.same, v.total);
+        if (results[ri] && results[ri].q === qq) results[ri].seen = line;
+        if (q === qq && idx === ri && phase === "reveal") { var n = $("tz-banner-pct"); n.textContent = line; n.hidden = false; }
+      }).catch(function () {});
+  }
+
   function timeUp(asked) {
     if (phase !== "ask") return;
     // תירוץ שהוקלד ולא נשלח נבדק ברגע האחרון, גם אצל השופט.
@@ -660,12 +814,16 @@
     phase = "reveal"; revealAt = performance.now(); revealMin = 700;
     stopTimer();
     $("tz-timer-fill").style.width = "0%"; $("tz-secs").textContent = num(0);
-    results.push({ q: q, text: text, tier: 0, points: 0, label: "" });
+    results.push({ q: q, text: text, tier: 0, points: 0, label: "", mult: 1 });
     setPip(idx, 0);
+    var broke = combo >= 2;
+    combo = 0; heat = Math.min(HEAT_MAX, heat + 2);
+    renderHeat();
     S.play("lose"); S.haptic("lose");
     scene.caught();
     var common = q.a.filter(function (r) { return r[1] === 1; })[0] || q.a[0];
     showBanner(0, "נגמר הזמן", "הכי נפוץ: ״" + common[0] + "״");
+    renderCombo(false, broke);
     say(pick(TIMEOUT), "tz-say-bad");
     input.value = "";
     later(advance, 2800);
@@ -674,8 +832,24 @@
   function advance() {
     if (phase !== "reveal") return;
     clearPending();
+    if (heat >= HEAT_MAX && idx < round.length - 1) { caughtOut(); return; }
     idx++;
     if (idx < round.length) nextQuestion(); else finish();
+  }
+
+  // הרודף השיג אותך: הסבב נגמר לפני הזמן.
+  function caughtOut() {
+    phase = "caught"; caughtEarly = true;
+    banner.hidden = true; hideLevelUp();
+    $("tz-combo").hidden = true;
+    scene.enter(q.who, 3);
+    say("תפסתי אותך!", "tz-say-bad");
+    later(function () {
+      scene.caught();
+      S.play("lose"); S.haptic("lose");
+      showBanner(0, "נתפסת!", "יותר מדי תירוצים חלשים. הסבב נגמר.");
+    }, 600);
+    later(finish, 3200);
   }
 
   function rankFor(points) { for (var i = 0; i < RANKS.length; i++) if (points >= RANKS[i][0]) return RANKS[i][1]; return RANKS[RANKS.length - 1][1]; }
@@ -687,6 +861,9 @@
     var isBest = score > state.best;
     state.rounds++; state.total += score;
     if (isBest) state.best = score;
+    // דמויות חדשות לפי האזור הכי רחוק שהגעת אליו בסבב.
+    var zEnd = zoneFor(score), fresh = SKINS.filter(function (k) { return k.zone > state.maxZone && k.zone <= zEnd; });
+    if (fresh.length) { state.maxZone = zEnd; state.skin = fresh[fresh.length - 1].who; scene.skin = state.skin; }
     if (daily) {
       var t = today();
       state.dScore = score; state.dTiers = results.map(function (r) { return r.tier; }).join("");
@@ -696,7 +873,15 @@
     save();
     $("tz-again").textContent = daily ? "משחק חופשי" : "עוד סבב";
 
-    $("tz-res-head").textContent = score >= 400 ? "ברחת!" : score >= 100 ? "סוף הסבב" : "נתפסת";
+    $("tz-res-head").textContent = caughtEarly ? "נתפסת!" : score >= 400 ? "ברחת!" : score >= 100 ? "סוף הסבב" : "נתפסת";
+    var unlock = $("tz-res-unlock");
+    unlock.hidden = !fresh.length;
+    if (fresh.length) unlock.textContent = "דמות חדשה: " + SC.CHARS[fresh[fresh.length - 1].who].name + "! רצים איתה בסבב הבא.";
+    // כמה חסר לאזור הבא.
+    var nx = ZONES[zEnd + 1], nextEl = $("tz-res-next");
+    nextEl.hidden = !nx;
+    if (nx) nextEl.textContent = (nx.at - score <= 30 ? "כמעט! " : "") + "עוד " + meters(nx.at - score) + " עד " + nx.name + "!";
+    renderDuel();
     $("tz-res-meters").textContent = meters(score);
     $("tz-res-rank").textContent = rankFor(score);
     $("tz-res-best").textContent = (isBest && state.rounds > 1 ? "שיא חדש!" : "השיא שלך: " + meters(state.best)) +
@@ -717,7 +902,11 @@
       var line = el("div", "tz-rc-line");
       var p2 = el("span", "tz-pip"); p2.setAttribute("data-t", r.tier); line.appendChild(p2);
       var a = el("span", "tz-res-a", r.tier ? r.label : "בלי תירוץ");
-      if (r.tier) { a.appendChild(el("span", "tz-rc-sep", " · ")); a.appendChild(el("span", "tz-rc-tier", E.TIERS[r.tier].name)); }
+      if (r.tier) {
+        a.appendChild(el("span", "tz-rc-sep", " · "));
+        a.appendChild(el("span", "tz-rc-tier", E.TIERS[r.tier].name + (r.boss ? " · בוס" : "") + (r.combo ? " · קומבו" : "") + (r.mult > 1 ? " " + ltr("x" + num(r.mult)) : "")));
+        if (r.seen) a.appendChild(el("span", "tz-rc-seen", r.seen));
+      }
       line.appendChild(a);
       line.appendChild(el("span", "tz-rc-dots"));
       line.appendChild(el("span", "tz-res-pts", r.tier ? ltr(num(r.points * 10)) : num(0)));
@@ -742,7 +931,38 @@
     S.haptic(isBest && state.rounds > 1 ? "best" : "end");
   }
 
+  function renderDuel() {
+    var box = $("tz-res-duel");
+    box.hidden = !dueling;
+    if (!dueling) return;
+    var d = dueling;
+    box.innerHTML = "";
+    var verdict = score > d.score ? "ניצחת בדו-קרב!" : score < d.score ? "הפסדת בדו-קרב" : "תיקו!";
+    box.appendChild(el("b", "tz-duel-h", verdict));
+    [["את/ה", results.map(function (r) { return r.tier; }), score], ["החבר", d.tiers.split("").map(Number), d.score]].forEach(function (row) {
+      var line = el("div", "tz-duel-row");
+      line.appendChild(el("span", "tz-duel-who", row[0]));
+      var pips = el("span", "tz-duel-pips");
+      for (var i = 0; i < ROUND; i++) { var p = el("span", "tz-pip"); if (row[1][i] != null) p.setAttribute("data-t", row[1][i]); pips.appendChild(p); }
+      line.appendChild(pips);
+      line.appendChild(el("span", "tz-duel-m", meters(row[2])));
+      box.appendChild(line);
+    });
+    if (score > d.score) { $("tz-res-head").textContent = "ניצחת!"; }
+    // הקישור נוצל: "עוד סבב" כבר לא חוזר על אותן בקשות.
+    duel = null;
+    try { history.replaceState(null, "", location.pathname); } catch (e) {}
+  }
+  function duelLink() {
+    return SITE + "?duel=" + roundSeed + "." + score + "." + results.map(function (r) { return r.tier; }).join("");
+  }
   function shareText() {
+    if (!daily) {
+      return "תירוצים · דו-קרב\n" +
+        "🏃 ברחתי " + (score * 10).toLocaleString("he-IL") + " מטר\n" +
+        results.map(function (r) { return SQUARES[r.tier]; }).join("") + "\n" +
+        "אותן 7 בקשות בדיוק. תעקפו אותי?\n" + duelLink();
+    }
     return "תירוצים" + (daily ? " · האתגר היומי #" + dayNumber(today()) : "") + "\n" +
       "🏃 ברחתי " + (score * 10).toLocaleString("he-IL") + " מטר\n" +
       results.map(function (r) { return SQUARES[r.tier]; }).join("") + "\n" +
@@ -755,7 +975,7 @@
     if (navigator.share) { navigator.share({ text: text }).catch(function () {}); return; }
     window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank", "noopener");
   });
-  $("tz-again").addEventListener("click", function () { S.unlock(); S.haptic("tap"); startRound(); });
+  $("tz-again").addEventListener("click", function () { S.unlock(); S.haptic("tap"); startRound("free"); });
   $("tz-home").addEventListener("click", function () { S.play("next"); S.haptic("tap"); goTitle(); });
 
   // ---------- קלט ----------
@@ -812,6 +1032,6 @@
   // לבדיקות אוטומטיות.
   window.__tz = {
     scene: scene, state: function () { return state; },
-    info: function () { return { learned: learnedCount, daily: daily, paused: paused, api: API, left: Math.max(0, deadline - Math.max(performance.now(), previewEnd)), phase: phase, idx: idx, score: score, q: q && { id: q.id, text: q.text, a: q.a }, results: results.map(function (r) { return { tier: r.tier, points: r.points }; }) }; }
+    info: function () { return { heat: heat, combo: combo, seed: roundSeed, duel: !!dueling, caught: caughtEarly, skin: scene.skin, learned: learnedCount, daily: daily, paused: paused, api: API, left: Math.max(0, deadline - Math.max(performance.now(), previewEnd)), phase: phase, idx: idx, score: score, q: q && { id: q.id, text: q.text, a: q.a }, results: results.map(function (r) { return { tier: r.tier, points: r.points }; }) }; }
   };
 })();

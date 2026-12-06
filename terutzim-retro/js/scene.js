@@ -225,6 +225,8 @@
     this.flash = 0;
     this.player = { face: 1, run: false, blink: 0, hop: false, hidden: false };
     this.chaser = null;
+    this.skin = "player";   // הדמות שהשחקן משחק בה (נפתחות באזורים חדשים)
+    this.fire = 0;          // קומבו: להבות מאחורי הרץ
     this.tweens = [];
     this.dust = [];
     this.sparks = [];
@@ -257,6 +259,12 @@
   Scene.prototype.groundY = function () { return Math.floor(this.H - (this.H > 44 ? 9 : 6)); };
   Scene.prototype.playerX = function () { return Math.round(this.W * (this.mode === "result" ? 0.5 : 0.26)) - 6; };
   Scene.prototype.chaserHome = function () { return Math.round(this.W * 0.7) - 6; };
+  Scene.prototype.chaserStop = function (heat) {
+    var home = this.chaserHome(), near = this.playerX() + 16;
+    return Math.round(home - (home - near) * Math.max(0, Math.min(3, heat || 0)) / 4);
+  };
+  // תגובת הרודף לתירוץ: "faint" (רמה 5, נופל על הגב עם כוכבים) או "clap" (רמה 4, קופץ ומוחא כפיים).
+  Scene.prototype.react = function (pose) { if (this.chaser) { this.chaser.pose = pose || ""; if (pose) this.chaser.mark = pose === "clap" ? "♥" : ""; } };
 
   Scene.prototype.setMode = function (m) {
     this.mode = m; this.tweens = []; this.dust = []; this.sparks = []; this.fx = 0; this.quake = 0;
@@ -276,11 +284,12 @@
   };
 
   // הדמות שדורשת תירוץ נכנסת מימין.
-  Scene.prototype.enter = function (who) {
-    var self = this, home = this.chaserHome();
+  // heat: כמה הרודף כבר קרוב (0 עד 3) אחרי תירוצים חלשים; crown: שאלת בוס.
+  Scene.prototype.enter = function (who, heat, crown) {
+    var self = this, home = this.chaserStop(heat);
     this.tweens = [];
     this.player.run = false; this.player.face = 1; this.player.blink = 0;
-    var c = this.chaser = { who: who, x: this.W + 14, walk: true, shake: 0, mark: "" };
+    var c = this.chaser = { who: who, x: this.W + 14, walk: true, shake: 0, mark: "", crown: !!crown, pose: "" };
     this.tween(0.45, function (k) { c.x = h2(self.W + 14 + (home - self.W - 14) * k); }, function () { c.walk = false; c.x = home; });
   };
   Scene.prototype.reject = function () {
@@ -297,7 +306,7 @@
     var cx0 = c ? c.x : 0;
     tier = tier || 0;
     this.player.face = -1; this.player.run = true; this.escaping = true;
-    if (c) c.mark = "!";
+    if (c && !c.pose) c.mark = "!";
     this.fx = 0; this.fxT = 0;   // האפקטים נדלקים רק כשסולם הנדירות נעצר (boost), כדי לא לגלות את הרמה מראש
     this.tween(Math.max(0.8 + points / 100 * (tier >= 5 ? 1.8 : 1.1), minSec || 0), function (k) {
       // מהירות כמעט קבועה רוב הדרך ובלימה רק בסוף, כדי שהריצה תרגיש מהירה לכל אורכה.
@@ -305,7 +314,7 @@
       self.scroll = from + dist * e;
       if (c) c.x = h2(cx0 + dist * e);
     }, function () {
-      self.player.run = false; self.player.face = 1; self.fx = 0; self.escaping = false;
+      self.player.run = false; self.player.face = 1; self.fx = 0; self.escaping = false; self.fire = 0;
       if (self.chaser === c) self.chaser = null;
       if (done) done();
     });
@@ -342,6 +351,45 @@
       c.walk = false;
       self.tween(0.9, function (k) { self.player.blink = k < 1 ? k : 0; }, done);
     });
+  };
+  Scene.prototype.drawChaser = function (c, gy, frame, bob, t) {
+    var g = this.ctx, x = c.x + c.shake;
+    if (c.pose === "faint") {
+      // שוכב על הגב: הדמות מסובבת על הרצפה, וכוכבים מסתובבים מעל הראש.
+      var sp = sprite(c.who, 0, true);
+      this.shadow(x + 3, gy);
+      g.save(); g.translate(h2(x + 6), gy - 1); g.rotate(Math.PI / 2);
+      g.drawImage(sp, -(SW + 1), -(SH + 1) / 2, SW + 1, SH + 1);   // הסיבוב מחליף רוחב וגובה; הראש יוצא בצד ימין
+      g.restore();
+      if (!this.reduced) for (var i = 0; i < 3; i++) {
+        var a = t * 5 + i * 2.1, sx = h2(x + 14 + Math.cos(a) * 4), sy = h2(gy - 15 + Math.sin(a) * 1.4);
+        g.fillStyle = P.yellow; g.fillRect(sx, sy, 1, 1); g.fillRect(sx - 0.5, sy + 0.25, 2, 0.5); g.fillRect(sx + 0.25, sy - 0.5, 0.5, 2);
+      }
+      return;
+    }
+    var lift = 0, legs = c.walk ? 1 + frame : 0;
+    if (c.pose === "clap" && !this.reduced) { lift = Math.floor(t * 6) % 2 ? 2 : 0; legs = 0; }
+    this.actor(c.who, x, gy - lift, legs, true, c.walk ? frame : 1 - bob);
+    if (c.pose === "clap" && !this.reduced && Math.floor(t * 6) % 2) {
+      g.fillStyle = P.white; g.fillRect(h2(x - 2), gy - 14 - lift, 1, 0.5); g.fillRect(h2(x - 3), gy - 12 - lift, 1, 0.5);
+    }
+    if (c.crown) {
+      var cy = gy - SH - lift - 3.5, cx = h2(x + 2.5);
+      g.fillStyle = P.ink; g.fillRect(cx - 0.5, cy - 0.5, 8, 4.5);
+      g.fillStyle = P.yellow; g.fillRect(cx, cy + 1.5, 7, 2); g.fillRect(cx, cy, 1, 1.5); g.fillRect(cx + 3, cy, 1, 1.5); g.fillRect(cx + 6, cy, 1, 1.5);
+      g.fillStyle = P.red; g.fillRect(cx + 3, cy + 2, 1, 1);
+    }
+    if (c.mark) this.mark(c.mark, x + 3, gy - SH - 9 - lift - (c.crown ? 4 : 0));
+  };
+  Scene.prototype.drawFire = function (x, gy, t) {
+    var g = this.ctx, n = Math.min(3, this.fire), cols = [P.red, P.orange, P.yellow, P.white];
+    for (var i = 0; i < 6 + n * 3; i++) {
+      var ph = mod(t * 3 + hash(i, 91) % 100 / 100, 1), fx = h2(x + (hash(i, 93) % 6) + ph * (6 + n * 2));
+      var hgt = Math.max(0.5, (1 - ph) * (3 + n * 2 + hash(i, 95) % 3)), fy = h2(gy - 1 - hgt - (hash(i, 97) % 5));
+      g.fillStyle = cols[Math.min(3, Math.floor(ph * 4))];
+      g.globalAlpha = 0.95 - ph * 0.6; g.fillRect(fx, fy, 1, Math.max(0.5, h2(hgt * 0.6)));
+    }
+    g.globalAlpha = 1;
   };
   Scene.prototype.cheer = function (on) { this.player.hop = !!on; this.draw(); };
 
@@ -486,7 +534,7 @@
         var f = (frame + i) % 2;
         this.actor(who[i], qx, gy, 1 + f, true, f);
       }
-      this.actor("player", ppx, gy, 1 + frame, true, frame);
+      this.actor(this.skin, ppx, gy, 1 + frame, true, frame);
     } else {
       var pl = this.player;
       var hop = pl.hop && !this.reduced ? (Math.floor(t * 5) % 2 ? 3 : 0) : 0;
@@ -496,17 +544,16 @@
         var ghosts = this.fx >= 4 ? [[2, 0.34], [4.5, 0.2], [7, 0.12], [10, 0.06]] : [[1.5, 0.3], [3.5, 0.14]];
         for (var gi = ghosts.length - 1; gi >= 0; gi--) {
           var gf = (frame + gi + 1) % 2;
-          g.globalAlpha = ghosts[gi][1]; this.actor("player", h2(ppx + ghosts[gi][0]), gy - hop, 1 + gf, true, gf, true);
+          g.globalAlpha = ghosts[gi][1]; this.actor(this.skin, h2(ppx + ghosts[gi][0]), gy - hop, 1 + gf, true, gf, true);
         }
         g.globalAlpha = 1;
       }
-      if (vis) this.actor("player", ppx, gy - hop, pl.run ? 1 + frame : 0, pl.face < 0, pl.run ? frame : (hop ? 0 : bob));
+      // קומבו: להבות מפיקסלים מאחורי הרץ, יותר גבוהות ככל שהקומבו ארוך.
+      if (this.fire && pl.run && !this.reduced) this.drawFire(ppx + 11, gy, t);
+      if (vis) this.actor(this.skin, ppx, gy - hop, pl.run ? 1 + frame : 0, pl.face < 0, pl.run ? frame : (hop ? 0 : bob));
       else this.shadow(ppx, gy);
       var c = this.chaser;
-      if (c) {
-        this.actor(c.who, c.x + c.shake, gy, c.walk ? 1 + frame : 0, true, c.walk ? frame : 1 - bob);
-        if (c.mark) this.mark(c.mark, c.x + 3, gy - SH - 9);
-      }
+      if (c) this.drawChaser(c, gy, frame, bob, t);
     }
 
     // אבק מהריצה: פוף קטן שמתבהר ומתכווץ.
@@ -748,7 +795,7 @@
     if (!ghost) this.shadow(x, gy);
     this.ctx.drawImage(sprite(who, legs, flip), x - 0.5, gy - SH - (legs ? lift : 0) - 0.5, SW + 1, SH + 1);
   };
-  var GLYPHS = { "!": ["1", "1", "1", "0", "1"], "?": ["111", "001", "011", "000", "010"] };
+  var GLYPHS = { "!": ["1", "1", "1", "0", "1"], "?": ["111", "001", "011", "000", "010"], "♥": ["01010", "11111", "11111", "01110", "00100"] };
   Scene.prototype.mark = function (ch, x, y) {
     var g = this.ctx, gl = GLYPHS[ch];
     if (!gl || y < 0) return;
@@ -757,7 +804,7 @@
     g.fillStyle = P.ink; g.fillRect(x - 1, y - 1, w + 4, 9); g.fillRect(x + w / 2, y + 8, 2, 1);
     g.fillStyle = P.white; g.fillRect(x - 0.5, y - 0.5, w + 3, 8);
     g.fillStyle = P.fog; g.fillRect(x - 0.5, y + 7, w + 3, 0.5);
-    g.fillStyle = ch === "!" ? P.red : P.ink;
+    g.fillStyle = ch === "!" || ch === "♥" ? P.red : P.ink;
     for (var r = 0; r < gl.length; r++) for (var c = 0; c < w; c++) if (gl[r].charAt(c) === "1") g.fillRect(x + 1 + c, y + 1 + r, 1, 1);
   };
   Scene.prototype.prop = function (kind, x, gy, h) {

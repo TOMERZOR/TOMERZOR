@@ -20,7 +20,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="תירוצים">
 <link rel="preload" href="fonts/handjet-hebrew.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/retro.css?v=16">
+<link rel="stylesheet" href="css/retro.css?v=17">
 </head>
 <body>
 <div id="tz-app" class="tz-app">
@@ -36,6 +36,7 @@
       </div>
       <h1 class="tz-logo" aria-label="תירוצים"><span>ת</span><span>י</span><span>ר</span><span>ו</span><span>צ</span><span>י</span><span>ם</span></h1>
       <p class="tz-tagline tz-outline">כמה רחוק תברחו עם תירוץ טוב?</p>
+      <div class="tz-eod" id="tz-eod" hidden><span class="tz-eod-h">התירוץ של היום</span><span class="tz-eod-q" id="tz-eod-q"></span><span class="tz-eod-a" id="tz-eod-a"></span></div>
     </div>
     <div class="tz-title-ground">
       <p class="tz-daily tz-outline" id="tz-daily" aria-live="polite"></p>
@@ -43,6 +44,7 @@
       <button type="button" class="tz-btn tz-btn-plain tz-free" id="tz-free">משחק חופשי</button>
       <div class="tz-title-row">
         <p class="tz-best tz-outline" id="tz-best"></p>
+        <button type="button" class="tz-link tz-outline" id="tz-skin" hidden></button>
         <button type="button" class="tz-link tz-outline" id="tz-how">איך משחקים?</button>
       </div>
     </div>
@@ -59,9 +61,10 @@
       </div>
     </header>
     <div class="tz-stage" id="tz-stage" data-sky>
-      <div class="tz-banner" id="tz-banner" hidden><span class="tz-banner-tier" id="tz-banner-tier"></span><span class="tz-banner-sub" id="tz-banner-sub"></span><span class="tz-banner-bar" id="tz-banner-bar" hidden><i></i><i></i><i></i><i></i><i></i></span></div>
+      <div class="tz-banner" id="tz-banner" hidden><span class="tz-banner-tier" id="tz-banner-tier"></span><span class="tz-banner-sub" id="tz-banner-sub"></span><span class="tz-banner-pct" id="tz-banner-pct" hidden></span><span class="tz-combo" id="tz-combo" hidden></span><span class="tz-banner-bar" id="tz-banner-bar" hidden><i></i><i></i><i></i><i></i><i></i></span></div>
       <div class="tz-zone tz-outline" id="tz-zone" aria-live="polite"></div>
-      <div class="tz-lvl" id="tz-lvl" hidden aria-live="assertive"><span class="tz-lvl-top tz-outline">אזור חדש!</span><span class="tz-lvl-name" id="tz-lvl-name"></span><span class="tz-lvl-sub tz-outline" id="tz-lvl-sub"></span></div>
+      <div class="tz-heat" id="tz-heat" hidden><span class="tz-outline" id="tz-heat-label">הרודף מתקרב</span><span class="tz-heat-bar"><i></i><i></i><i></i><i></i></span></div>
+      <div class="tz-lvl" id="tz-lvl" hidden aria-live="assertive"><span class="tz-lvl-top tz-outline" id="tz-lvl-top">אזור חדש!</span><span class="tz-lvl-name" id="tz-lvl-name"></span><span class="tz-lvl-sub tz-outline" id="tz-lvl-sub"></span></div>
     </div>
     <div class="tz-panel">
       <div class="tz-box tz-dialog">
@@ -93,6 +96,9 @@
         <span class="tz-res-rank" id="tz-res-rank"></span>
         <span class="tz-res-best" id="tz-res-best"></span>
         <div class="tz-res-pips" id="tz-res-pips"></div>
+        <span class="tz-res-next" id="tz-res-next" hidden></span>
+        <span class="tz-res-unlock" id="tz-res-unlock" hidden></span>
+        <div class="tz-res-duel" id="tz-res-duel" hidden></div>
       </div>
       <div class="tz-res-actions">
         <button type="button" class="tz-btn tz-again" id="tz-again">עוד סבב</button>
@@ -124,11 +130,11 @@
     </div>
   </div>
 </div>
-<script src="js/config.js?v=16"></script>
-<script src="js/engine.js?v=16"></script>
-<script src="js/data.js?v=16"></script>
-<script src="js/sfx.js?v=16"></script>
-<script src="js/scene.js?v=16"></script>
-<script src="js/game.js?v=16"></script>
+<script src="js/config.js?v=17"></script>
+<script src="js/engine.js?v=17"></script>
+<script src="js/data.js?v=17"></script>
+<script src="js/sfx.js?v=17"></script>
+<script src="js/scene.js?v=17"></script>
+<script src="js/game.js?v=17"></script>
 </body>
 </html>

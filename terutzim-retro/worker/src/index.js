@@ -222,7 +222,8 @@ export async function judge({ req, answer, env, timeout = JUDGE_TIMEOUT_MS }) {
 /** Saves an accepted excuse in the learning store, after the answer is sent. Never fails the request. */
 function learnLater(env, ctx, request, id, answer, tier) {
   const store = learner(env);
-  if (!store) return;
+  // The deploy's sample verdicts (.github/workflows/terutzim-api.yml) are tests, not players: never learned.
+  if (!store || request.headers.get("x-terutzim-sample") === "1") return;
   // One excuse however it is worded: the store keeps the first wording and counts the others towards it.
   const key = canonKey(answer);
   if (!key) return;

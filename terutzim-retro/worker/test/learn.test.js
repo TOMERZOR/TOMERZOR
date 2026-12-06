@@ -79,9 +79,9 @@ function boundEnv(extra = {}) {
   const ns = { idFromName: (n) => n, get: () => ({ fetch: (url, init) => obj.fetch(new Request(url, init)) }) };
   return { ANTHROPIC_API_KEY: "k", ANTHROPIC_BASE_URL: baseURL, ALLOWED_ORIGINS: "*", LEARN: ns, LEARN_MIN_PLAYERS: "2", ...extra, _obj: obj };
 }
-async function judgeAs(env, ip, answer, id = "late") {
+async function judgeAs(env, ip, answer, id = "late", extra = {}) {
   const res = await worker.fetch(new Request("https://api.test/api/judge", {
-    method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": ip }, body: JSON.stringify({ id, answer }),
+    method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": ip, ...extra }, body: JSON.stringify({ id, answer }),
   }), env, {});
   return res.json();
 }
@@ -134,4 +134,12 @@ test("different wordings of one excuse are saved once, and count its players tog
   const got = (await learned(env)).body;
   assert.deepEqual(got.items, { late: [["פינגווין חסם לי את היציאה!", 5]] }, "one row, first wording, two players");
   assert.equal(env._obj.store.stats().excuses, 2);
+});
+
+test("the deploy's sample verdicts are not learned", async () => {
+  const env = boundEnv();
+  verdict = { verdict: "accept", level: 3 };
+  await judgeAs(env, "1.1.1.1", "תירוץ לבדיקה", "late", { "x-terutzim-sample": "1" });
+  await judgeAs(env, "2.2.2.2", "תירוץ לבדיקה", "late", { "x-terutzim-sample": "1" });
+  assert.equal(env._obj.store.stats().excuses, 0);
 });

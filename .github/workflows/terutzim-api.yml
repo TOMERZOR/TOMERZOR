@@ -94,7 +94,7 @@ jobs:
           while IFS='|' read -r want id answer; do
             body=$(jq -nc --arg i "$id" --arg a "$answer" '{id: $i, answer: $a}')
             out=$(curl -sS -w '\n%{time_total}' -X POST "$API_URL/api/judge" -H 'content-type: application/json' \
-              -H 'origin: capacitor://localhost' --data "$body")
+              -H 'origin: capacitor://localhost' -H 'x-terutzim-sample: 1' --data "$body")
             got=$(echo "$out" | sed '$d' | jq -r 'if .error then "error:" + .error elif .ok then "yes" else "no" end')
             what=$(echo "$out" | sed '$d' | jq -r 'if .ok then "level \(.tier) \"\(.label)\"" else (.why // .error // "-") end')
             if [ "$want" = yes ]; then yes_n=$((yes_n+1)); [ "$got" = yes ] && yes_ok=$((yes_ok+1)); else no_n=$((no_n+1)); [ "$got" = no ] && no_ok=$((no_ok+1)); fi

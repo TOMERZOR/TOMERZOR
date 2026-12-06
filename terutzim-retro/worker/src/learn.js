@@ -125,5 +125,6 @@ export class Learner {
 /** The single store instance, or null when learning is off or not bound. */
 export function learner(env) {
   if (!env.LEARN || env.TERUTZIM_LEARN === "off") return null;
-  return env.LEARN.get(env.LEARN.idFromName("all"));
+  // "v2": the first store ("all") also took the deploy's sample verdicts; it is left behind, empty of real players.
+  return env.LEARN.get(env.LEARN.idFromName("v2"));
 }

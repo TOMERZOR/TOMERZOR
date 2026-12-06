@@ -1,6 +1,7 @@
 // Writes src/requests.js from the game's database (../js/data.js): for every request its text, who demands the
-// excuse, and the excuses with their levels. The judge validates request ids against it and shows the list to the
-// model as its yardstick. Run after every change to js/data.js (the tests fail when the two are out of step):
+// excuse, and a sample of its excuses with their levels (the first PER_LEVEL of each level; the game's own list is
+// far longer and decides by itself whatever it recognises). The judge validates request ids against it and shows
+// the sample to the model as its yardstick. Run after every change to js/data.js (the tests fail when the two are out of step):
 //   node tools/build-requests.mjs
 import fs from "node:fs";
 import path from "node:path";
@@ -16,9 +17,15 @@ export function load() {
   return ctx.window.TR_REQUESTS;
 }
 
+export const PER_LEVEL = 7;
+
 export function compact(list) {
   const out = {};
-  for (const q of list) out[q.id] = { t: q.text, w: q.who, a: q.a.map((r) => [r[0], r[1]]) };
+  for (const q of list) {
+    const taken = [0, 0, 0, 0, 0, 0];
+    const a = q.a.filter((r) => taken[r[1]]++ < PER_LEVEL).map((r) => [r[0], r[1]]);
+    out[q.id] = { t: q.text, w: q.who, a };
+  }
   return out;
 }
 

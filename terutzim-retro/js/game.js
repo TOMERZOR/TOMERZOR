@@ -20,6 +20,9 @@
   if (params.still === "1") reduced = true;
 
   var REQUESTS = (window.TR_REQUESTS || []).map(E.prepare);
+  // תירוצים כלליים שמתקבלים בכל בקשה, ואוצר המילים של המאגר כולו (לתיקון שגיאות הקלדה).
+  E.setCommon(window.TR_COMMON || []);
+  E.learn(REQUESTS);
 
   var REACT = {
     1: ["שמעתי את זה אלף פעם.", "זה הכי טוב שיש לך?", "קלאסי. ומשעמם.", "כולם אומרים את זה."],
@@ -315,14 +318,23 @@
     if (phase !== "ask") return;
     var text = input.value.trim();
     if (!text) return;
+    decide(text, false);
+  }
+  // לכל תירוץ ניקוד משלו. המאגר גדול ומתקן שגיאות הקלדה, והוא פוסק לבד ומיד כשהוא מכיר את הטקסט (res.whole).
+  // טקסט שרובו זר למאגר ורק מזכיר מילה ממנו הוא תירוץ אחר, והשופט נותן לו רמה משלו.
+  // כשאין שופט (בלי רשת, מכסה, תקלה) המאגר פוסק גם לפי מה שמצא, כדי שהמשחק ימשיך לעבוד.
+  // מחזיר false אם התירוץ לא התקבל ואין את מי לשאול.
+  function decide(text, last) {
     var res = E.judge(q, text);
-    if (res.ok) { accept(res, text); return; }
-    if (canAsk(text)) { askJudge(text, false); return; }
-    reject();
+    if (res.ok && res.whole) { accept(res, text); return true; }
+    if (canAsk(text)) { askJudge(text, last, res.ok ? res : null); return true; }
+    if (res.ok) { accept(res, text); return true; }
+    if (!last) reject();
+    return false;
   }
 
   // ---------- השופט ----------
-  // תירוץ שלא במאגר נשלח לשופט (שרת קטן עם AI) שמחליט אם זה תירוץ לבקשה הזו ובאיזו רמה.
+  // תירוץ שהמאגר לא מכיר נשלח לשופט (שרת קטן עם AI) שמחליט אם זה תירוץ לבקשה הזו ובאיזו רמה.
   // בלי שרת, בלי רשת או כשהוא לא עונה בזמן: המשחק ממשיך לעבוד עם המאגר בלבד.
   var API = ((window.TR_CONFIG || {}).apiBase || "").replace(/\/+$/, "");
   if (params.api != null) API = params.api.replace(/\/+$/, "");
@@ -347,9 +359,10 @@
   }
   function fromJudge(v) {
     var tier = Math.max(1, Math.min(5, Math.round(+v.tier) || 1)), t = E.TIERS[tier];
-    return { ok: true, tier: tier, points: t.points, tierName: t.name, label: String(v.label || "").slice(0, 40) };
+    return { ok: true, tier: tier, points: t.points, tierName: t.name };
   }
-  function askJudge(text, last) {
+  // fallback: מה שהמאגר מצא בתוך הטקסט. משתמשים בו רק אם השופט לא ענה.
+  function askJudge(text, last, fallback) {
     var key = judgeKey(text), token = ++judgeToken, mine = q;
     function done(v) {
       if (token !== judgeToken || phase !== "judge" || q !== mine) return;
@@ -357,7 +370,8 @@
       var waited = performance.now() - judgeAt;
       deadline += waited; previewEnd += waited;
       phase = "ask";
-      if (v && v.ok) { var r = fromJudge(v); if (!r.label) r.label = text.slice(0, 40); accept(r, text); }
+      if (v && v.ok) accept(fromJudge(v), text);
+      else if (!v && fallback) accept(fallback, text);
       else if (last) timeUp(true);
       else {
         reject(v ? (WHY[v.why] ? pick(WHY[v.why]) : null) : pick(NOJUDGE));
@@ -434,12 +448,14 @@
   function accept(res, text) {
     phase = "reveal"; revealAt = performance.now();
     stopTimer();
-    results.push({ q: q, text: text, tier: res.tier, points: res.points, label: res.label });
+    // התירוץ מוצג במילים של השחקן, לא בניסוח של המאגר.
+    var shown = text.length > 40 ? text.slice(0, 39).trim() + "…" : text;
+    results.push({ q: q, text: text, tier: res.tier, points: res.points, label: shown });
     var from = score; score += res.points;
     setPip(idx, res.tier);
     S.play(res.tier >= 4 ? "rank" : "ok");
     S.haptic("ok" + res.tier);
-    showBanner(res.tier, res.tierName + "!", "״" + res.label + "״ · " + ltr("+" + num(res.points * 10)) + " מ׳");
+    showBanner(res.tier, res.tierName + "!", "״" + shown + "״ · " + ltr("+" + num(res.points * 10)) + " מ׳");
     say(pick(REACT[res.tier]), "tz-say-good");
     countUp($("tz-dist"), from, score, 700);
     scene.escape(res.points);
@@ -451,11 +467,7 @@
     if (phase !== "ask") return;
     // תירוץ שהוקלד ולא נשלח נבדק ברגע האחרון, גם אצל השופט.
     var text = input.value.trim();
-    if (text) {
-      var res = E.judge(q, text);
-      if (res.ok) { accept(res, text); return; }
-      if (asked !== true && canAsk(text)) { askJudge(text, true); return; }
-    }
+    if (text && asked !== true && decide(text, true)) return;
     phase = "reveal"; revealAt = performance.now();
     stopTimer();
     $("tz-timer-fill").style.width = "0%"; $("tz-secs").textContent = num(0);
@@ -532,8 +544,8 @@
   form.addEventListener("submit", function (e) { e.preventDefault(); submit(); focusInput(); });
   input.addEventListener("input", function () {
     if (phase === "judge") return;
-    if (phase !== "ask") { input.value = ""; return; }
-    S.play("type");
+    // בלי צליל הקלדה: הוסר לבקשת הבעלים.
+    if (phase !== "ask") input.value = "";
   });
   $("tz-stage").addEventListener("click", function () {
     if (paused) return;

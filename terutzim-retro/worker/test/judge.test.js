@@ -31,7 +31,7 @@ after(() => server.close());
 beforeEach(() => { seen.length = 0; status = 200; delete globalThis.caches; });
 
 function message(verdict, stopReason = "end_turn") {
-  const text = typeof verdict === "string" ? verdict : JSON.stringify({ note: "n", match: 0, level: 1, label: "", ...verdict });
+  const text = typeof verdict === "string" ? verdict : JSON.stringify({ note: "n", level: 1, ...verdict });
   return {
     id: "msg_1", type: "message", role: "assistant", model: "claude-haiku-5-5",
     content: verdict === null ? [] : [{ type: "text", text }], stop_reason: stopReason, stop_sequence: null,
@@ -74,11 +74,11 @@ test("the request list is in step with the game's database", () => {
   assert.ok(Object.keys(REQUESTS).length > 100);
 });
 
-test("an accepted excuse comes back with the model's level and a cleaned label", async () => {
-  reply = message({ verdict: "accept", level: 4, label: "״יונה גנבה לי את המפתחות״." });
-  const r = await ask({ id: "late", answer: "יונה גנבה לי את המפתחות של האוטו" });
+test("an accepted excuse comes back with the model's level and the player's own words", async () => {
+  reply = message({ verdict: "accept", level: 4 });
+  const r = await ask({ id: "late", answer: "״יונה גנבה לי את המפתחות של האוטו״." });
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body, { ok: true, tier: 4, label: "יונה גנבה לי את המפתחות" });
+  assert.deepEqual(r.body, { ok: true, tier: 4, label: "יונה גנבה לי את המפתחות של האוטו" });
   assert.equal(r.headers.get("access-control-allow-origin"), SITE);
 });
 
@@ -100,17 +100,18 @@ test("the model sees the request, the list with levels, and the player's text as
   assert.ok(JSON.stringify(seen[0].headers).includes("test-key"), "the key is sent");
 });
 
-test("the same idea as a list item takes the list's level and wording", async () => {
+test("an excuse is never renamed or levelled as a list item, whatever the model adds", async () => {
   reply = message({ verdict: "accept", match: 2, level: 5, label: "משהו אחר" });
   const r = await ask({ id: "late", answer: "הסתובבתי שעה ולא היה איפה להחנות" });
-  assert.deepEqual(r.body, { ok: true, tier: late.a[1][1], label: late.a[1][0] });
+  assert.deepEqual(r.body, { ok: true, tier: 5, label: "הסתובבתי שעה ולא היה איפה להחנות" });
+  assert.ok(!SYSTEM_PROMPT.includes('"match"') && !SYSTEM_PROMPT.includes('"label"'));
 });
 
-test("levels are kept between 1 and 5, and a missing label falls back to the player's text", async () => {
-  reply = message({ verdict: "accept", level: 9, label: "  " });
+test("levels are kept between 1 and 5, and a long text is shortened", async () => {
+  reply = message({ verdict: "accept", level: 9 });
   assert.deepEqual((await ask({ id: "late", answer: "דרקון" })).body, { ok: true, tier: 5, label: "דרקון" });
-  reply = message({ verdict: "accept", level: 0, match: 99, label: "x".repeat(80) });
-  const r = (await ask({ id: "late", answer: "דרקון ירוק" })).body;
+  reply = message({ verdict: "accept", level: 0 });
+  const r = (await ask({ id: "late", answer: "דרקון ירוק " + "ו".repeat(45) })).body;
   assert.equal(r.tier, 1);
   assert.equal(r.label.length, 40);
 });
@@ -233,7 +234,7 @@ test("helpers", () => {
   assert.equal(keyText("הַפְּקָקִים!!  של  הבוקר"), "הפקקימ של הבוקר");
   assert.equal(keyText("Traffic JAM"), "traffic jam");
   assert.equal(verdictOf(late, "x", null), null);
-  assert.equal(verdictOf(late, "x", { verdict: "accept", match: 1.5, level: "3", label: "" }).tier, 3);
+  assert.equal(verdictOf(late, "x", { verdict: "accept", level: "3" }).tier, 3);
   assert.ok(userMessage(late, "שלום").includes("<player_text>\nשלום\n</player_text>"));
   for (const q of Object.values(REQUESTS)) assert.ok(!userMessage(q, "x").includes("someone"), "every 'who' has a description");
 });

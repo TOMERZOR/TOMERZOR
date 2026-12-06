@@ -83,6 +83,8 @@ jobs:
         if: steps.secrets.outputs.ready == 'true'
         # Real verdicts in the log, to read how the live judge rules after each deploy (never fails the job).
         # Each line: what a sensible judge should do (yes = accept, no = turn down), the request id, the player's text.
+        # Some lines come in pairs, a list item and the same subject with a story added: the second should get a
+        # higher level than the first, because every excuse is levelled for what it says.
         # The log marks every line RIGHT or WRONG and ends with the two totals.
         continue-on-error: true
         env:
@@ -132,6 +134,12 @@ jobs:
           yes|classic-n7|החתול אכל אותו
           yes|work-n1|התינוק לא נתן לי לישון כל הלילה
           yes|school-n5|השיעור היה משעמם
+          yes|late|פקקים
+          yes|late|נתקעתי בפקק כי גמל ברח מהספארי ורץ על הכביש
+          yes|late|האוטו לא הניע
+          yes|late|האוטו לא הניע כי חתול נרדם לי בתוך המנוע
+          yes|homework|הכלב אכל את המחברת
+          yes|homework|הכלב אכל את המחברת ואז הקיא אותה על המורה המחליפה
           no|late|אסדגכעיחל
           no|late|כגדכגדכ דגכדגכ
           no|late|שלום מה נשמע

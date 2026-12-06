@@ -1,11 +1,12 @@
 // Terutzim judge API (Cloudflare Worker). Routes:
 //   GET  /api/health   what this deployment can do
 //   POST /api/judge    {id, answer} -> {ok: true, tier: 1-5, label} | {ok: false, why?}
+//                      label is the player's own text, shortened (the first app build shows it; newer ones ignore it).
 //                      id: a request id from the game's database. answer: what the player typed (60 characters at most).
 //                      why: "gibberish" | "unrelated" | "not_excuse" | "rude".
 //
-// The game asks only about excuses its own list did not recognise, and keeps working from that list whenever this API
-// says no, is slow or is missing. The request id must be one of the game's own (src/requests.js), so the API cannot be
+// The game scores by itself whatever its own large list recognises (with typo correction) and asks here about the
+// rest: a text the list does not know, or knows only a word of. So every excuse gets a level of its own. It keeps working from that list whenever this API is slow or missing. The request id must be one of the game's own (src/requests.js), so the API cannot be
 // used to put arbitrary questions to the model.
 //
 // Bindings: ANTHROPIC_API_KEY (secret). Optional: TERUTZIM_KV (KV namespace that counts the daily limits),
@@ -27,7 +28,7 @@ const DAY = 60 * 60 * 24;
 // The game gives up on the API after 7 seconds.
 const JUDGE_TIMEOUT_MS = 6000;
 // Raise this when the code that shapes a verdict changes and the prompt text does not, so old verdicts leave the cache.
-const PIPELINE = "1";
+const PIPELINE = "3";
 
 const VERDICT_SCHEMA = {
   type: "object",
@@ -35,11 +36,9 @@ const VERDICT_SCHEMA = {
   properties: {
     note: { type: "string", description: "Up to ten words in English: what the text claims, or why it fails." },
     verdict: { type: "string", enum: ["accept", ...WHY] },
-    match: { type: "integer", description: "The number of the list item that says the same thing, or 0." },
     level: { type: "integer", description: "Rarity, 1 to 5. For a rejected text, 1." },
-    label: { type: "string", description: "A Hebrew label of one to four words for an accepted excuse, otherwise empty." },
   },
-  required: ["note", "verdict", "match", "level", "label"],
+  required: ["note", "verdict", "level"],
   additionalProperties: false,
 };
 
@@ -109,11 +108,9 @@ function cleanLabel(value) {
 export function verdictOf(req, answer, v) {
   if (!v || typeof v.verdict !== "string") return null;
   if (v.verdict !== "accept") return WHY.includes(v.verdict) ? { ok: false, why: v.verdict } : null;
-  const match = Number.isInteger(v.match) ? v.match : 0;
-  // The same idea as an item on the game's list: the list's own level and wording are used.
-  if (match >= 1 && match <= req.a.length) return { ok: true, tier: req.a[match - 1][1], label: req.a[match - 1][0], matched: true };
+  // Every excuse is levelled for what it says and named in the player's own words, never as the nearest list item.
   const tier = Math.max(1, Math.min(5, Math.round(Number(v.level)) || 1));
-  return { ok: true, tier, label: cleanLabel(v.label) || answer.slice(0, LABEL_CHARS) };
+  return { ok: true, tier, label: cleanLabel(answer) || answer.slice(0, LABEL_CHARS) };
 }
 
 let versionMemo = null;
@@ -260,7 +257,7 @@ async function handleJudge(request, env, cors, ctx) {
   // One line per verdict for cost and quality tracking (wrangler tail / Workers logs). Counts only, never the text.
   console.log(JSON.stringify({
     event: "judge", id, chars: answer.length, model: res.model, refused: Boolean(res.refused),
-    ok: v ? v.ok : null, tier: v && v.ok ? v.tier : undefined, matched: v && v.ok ? Boolean(v.matched) : undefined, why: v && !v.ok ? v.why : undefined,
+    ok: v ? v.ok : null, tier: v && v.ok ? v.tier : undefined, why: v && !v.ok ? v.why : undefined,
     input_tokens: res.usage.input_tokens, output_tokens: res.usage.output_tokens, cache_read: res.usage.cache_read_input_tokens,
     ms: Date.now() - started,
   }));

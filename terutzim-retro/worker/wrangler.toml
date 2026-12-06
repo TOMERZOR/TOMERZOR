@@ -1,7 +1,7 @@
 # Terutzim judge API. Deployed by .github/workflows/terutzim-api.yml (it uses the same repository secrets as the
 # ArsLate API); by hand: `npx wrangler deploy`, then `npx wrangler secret put ANTHROPIC_API_KEY`.
 name = "terutzim-api"
-main = "src/index.js"
+main = "src/worker.js"
 compatibility_date = "2026-10-01"
 compatibility_flags = ["nodejs_compat"]
 
@@ -21,6 +21,11 @@ APP_ORIGINS = "capacitor://localhost"
 # Judged excuses per day over all visitors together: a ceiling on what one day can cost. 0 = no ceiling.
 GLOBAL_DAILY_LIMIT = "10000"
 
+# Learning (src/learn.js): every excuse the judge accepts is saved, and the game downloads those that at least
+# LEARN_MIN_PLAYERS different players gave. "off" stops saving and serving without a new game build.
+TERUTZIM_LEARN = "on"
+LEARN_MIN_PLAYERS = "2"
+
 # The daily limits are counted in a KV namespace that the deploy workflow creates and binds (tools/ensure-kv.mjs).
 # The API key is a secret, never put it in this file:
 #   npx wrangler secret put ANTHROPIC_API_KEY
@@ -28,3 +33,12 @@ GLOBAL_DAILY_LIMIT = "10000"
 [[kv_namespaces]]
 binding = "TERUTZIM_KV"
 id = "09a56142d17049619a4e109d10cacdfe"
+
+# The learning store: a Durable Object with SQLite storage (free plan; no extra token permission or setup step).
+[[durable_objects.bindings]]
+name = "LEARN"
+class_name = "Learner"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Learner"]

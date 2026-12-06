@@ -219,7 +219,7 @@ test("health reports what the deployment can do", async () => {
   const res = await worker.fetch(new Request("https://api.test/api/health"), env({ DAILY_LIMIT: "600", DAILY_LIMIT_WEB: "300", GLOBAL_DAILY_LIMIT: "10000" }), {});
   assert.deepEqual(await res.json(), {
     ok: true, ai: true, model: "claude-haiku-5-5", requests: Object.keys(REQUESTS).length, limits: false,
-    daily_limit: 600, daily_limit_web: 300, global_daily_limit: 10000,
+    daily_limit: 600, daily_limit_web: 300, global_daily_limit: 10000, learning: false, learned: null,
   });
   const off = await worker.fetch(new Request("https://api.test/api/health"), env({ TERUTZIM_JUDGE: "off" }), {});
   assert.equal((await off.json()).ai, false);

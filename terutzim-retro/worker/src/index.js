@@ -4,6 +4,8 @@
 //                      label is the player's own text, shortened (the first app build shows it; newer ones ignore it).
 //                      id: a request id from the game's database. answer: what the player typed (60 characters at most).
 //                      why: "gibberish" | "unrelated" | "not_excuse" | "rude".
+//   GET  /api/learned  {ok: true, items: {id: [[text, tier], ...]}, count} excuses the judge accepted that at least
+//                      LEARN_MIN_PLAYERS different players gave (src/learn.js). The game adds them to its own list.
 //
 // The game scores by itself whatever its own large list recognises (with typo correction) and asks here about the
 // rest: a text the list does not know, or knows only a word of. So every excuse gets a level of its own. It keeps working from that list whenever this API is slow or missing. The request id must be one of the game's own (src/requests.js), so the API cannot be
@@ -13,12 +15,14 @@
 // ALLOWED_ORIGINS, TERUTZIM_JUDGE ("on" / "off"), TERUTZIM_MODEL, TERUTZIM_EFFORT, DAILY_LIMIT, DAILY_LIMIT_WEB,
 // APP_ORIGINS, GLOBAL_DAILY_LIMIT, QUOTA_STEP.
 //
-// What a player typed is sent to the model and is never stored or logged here: the verdict cache is keyed by a hash
-// of the text, and the log line holds only counts.
+// What a player typed is sent to the model. An excuse the judge ACCEPTS is saved (src/learn.js: the text, its level,
+// and how many different players gave it, counted by a hash of the IP), so the game's list learns from players.
+// A rejected text is never saved. Nothing a player typed is written to the log: the log line holds only counts.
 
 import Anthropic from "@anthropic-ai/sdk";
 import { SYSTEM_PROMPT, userMessage } from "./prompt.js";
 import { REQUESTS } from "./requests.js";
+import { learner, LEARN_TEXT_MAX } from "./learn.js";
 
 export const DEFAULT_MODEL = "claude-haiku-5-5";
 export const MAX_CHARS = 60;
@@ -134,11 +138,11 @@ async function cacheGet(url) {
     return null;
   }
 }
-async function cachePut(url, value) {
+async function cachePut(url, value, maxAge = 30 * DAY) {
   try {
     if (!cacheStore()) return;
     await cacheStore().put(new Request(url), new Response(JSON.stringify(value), {
-      headers: { "content-type": "application/json", "cache-control": `public, max-age=${30 * DAY}` },
+      headers: { "content-type": "application/json", "cache-control": `public, max-age=${maxAge}` },
     }));
   } catch (e) {}
 }
@@ -215,6 +219,39 @@ export async function judge({ req, answer, env, timeout = JUDGE_TIMEOUT_MS }) {
   return { ...base, verdict: verdictOf(req, answer, parsed) };
 }
 
+/** Saves an accepted excuse in the learning store, after the answer is sent. Never fails the request. */
+function learnLater(env, ctx, request, id, answer, key, tier) {
+  const store = learner(env);
+  if (!store) return;
+  const saving = (async () => {
+    const who = (await sha256("terutzim-player|" + clientIp(request))).slice(0, 16);
+    const body = JSON.stringify({ rid: id, k: key, text: answer.slice(0, LEARN_TEXT_MAX), tier, who });
+    await store.fetch("https://learn/record", { method: "POST", headers: { "content-type": "application/json" }, body });
+  })().catch((e) => console.log(JSON.stringify({ event: "learn", failed: (e && e.name) || "error" })));
+  if (ctx && ctx.waitUntil) ctx.waitUntil(saving);
+  return saving;
+}
+
+function learnMin(env) { return Math.max(1, parseInt(env.LEARN_MIN_PLAYERS || "2", 10) || 2); }
+
+/** The learned list, served from the data centre's cache for a few minutes so the store is asked rarely. */
+async function handleLearned(env, cors) {
+  const store = learner(env);
+  if (!store) return json({ ok: true, items: {}, count: 0 }, 200, cors);
+  const url = `https://learned.terutzim.invalid/v1/${learnMin(env)}`;
+  let data = await cacheGet(url);
+  if (!data) {
+    const res = await store.fetch(`https://learn/list?min=${learnMin(env)}`);
+    if (!res.ok) return json({ error: "learn_failed" }, 502, cors);
+    data = await res.json();
+    await cachePut(url, data, 5 * 60);
+  }
+  return new Response(JSON.stringify({ ok: true, ...data }), {
+    status: 200,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=300", ...cors },
+  });
+}
+
 async function handleJudge(request, env, cors, ctx) {
   if (!judgeOn(env)) return json({ error: "not_configured" }, 503, cors);
   // JSON only: a text/plain body would skip the browser's CORS preflight.
@@ -240,7 +277,10 @@ async function handleJudge(request, env, cors, ctx) {
 
   const cacheUrl = `https://verdicts.terutzim.invalid/${await version(env)}/${encodeURIComponent(id)}/${await sha256(key)}`;
   const hit = await cacheGet(cacheUrl);
-  if (hit && typeof hit.ok === "boolean") return json({ ...hit, cached: true }, 200, cors);
+  if (hit && typeof hit.ok === "boolean") {
+    if (hit.ok) learnLater(env, ctx, request, id, answer, key, hit.tier);
+    return json({ ...hit, cached: true }, 200, cors);
+  }
 
   const refusal = await takeQuota(env, request);
   if (refusal) return json({ error: refusal }, 429, cors);
@@ -266,8 +306,9 @@ async function handleJudge(request, env, cors, ctx) {
   if (!v) return json({ error: "judge_failed" }, 502, cors);
   const out = v.ok ? { ok: true, tier: v.tier, label: v.label } : { ok: false, why: v.why };
   const saving = cachePut(cacheUrl, out);
+  const learning = v.ok ? learnLater(env, ctx, request, id, answer, key, v.tier) : null;
   if (ctx && ctx.waitUntil) ctx.waitUntil(saving);
-  else await saving;
+  else await Promise.all([saving, learning]);
   return json(out, 200, cors);
 }
 
@@ -289,12 +330,15 @@ export default {
             daily_limit: dailyLimit(env, "app") || null,
             daily_limit_web: dailyLimit(env, "web") || null,
             global_daily_limit: parseInt(env.GLOBAL_DAILY_LIMIT || "0", 10) || null,
+            learning: Boolean(learner(env)),
+            learned: learner(env) ? await learner(env).fetch("https://learn/stats").then((r) => r.json()).catch(() => null) : null,
           },
           200,
           cors,
         );
       }
       if (pathname === "/api/judge" && request.method === "POST") return await handleJudge(request, env, cors, ctx);
+      if (pathname === "/api/learned" && request.method === "GET") return await handleLearned(env, cors);
       return json({ error: "not_found" }, 404, cors);
     } catch (err) {
       console.error("request failed", err && err.message);

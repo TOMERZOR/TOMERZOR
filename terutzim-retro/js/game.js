@@ -407,6 +407,56 @@
   var API = ((window.TR_CONFIG || {}).apiBase || "").replace(/\/+$/, "");
   if (params.api != null) API = params.api.replace(/\/+$/, "");
   var JUDGE_MS = 7000;
+
+  // ---------- מאגר שלומד ----------
+  // כל תירוץ שהשופט אישר נשמר בשרת. תירוצים שכמה שחקנים שונים כבר נתנו יורדים לכאן ונכנסים למאגר של הבקשה,
+  // כך שהשחקן הבא שיקליד אותם (גם עם שגיאת הקלדה או בסדר מילים אחר) מקבל ניקוד מיד, בלי לחכות לשופט.
+  // הרשימה נשמרת במכשיר ומתרעננת לכל היותר פעם ב-10 דקות; בלי רשת משחקים עם מה שנשמר.
+  var LEARN_KEY = "terutzim-retro/learned", LEARN_FRESH = 10 * 60 * 1000, learnedCount = 0;
+  var byId = {};
+  REQUESTS.forEach(function (r) { byId[r.id] = r; });
+  function addLearned(items) {
+    if (!items || typeof items !== "object") return;
+    Object.keys(items).forEach(function (id) {
+      var r = byId[id], list = items[id];
+      if (!r || !Array.isArray(list)) return;
+      var have = r._learned || (Object.defineProperty(r, "_learned", { value: {}, enumerable: false }), r._learned);
+      var rows = [];
+      list.slice(0, 400).forEach(function (it) {
+        if (!Array.isArray(it) || typeof it[0] !== "string") return;
+        var text = it[0].trim().slice(0, 60), tier = Math.round(+it[1]);
+        var key = E.norm(text);
+        if (!key || !(tier >= 1 && tier <= 5) || have[key]) return;
+        // מה שהמאגר כבר מכיר במלואו לא נכנס פעמיים.
+        var known = E.judge(r, text);
+        if (known.ok && known.whole) return;
+        have[key] = true;
+        rows.push([text, tier, []]);
+      });
+      if (!rows.length) return;
+      r.a = r.a.concat(rows);   // אינדקס חדש ייבנה בפעם הבאה שהבקשה עולה
+      E.learn(rows);
+      learnedCount += rows.length;
+    });
+  }
+  function loadLearned() {
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(LEARN_KEY) || "null"); } catch (e) {}
+    if (saved && saved.items) addLearned(saved.items);
+    if (!API || navigator.onLine === false || (saved && Date.now() - (saved.at || 0) < LEARN_FRESH)) return;
+    var ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var stop = setTimeout(function () { if (ctl) ctl.abort(); }, 8000);
+    fetch(API + "/api/learned", ctl ? { signal: ctl.signal } : {})
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (data) {
+        clearTimeout(stop);
+        if (!data || data.ok !== true || !data.items || typeof data.items !== "object") return;
+        addLearned(data.items);
+        try { localStorage.setItem(LEARN_KEY, JSON.stringify({ at: Date.now(), items: data.items })); } catch (e) {}
+      })
+      .catch(function () { clearTimeout(stop); });
+  }
+  loadLearned();
   // השופט נכבה עד סוף הביקור אם הוא הודיע שהמכסה היומית נגמרה, או אם נכשל פעמיים ברצף.
   var judgeOff = false, judgeFails = 0;
   var WAIT = ["רגע, חושב על זה…", "מממ, תן לי שנייה…", "בודק את הסיפור שלך…"];
@@ -728,6 +778,6 @@
   // לבדיקות אוטומטיות.
   window.__tz = {
     scene: scene, state: function () { return state; },
-    info: function () { return { daily: daily, paused: paused, api: API, left: Math.max(0, deadline - Math.max(performance.now(), previewEnd)), phase: phase, idx: idx, score: score, q: q && { id: q.id, text: q.text, a: q.a }, results: results.map(function (r) { return { tier: r.tier, points: r.points }; }) }; }
+    info: function () { return { learned: learnedCount, daily: daily, paused: paused, api: API, left: Math.max(0, deadline - Math.max(performance.now(), previewEnd)), phase: phase, idx: idx, score: score, q: q && { id: q.id, text: q.text, a: q.a }, results: results.map(function (r) { return { tier: r.tier, points: r.points }; }) }; }
   };
 })();

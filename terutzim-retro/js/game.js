@@ -197,7 +197,8 @@
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function pick(list) { return list[Math.floor(Math.random() * list.length)]; }
   // בפונט, הספרה 0 מגיעה עם נקודה באמצע ונראית כמו 8. האות O נראית בו כמו אפס נקי.
-  function num(n) { return String(typeof n === "number" ? n.toLocaleString("he-IL") : n).replace(/0/g, "O"); }
+  // the pixel font draws 0 as a letter O, so in right-to-left text "2,OOO" would flip to "OOO,2": keep such numbers left-to-right
+  function num(n) { var s = String(typeof n === "number" ? n.toLocaleString("he-IL") : n).replace(/0/g, "O"); return s.indexOf(",") >= 0 ? ltr(s) : s; }
   function ltr(s) { return "\u2066" + s + "\u2069"; }
   function meters(points) { return ltr(num(points * 10)) + " מ׳"; }
   function fixZeros(node) {

@@ -291,7 +291,7 @@
   function show(name) {
     current = name;
     Object.keys(screens).forEach(function (k) { screens[k].hidden = k !== name; });
-    if (name !== "home") { canvas.style.transition = crt.style.transition = "none"; canvas.style.transform = ""; crt.style.transform = ""; }
+    if (name !== "home") { stopSlide(); canvas.style.transition = crt.style.transition = "none"; canvas.style.transform = ""; crt.style.transform = ""; }
     layout();
     if (name === "home") placePages(false);
   }
@@ -334,6 +334,7 @@
     dragX = 0;
     show("home");
     onPage();
+    warmPages();
   }
   // אחרי היומי הכפתור הגדול עובר למשחק חופשי, ומעליו התוצאה של היום והזמן עד האתגר הבא.
   var dailyIv = null;
@@ -1234,24 +1235,92 @@
   var PAGES = ["board", "profile", "lobby", "shop", "modes"], LOBBY = 2, page = LOBBY, dragX = 0;
   var pagesEl = $("tz-pages"), navBtns = Array.prototype.slice.call(document.querySelectorAll(".tz-nav-btn"));
   function pageW() { return screens.home.clientWidth || app.clientWidth || 360; }
-  function placePages(anim) {
-    var w = pageW(), x = -page * w + dragX, lx = (LOBBY - page) * w + dragX;
-    var tr = anim && !reduced ? "transform 0.34s cubic-bezier(.2,.8,.2,1)" : "none";
-    pagesEl.style.transition = tr;
+  var pagesX = null, slide = null, pageEls = Array.prototype.slice.call(pagesEl.children);
+  function markNav() {
+    navBtns.forEach(function (b, i) { var on = i === page; b.classList.toggle("tz-nav-on", on); b.setAttribute("aria-current", on ? "page" : "false"); });
+  }
+  // מזיז את כל העמודים, ואת השמיים של הבית יחד עם עמוד הבית.
+  function setX(x) {
+    pagesX = x;
+    var lx = x + LOBBY * pageW();
     pagesEl.style.transform = "translate3d(" + x + "px,0,0)";
-    // השמיים של הבית זזים יחד עם עמוד הבית.
-    canvas.style.transition = crt.style.transition = tr;
     canvas.style.transform = "translateX(-50%) translateX(" + lx + "px)";
     crt.style.transform = "translateX(" + lx + "px)";
-    navBtns.forEach(function (b, i) { var on = i === page; b.classList.toggle("tz-nav-on", on); b.setAttribute("aria-current", on ? "page" : "false"); });
+  }
+  function placePages(anim) {
+    var to = -page * pageW() + dragX;
+    pagesEl.style.transition = canvas.style.transition = crt.style.transition = "none";
+    markNav();
+    if (!anim || reduced || pagesX == null || Math.abs(to - pagesX) < 1) { stopSlide(); setX(to); return; }
+    startSlide(to);
+  }
+  // ההחלקה זזה פריים אחרי פריים מכאן, ולא כמעבר של CSS. מעבר של CSS באייפון מתחיל לספור זמן מיד,
+  // אבל הציור של העמוד החדש לוקח רגע, אז ההתחלה שלו "נבלעה" והעמוד הופיע כבר כמעט במקום: זו הייתה התקיעה.
+  // כאן כל פריים מתקדם לכל היותר בפריים אחד, גם אם הוא הגיע באיחור, כך שרואים את כל התנועה מההתחלה.
+  // טשטוש תנועה: לפי המהירות האמיתית בכל פריים, רק על העמודים שבדרך (ועל השמיים של הבית אם הם בדרך).
+  function startSlide(to) {
+    stopSlide();
+    var w = pageW(), from = pagesX, dist = to - from, span = Math.abs(dist) / w;
+    var dur = 230 + 130 * Math.min(1, span) + 45 * Math.max(0, Math.min(3, span - 1));
+    var a = Math.max(0, Math.min(page, Math.round(-from / w))), b = Math.min(PAGES.length - 1, Math.max(page, Math.round(-from / w)));
+    var blurEls = pageEls.slice(a, b + 1);
+    if (blurEls.length && a <= LOBBY && b >= LOBBY) blurEls.push(canvas);
+    var t = 0, last = null, prev = from;
+    var s = slide = { els: blurEls, raf: 0 };
+    function step(now) {
+      if (slide !== s) return;
+      var dt = last == null ? 0 : Math.min(now - last, 20);
+      last = now; t += dt;
+      var p = Math.min(1, t / dur), e = 1 - Math.pow(1 - p, 3), x = from + dist * e;
+      setX(x);
+      var v = dt ? Math.abs(x - prev) / dt * 16.7 : 0;   // פיקסלים לפריים (של 60 בשנייה)
+      prev = x;
+      var bl = p < 1 ? Math.min(6, Math.max(0, (v - 8) * 0.09)) : 0;
+      blurEls.forEach(function (el) { el.style.filter = bl > 0.4 ? "blur(" + bl.toFixed(1) + "px)" : ""; });
+      if (p < 1) s.raf = requestAnimationFrame(step); else slide = null;
+    }
+    s.raf = requestAnimationFrame(step);
+  }
+  function stopSlide() {
+    if (!slide) return;
+    cancelAnimationFrame(slide.raf);
+    slide.els.forEach(function (el) { el.style.filter = ""; });
+    slide = null;
+  }
+  // קודם מציירים את העמוד החדש (עוד מחוץ למסך) ומחשבים את הפריסה שלו, ורק אז מתחילים להחליק.
+  function slideNext() {
+    void pagesEl.offsetWidth;
+    placePages(true);
+  }
+  // פעם אחת אחרי הפתיחה, כשהטלפון פנוי: מציירים את החנות, הפרופיל והמשימות מראש. הביקור הראשון בכל עמוד
+  // היה כבד (פריסה ועיצוב טקסט של כל העמוד בפעם הראשונה), ועכשיו העבודה הזאת נעשית בזמן שעוד מסתכלים על הבית.
+  var warmed = false;
+  function warmPages() {
+    if (warmed) return;
+    warmed = true;
+    var jobs = [["shop", renderShop], ["profile", renderProfile], ["modes", renderModes]];
+    var idle = window.requestIdleCallback || function (f) { return setTimeout(f, 120); };
+    (function next() {
+      if (!jobs.length) return;
+      idle(function () {
+        var job = jobs.shift();
+        // עמוד שכבר פתוח מצויר בלאו הכי; ובזמן משחק לא נוגעים בבית.
+        if (current === "home" && PAGES[page] !== job[0]) {
+          try { job[1](); void pagesEl.offsetHeight; } catch (e) {}
+        }
+        setTimeout(next, 60);
+      }, { timeout: 1500 });
+    })();
   }
   function setPage(name, anim) {
     var i = PAGES.indexOf(name);
     if (i < 0) return;
     var changed = i !== page;
     page = i; dragX = 0;
-    placePages(anim !== false);
-    if (changed) onPage();
+    if (!changed || anim === false || reduced) { placePages(anim !== false); if (changed) onPage(); return; }
+    markNav();
+    onPage();
+    slideNext();
   }
   function onPage() {
     var name = PAGES[page];
@@ -1263,12 +1332,17 @@
     renderNav();
   }
   navBtns.forEach(function (b) {
-    b.innerHTML = '<i class="tz-nav-ic">' + icon("nav_" + b.getAttribute("data-go")) + "</i>" + b.innerHTML.replace("<i></i>", "") + '<b class="tz-dot" hidden></b>';
+    // בחנות הסימן הוא "!" בפינה של האריח, והוא קופץ יחד איתו.
+    var shop = b.getAttribute("data-go") === "shop";
+    b.innerHTML = '<i class="tz-nav-ic">' + icon("nav_" + b.getAttribute("data-go")) + (shop ? '<b class="tz-dot tz-bang" hidden>' + pix(["w", "w", "w", ".", "w"], { w: "#ffffff" }) + "</b>" : "") + "</i>" +
+      b.innerHTML.replace("<i></i>", "") + (shop ? "" : '<b class="tz-dot" hidden></b>');
     b.addEventListener("click", function () { S.unlock(); S.play("next"); S.haptic("tap"); setPage(b.getAttribute("data-go")); });
   });
+  // "!" על החנות כשיש בה משהו בחינם: התיבה היומית, או פרס בכרטיס העונה שעוד לא נאסף.
   function renderNav() {
-    var shop = navBtns[3].querySelector(".tz-dot");
-    shop.hidden = !(chestReady() || passClaimable() > 0);
+    var gift = chestReady() || passClaimable() > 0;
+    navBtns[3].querySelector(".tz-dot").hidden = !gift;
+    navBtns[3].setAttribute("aria-label", gift ? "חנות, יש מתנה בחינם" : "חנות");
   }
   // החלקה: אחרי 12 פיקסלים לצד (ולא למטה) העמודים נגררים עם האצבע.
   var sw = null, swipedAt = 0;
@@ -1300,8 +1374,9 @@
     go = Math.max(0, Math.min(PAGES.length - 1, go));
     var changed = go !== page;
     page = go; dragX = 0;
-    placePages(true);
-    if (changed) { S.haptic("tap"); onPage(); }
+    if (!changed) { placePages(true); return; }
+    S.haptic("tap"); markNav(); onPage();
+    slideNext();
   }
   pagesEl.addEventListener("pointerup", swipeEnd);
   pagesEl.addEventListener("pointercancel", swipeEnd);

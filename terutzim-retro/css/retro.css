@@ -361,17 +361,29 @@ body { font-family: "Handjet", "Arial Hebrew", "Noto Sans Hebrew", Arial, sans-s
 .tz-nav-on { color: var(--yellow); }
 .tz-nav-on::before { content: ""; position: absolute; top: -6px; left: 24%; right: 24%; height: 4px; background: var(--yellow); }
 .tz-nav-on .tz-nav-ic { transform: translateY(-2px); }
-/* החנות בולטת: אריח צהוב שקופץ מעל הסרגל, עם נצנוץ. */
+/* החנות בולטת: אריח צהוב באותו גובה כמו שאר הסרגל, שקופץ כל כמה שניות (מתכווץ, קופץ, נוחת ונמעך),
+   עם נצנוץ. כשיש בחנות משהו בחינם, "!" אדום בפינה העליונה של האריח קופץ איתו ומתנדנד. */
 .tz-nav-shop span { color: var(--yellow); }
-.tz-nav-shop .tz-nav-ic { width: 48px; height: 40px; margin-top: -16px; background: var(--yellow); color: var(--ink); box-shadow: 0 0 0 3px var(--ink), inset 0 -5px 0 0 var(--amber), inset 0 3px 0 0 #fff0c4; animation: tz-shop-hop 2.4s steps(1) infinite; }
-.tz-nav-shop .tz-nav-ic { position: relative; }
-.tz-nav-shop .tz-nav-ic::after { content: ""; position: absolute; top: -5px; right: -7px; width: 6px; height: 6px; background: var(--paper); box-shadow: 0 0 0 2px var(--ink); animation: tz-spark 2.4s steps(1) infinite; }
+.tz-nav-shop .tz-nav-ic { position: relative; background: var(--yellow); color: var(--ink); box-shadow: 0 0 0 3px var(--ink), inset 0 -4px 0 0 var(--amber), inset 0 3px 0 0 #fff0c4; transform-origin: 50% 100%; animation: tz-nav-hop 2.6s infinite; }
+.tz-nav-shop .tz-nav-ic svg { width: 24px; height: 24px; }
+.tz-nav-shop .tz-nav-ic::after { content: ""; position: absolute; top: -6px; left: -7px; width: 6px; height: 6px; background: var(--paper); box-shadow: 0 0 0 2px var(--ink); animation: tz-spark 2.6s steps(1) infinite; }
 .tz-nav-shop.tz-nav-on::before { display: none; }
-.tz-nav-shop.tz-nav-on .tz-nav-ic { background: var(--paper); box-shadow: 0 0 0 3px var(--ink), 0 0 0 6px var(--yellow), inset 0 -5px 0 0 var(--shade); }
+.tz-nav-shop.tz-nav-on .tz-nav-ic { background: var(--paper); box-shadow: 0 0 0 3px var(--ink), 0 0 0 6px var(--yellow), inset 0 -4px 0 0 var(--shade); animation: none; }
+.tz-nav-shop.tz-nav-on .tz-nav-ic::after { display: none; }
+@keyframes tz-nav-hop {
+  0%, 66% { transform: translateY(0) scale(1, 1); animation-timing-function: ease-out; }
+  71% { transform: translateY(1px) scale(1.1, 0.86); animation-timing-function: ease-out; }
+  79% { transform: translateY(-11px) scale(0.94, 1.08); animation-timing-function: ease-in; }
+  86% { transform: translateY(0) scale(1.12, 0.86); animation-timing-function: ease-out; }
+  91% { transform: translateY(-3px) scale(0.98, 1.02); animation-timing-function: ease-in; }
+  96%, 100% { transform: translateY(0) scale(1, 1); }
+}
 @keyframes tz-shop-hop { 0%, 78% { transform: translateY(0); } 82% { transform: translateY(-5px); } 88% { transform: translateY(0); } 92% { transform: translateY(-2px); } }
 @keyframes tz-spark { 0%, 40% { opacity: 0; } 41%, 52% { opacity: 1; } 53%, 100% { opacity: 0; } }
 .tz-nav-btn .tz-dot { width: 14px; height: 14px; top: -4px; left: calc(50% - 26px); }
-.tz-nav-shop .tz-dot { top: -20px; left: calc(50% - 30px); }
+.tz-nav-shop .tz-bang { top: -11px; left: auto; right: -11px; width: 17px; height: 19px; transform-origin: 50% 100%; animation: tz-bang 2.6s infinite; }
+.tz-nav-shop .tz-bang svg { width: 3px; height: 13px; display: block; }
+@keyframes tz-bang { 0%, 20% { transform: rotate(0); } 24% { transform: rotate(-14deg); } 30% { transform: rotate(12deg); } 36% { transform: rotate(-8deg); } 42%, 100% { transform: rotate(0); } }
 
 /* בית: הדמות שלך בגדול, עומדת על האדמה ונושמת. */
 .tz-pg-lobby { background: none; }
@@ -587,5 +599,5 @@ body { font-family: "Handjet", "Arial Hebrew", "Noto Sans Hebrew", Arial, sans-s
 }
 @media (max-height: 600px) { .tz-hero-pic { height: min(24vh, 150px); } .tz-logo-sm { font-size: min(14vw, 64px); } }
 @media (prefers-reduced-motion: reduce) {
-  .tz-hero-pic, .tz-hero-shadow, .tz-car-pic, .tz-nav-shop .tz-nav-ic, .tz-nav-shop .tz-nav-ic::after, .tz-chest-ready .tz-cc-ic, .tz-pass-has, .tz-can, .tz-flash, .tz-chest-shake { animation: none !important; }
+  .tz-hero-pic, .tz-hero-shadow, .tz-car-pic, .tz-nav-shop .tz-nav-ic, .tz-nav-shop .tz-nav-ic::after, .tz-nav-shop .tz-bang,.tz-chest-ready .tz-cc-ic, .tz-pass-has, .tz-can, .tz-flash, .tz-chest-shake { animation: none !important; }
 }

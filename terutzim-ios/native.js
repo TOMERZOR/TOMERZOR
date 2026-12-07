@@ -38,5 +38,77 @@
     finish: function (tid) { return Store.finish({ transactionId: String(tid) }); },
     onTx: function (cb) { Store.addListener("transaction", cb); }
   } : null;
-  window.TRNative = { keyboard: !!P.Keyboard, store: store, haptic: function (kind) { (MOVES[kind] || MOVES.tap)(); } };
+  // פרסומות וידאו עם פרס (AdMob Rewarded), אותו תוסף ואותה גרסה כמו ב-arslate-ios (@capacitor-community/admob).
+  // ה-SDK עולה רק בשימוש הראשון (כמו בערסלייט), אף פעם לא בפתיחת האפליקציה. בלי בקשת מעקב (ATT):
+  // מבקשים פרסומות לא מותאמות אישית (npa). כל כישלון נגמר ב-false או ב-{status:"failed"}, אף פעם לא בשגיאה.
+  //   TRNative.ads.ready(maxWaitMs = 10000) → Promise<boolean>   ה-SDK עלה וסרטון טעון (0 = רק לבדוק מה המצב עכשיו)
+  //   TRNative.ads.showRewarded() → Promise<{status}>   "rewarded" = צפה וקיבל פרס (אחרי שסגר את הסרטון),
+  //                                                     "closed" = סגר לפני הפרס, "failed" = לא היה מה להציג
+  // ===== AdMob ids: Google's PUBLIC TEST rewarded unit. Replace with the real ids from AdMob before release. =====
+  // (the App ID is GADApplicationIdentifier in ios/App/App/Info.plist; test mode switches off by itself with a real id)
+  var ADMOB_REWARDED_ID = "ca-app-pub-3940256099942544/1712485313";
+  var ADS_TESTING = ADMOB_REWARDED_ID.indexOf("ca-app-pub-3940256099942544/") === 0;
+  var Ad = P.AdMob, adsInit = null, adLoad = null, adShowing = false, adClosedCb = null;
+  function settle(p, ms) {                                    // never rejects; false if it takes longer than ms
+    return new Promise(function (res) {
+      var t = setTimeout(function () { res(false); }, ms);
+      Promise.resolve(p).then(function (v) { clearTimeout(t); res(v); }, function () { clearTimeout(t); res(false); });
+    });
+  }
+  function adClosed() { var f = adClosedCb; adClosedCb = null; if (f) f(true); }
+  function adsStart() {
+    if (adsInit) return adsInit;
+    if (!Ad) return Promise.resolve(false);
+    adsInit = (async function () {
+      try {
+        var info = null;
+        try {                                                 // GDPR (Google UMP), כמו בערסלייט
+          info = await Ad.requestConsentInfo();
+          if (info && info.isConsentFormAvailable && info.status === "REQUIRED") info = await Ad.showConsentForm();
+        } catch (e) { info = null; }                          // אין טופס מוגדר ב-AdMob או אין רשת: לא חוסמים
+        if (info && info.canRequestAds === false) { adsInit = null; return false; }
+        await Ad.initialize({ initializeForTesting: ADS_TESTING });
+        try { Ad.addListener("onRewardedVideoAdDismissed", adClosed); Ad.addListener("onRewardedVideoAdFailedToShow", adClosed); } catch (e) {}
+        return true;
+      } catch (e) { adsInit = null; return false; }           // ננסה שוב בפעם הבאה
+    })();
+    return adsInit;
+  }
+  function adPreload() {
+    if (adLoad) return adLoad;
+    var p = adsStart().then(function (ok) {
+      return ok && Ad.prepareRewardVideoAd({ adId: ADMOB_REWARDED_ID, isTesting: ADS_TESTING, npa: true }).then(function () { return true; });
+    }).catch(function () { return false; });
+    adLoad = p;
+    p.then(function (ok) { if (!ok && adLoad === p) adLoad = null; });
+    return p;
+  }
+  var ads = {
+    ready: function (maxWaitMs) {
+      try { return settle(adPreload(), maxWaitMs == null ? 10000 : maxWaitMs).then(function (v) { return v === true; }); }
+      catch (e) { return Promise.resolve(false); }
+    },
+    showRewarded: function () {
+      if (adShowing) return Promise.resolve({ status: "failed" });
+      adShowing = true;
+      var run;
+      try {
+        run = settle(adPreload(), 15000).then(function (ok) {
+          if (!ok) return "failed";
+          adLoad = null;                                      // this ad is used up
+          var closed = new Promise(function (res) { adClosedCb = res; });
+          return Ad.showRewardVideoAd().then(function () {
+            // the reward comes while the ad is still on screen: answer only after the player closes it
+            return settle(closed, 120000).then(function () { return "rewarded"; });
+          }, function (e) { return e && e.code === "REWARDED_AD_CANCELLED" ? "closed" : "failed"; });
+        });
+      } catch (e) { run = Promise.resolve("failed"); }
+      return run.catch(function () { return "failed"; }).then(function (status) {
+        adShowing = false; adClosedCb = null;
+        setTimeout(adPreload, 1000);                          // the next ad loads right away
+        return { status: status };
+      });
+    }
+  };
+  window.TRNative = { keyboard: !!P.Keyboard, store: store, ads: ads, haptic: function (kind) { (MOVES[kind] || MOVES.tap)(); } };
 })();

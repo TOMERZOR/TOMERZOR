@@ -20,7 +20,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="תירוצים">
 <link rel="preload" href="fonts/handjet-hebrew.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/retro.css?v=20">
+<link rel="stylesheet" href="css/retro.css?v=21">
 </head>
 <body>
 <div id="tz-app" class="tz-app">
@@ -33,7 +33,10 @@
       <div class="tz-topbar">
         <button type="button" class="tz-icon-btn" id="tz-mute" aria-label="צלילים"></button>
         <button type="button" class="tz-wallet" id="tz-wallet" data-wallet aria-label="מטבעות ויהלומים: לחנות"></button>
-        <button type="button" class="tz-icon-btn" id="tz-crt-btn" aria-label="אפקט מסך ישן"></button>
+        <div class="tz-topbar-end">
+          <button type="button" class="tz-icon-btn tz-gift-btn" id="tz-gift-btn" aria-label="פרסים יומיים ומשימות"></button>
+          <button type="button" class="tz-icon-btn" id="tz-crt-btn" aria-label="אפקט מסך ישן"></button>
+        </div>
       </div>
       <h1 class="tz-logo" aria-label="תירוצים"><span>ת</span><span>י</span><span>ר</span><span>ו</span><span>צ</span><span>י</span><span>ם</span></h1>
       <p class="tz-tagline tz-outline">כמה רחוק תברחו עם תירוץ טוב?</p>
@@ -146,6 +149,20 @@
     </div>
   </div>
 
+  <!-- פרסים יומיים -->
+  <div class="tz-sheet" id="tz-gift-sheet" hidden>
+    <div class="tz-box tz-sheet-box tz-gift-box" role="dialog" aria-labelledby="tz-gift-h">
+      <h2 id="tz-gift-h">פרסים יומיים</h2>
+      <div class="tz-chest-days" id="tz-chest-days"></div>
+      <p class="tz-chest-note" id="tz-chest-note" aria-live="polite"></p>
+      <button type="button" class="tz-btn tz-chest-go" id="tz-chest-go"></button>
+      <h3 class="tz-gift-sub">משימות היום</h3>
+      <div class="tz-missions" id="tz-missions"></div>
+      <p class="tz-gift-fine">משימות חדשות כל יום בחצות. הפרס נכנס ברגע שמסיימים.</p>
+      <button type="button" class="tz-btn tz-btn-plain" id="tz-gift-close">סגירה</button>
+    </div>
+  </div>
+
   <!-- איך משחקים -->
   <div class="tz-sheet" id="tz-sheet" hidden>
     <div class="tz-box tz-sheet-box" role="dialog" aria-labelledby="tz-sheet-h">
@@ -158,11 +175,11 @@
     </div>
   </div>
 </div>
-<script src="js/config.js?v=20"></script>
-<script src="js/engine.js?v=20"></script>
-<script src="js/data.js?v=20"></script>
-<script src="js/sfx.js?v=20"></script>
-<script src="js/scene.js?v=20"></script>
-<script src="js/game.js?v=20"></script>
+<script src="js/config.js?v=21"></script>
+<script src="js/engine.js?v=21"></script>
+<script src="js/data.js?v=21"></script>
+<script src="js/sfx.js?v=21"></script>
+<script src="js/scene.js?v=21"></script>
+<script src="js/game.js?v=21"></script>
 </body>
 </html>

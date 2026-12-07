@@ -111,6 +111,15 @@
     step2: function () { tone(494, ctx.currentTime, 0.09, 0.22, "square"); },
     step3: function () { tone(587, ctx.currentTime, 0.09, 0.24, "square"); },
     step4: function () { tone(740, ctx.currentTime, 0.1, 0.26, "square"); },
+    // מטבע: שני צלילים קצרים, נמוך ואז גבוה.
+    coin: function () { var t = ctx.currentTime; tone(988, t, 0.06, 0.16, "square"); tone(1319, t + 0.06, 0.16, 0.16, "square"); },
+    // תיבה נפתחת: רעש קצר של מכסה, ואז ארפג'ו נוצץ.
+    chest: function () {
+      var t = ctx.currentTime;
+      click(t, 0.05, 0.5, 600); tone(196, t, 0.08, 0.18, "square", 262);
+      [784, 988, 1175, 1568, 1976].forEach(function (f, i) { tone(f, t + 0.12 + i * 0.05, 0.07, 0.15, "square"); });
+      tone(1568, t + 0.4, 0.3, 0.12, "triangle");
+    },
     // עלייה לאזור חדש: ארפג'ו "פאואר-אפ" מהיר שמטפס שלוש פעמים, ואקורד בסוף
     levelup: function () {
       arp([262, 330, 392, 523, 330, 392, 523, 659, 392, 523, 659, 784, 1047], 0.045, 0.22);

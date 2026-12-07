@@ -541,7 +541,8 @@ body { font-family: "Handjet", "Arial Hebrew", "Noto Sans Hebrew", Arial, sans-s
 .tz-mode-info small { color: var(--fog); }
 .tz-mode-info .tz-mode-ic { background: var(--red); color: var(--paper); }
 .tz-mode-info:active { transform: none; }
-.tz-pg-modes .tz-sec-h { margin-top: 22px; }
+.tz-pg-modes .tz-eod { margin-bottom: 22px; }
+.tz-pg-modes .tz-mode-info { margin-top: 6px; }
 .tz-how-btn { display: block; width: calc(100% - 8px); margin-top: 18px; font-size: 26px; }
 
 /* פרופיל */

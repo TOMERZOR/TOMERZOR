@@ -116,6 +116,84 @@
       over: { 2: ".xxxxxxxxxx.", 10: "...ccccyc...", 12: ".sxccccccxs.", 13: ".sxccccccxs.", 16: "..pxp..pxp.." }
     }
   };
+  // ---------- סקינים מהחנות ----------
+  // נקנים במטבעות (shop: "coins") או ביהלומים ("gems"). אותה תבנית 12×19 כמו כל הדמויות.
+  var SHOP_SKINS = {
+    ninja: {
+      name: "נינג׳ה",
+      pal: { h: P.ink, s: P.skin2, c: P.ink, p: P.ink, b: P.dusk, x: P.red },
+      over: { 3: "xxxxxxxxxxx.", 4: "x.hssssssss.", 6: ".hhhhhhhhhh.", 7: ".hhhhhhhhhh.", 8: "..hhhhhhhh..", 9: "..hhhhhhhh..",
+        12: ".cccccccccc.", 13: ".cccccccccc.", 14: "..xxxxxxxx.." }
+    },
+    chef: {
+      name: "השף",
+      pal: { h: P.white, s: P.skin1, c: P.white, p: P.dusk, b: P.ink, x: P.red, m: P.brown },
+      over: { 0: "..hhhhhhhh..", 1: ".hhhhhhhhhh.", 2: "..hhhhhhhh..", 3: ".mmmsssssss.", 4: ".mmssssssss.", 5: ".mmsswkswks.",
+        6: ".mmssssssss.", 7: ".msssssssss.", 8: "..ssmmmmmss.", 10: "...cxxxxc...", 11: "..cccckccc..", 12: ".scccckcccs.", 13: ".scccckcccs." }
+    },
+    pirate: {
+      name: "הפיראט",
+      pal: { h: P.red, s: P.skin2, c: P.white, p: P.brown, b: P.ink, x: P.navy, y: P.yellow, m: P.ink },
+      over: { 2: "hhhhhhhhhhh.", 3: "hhmmsssssss.", 4: ".mmssssssss.", 5: ".mmsswkskkk.", 6: ".mmssssssks.", 8: ".mssmmnnmms.",
+        9: "..mmmmmmmm..", 11: "..xxxxxxxx..", 13: ".sxxxxxxxxs.", 14: "..kkkykkkk.." }
+    },
+    robot: {
+      name: "הרובוט",
+      pal: { h: P.slate, s: P.fog, c: P.slate, p: P.dusk, b: P.ink, x: P.red, y: P.cyan },
+      over: { 0: ".....x......", 1: "..hhhhhhhh..", 2: ".hhhhhhhhhh.", 3: ".hssssssssh.", 4: ".hssssssssh.", 5: ".hssyyssyysh",
+        6: ".hssssssssh.", 7: ".hsskkkkksh.", 8: ".hssssssssh.", 9: "..hhhhhhhh..", 11: "..ccyxyccc..", 12: ".hccyyyycch.", 13: ".hccccccccch" }
+    },
+    alien: {
+      name: "החייזר",
+      pal: { h: P.green, s: P.lime, c: P.fog, p: P.slate, b: P.ink, x: P.yellow },
+      over: { 0: "..x.....x...", 1: "...h...h....", 2: "..ssssssss..", 3: ".ssssssssss.", 4: ".ssssssssss.", 5: ".sssswksswks",
+        6: ".sssskksskks", 7: ".ssssssssss.", 8: "..sssssnnss." }
+    },
+    dino: {
+      name: "הדינוזאור",
+      pal: { h: P.green, s: P.skin2, c: P.green, p: P.green, b: P.olive2, y: P.yellow },
+      over: { 0: "...y.y.y....", 1: "..hhhhhhhh..", 2: ".hhhhhhhhhhh", 3: ".hhwhwhwhwhh", 11: "..ccyyyycc..", 12: ".cccyyyyccc.",
+        13: "ccccyyyyccc.", 14: "c.cccccccc.." }
+    },
+    wizard: {
+      name: "הקוסם",
+      pal: { h: P.white, s: P.skin1, c: P.navy, p: P.navy, b: P.plum, x: P.blue, y: P.yellow, m: P.white },
+      over: { 0: ".......x....", 1: "......xxx...", 2: ".....xxyxx..", 3: "xxxxxxxxxxx.", 4: ".hhssssssss.", 7: ".hssmmmmmms.", 8: "..smmmmmmm..", 9: "..mmmmmmmm..",
+        12: ".scccyccccs.", 14: "..ccccccyc..", 15: "..cccccccc.." }
+    },
+    astronaut: {
+      name: "האסטרונאוט",
+      pal: { h: P.white, s: P.skin2, c: P.white, p: P.white, b: P.slate, x: P.red, y: P.cyan },
+      over: { 0: "..hhhhhhhh..", 1: ".hhhhhhhhhh.", 2: "hhhhhhhhhhhh", 3: "hhyyyyyyyyhh", 4: "hhysssssssyh", 5: "hhysswkswkyh",
+        6: "hhyssssnnsyh", 7: "hhyyyyyyyyhh", 8: "hhhhhhhhhhhh", 9: ".hhhhhhhhhh.", 11: "..ccccxxcc..", 12: ".cccccccccc.", 13: ".cccyyccccc." }
+    },
+    king: {
+      name: "המלך",
+      pal: { h: P.brown, s: P.skin2, c: P.red, p: P.plum, b: P.ink, x: P.red, y: P.yellow, g: P.lilac },
+      over: { 0: "..y..y..y...", 1: "..yyyyyyyy..", 2: ".hyxyyxyyyh.", 10: "...wwwwww...", 11: "g.cccccccc..", 12: "gsccccccccs.",
+        13: "gscccyccccs.", 14: "g.yyyyyyyy.." }
+    },
+    hero: {
+      name: "סופר-תירוצן",
+      shop: "gems",
+      pal: { h: P.ink, s: P.skin2, c: P.blue, p: P.blue, b: P.red, x: P.red, y: P.yellow, k: P.ink },
+      over: { 4: ".hhkkkkkkkk.", 5: ".hhkkwkkwkk.", 10: "x..cccccc...", 11: "xxcccyyccc..", 12: "xsccccyyccs.", 13: "xsccccccccs.",
+        14: "x.yyyyyyyy.." }
+    },
+    neon: {
+      name: "ניאון",
+      shop: "gems",
+      pal: { h: P.pink, s: P.cyan, c: P.ink, p: P.ink, b: P.pink, x: P.lime, k: P.ink },
+      over: { 11: "..cxxxxxxc..", 12: ".sccxccxccs.", 13: ".sccxxxxccs.", 15: "..pxxxxxxp.." }
+    },
+    gold: {
+      name: "פסל זהב",
+      shop: "gems",
+      pal: { h: "#e8a33a", s: P.yellow, c: "#e8a33a", p: "#c98a2c", b: "#a36d1c", x: P.white, n: "#a36d1c", w: P.white, k: "#7a4f12" },
+      over: { 0: "...x........" }
+    }
+  };
+  Object.keys(SHOP_SKINS).forEach(function (k) { CHARS[k] = SHOP_SKINS[k]; });
   var SW = 12, SH = 19;
   var BASE_PAL = { w: P.white, k: P.ink, n: P.mouth };
 
@@ -1026,5 +1104,5 @@
     g.fillStyle = "rgba(148,176,194,0.08)"; g.fillRect(0, gy - 1, W, 1);
   };
 
-  root.TRScene = { Scene: Scene, CHARS: CHARS, PALETTE: P, sprite: sprite, SW: SW, SH: SH };
+  root.TRScene = { Scene: Scene, CHARS: CHARS, SHOP_SKINS: SHOP_SKINS, PALETTE: P, sprite: sprite, SW: SW, SH: SH };
 })(window);

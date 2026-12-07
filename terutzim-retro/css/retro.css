@@ -272,3 +272,71 @@ body { font-family: "Handjet", "Arial Hebrew", "Noto Sans Hebrew", Arial, sans-s
 .tz-short .tz-help { top: -20px; }
 .tz-short .tz-help-btn { height: 26px; font-size: 18px; }
 @media (max-width: 360px) { .tz-help { left: 56px; gap: 5px; } .tz-help-btn { padding: 0 5px 2px; font-size: 18px; } }
+/* ---------- מטבעות, יהלומים וחנות ---------- */
+.tz-px { display: block; height: 18px; width: auto; flex: 0 0 auto; }
+.tz-wallet { font: inherit; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px 2px; margin: 0; border: 0; border-radius: 0; background: var(--ink); color: var(--paper); cursor: pointer; box-shadow: inset 0 0 0 2px #333c57, inset 0 2px 0 2px #3d4766; }
+.tz-wallet-static { cursor: default; }
+.tz-w { display: flex; align-items: center; gap: 5px; font-size: 24px; font-weight: 900; direction: ltr; }
+.tz-w-c b { color: var(--yellow); }
+.tz-w-g b { color: var(--cyan, #73eff7); }
+.tz-shop-link { color: var(--yellow); }
+/* מחיר על כפתורי העזר */
+.tz-help-btn { position: relative; }
+.tz-cost { position: absolute; top: -15px; left: -3px; display: flex; align-items: center; gap: 2px; font-style: normal; font-size: 15px; font-weight: 900; line-height: 1; color: var(--yellow); background: var(--ink); padding: 1px 4px 2px 3px; direction: ltr; pointer-events: none; }
+.tz-cost .tz-px { height: 11px; }
+.tz-poor .tz-cost { color: var(--orange); }
+.tz-help-btn:disabled .tz-cost { display: none; }
+/* תוצאות: כמה מטבעות הרווחת */
+.tz-res-coins { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; margin-top: 6px; font-size: 20px; font-weight: 800; color: var(--slate); }
+.tz-res-coins .tz-px { height: 20px; }
+.tz-res-coins-n { font-size: 30px; font-weight: 900; color: var(--amber, #e09a4a); direction: ltr; }
+/* מסך החנות */
+.tz-shop-sky { flex: 0 0 auto; height: 150px; position: relative; display: flex; flex-direction: column; }
+.tz-shop-head { margin: 0; align-self: center; font-size: 38px; font-weight: 900; color: var(--yellow); }
+.tz-back svg { width: 22px; height: 22px; }
+.tz-shop-panel { flex: 1 1 auto; min-height: 0; overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; padding: 8px 8px calc(14px + env(safe-area-inset-bottom)); }
+.tz-tabs { display: flex; gap: 6px; margin: 4px 4px 6px; }
+.tz-tab { flex: 1 1 0; font: inherit; font-size: 24px; font-weight: 900; height: 44px; margin: 0; border: 0; border-radius: 0; cursor: pointer; background: var(--ink); color: var(--fog); box-shadow: inset 0 0 0 2px #333c57; }
+.tz-tab-on { background: var(--yellow); color: var(--ink); box-shadow: 0 0 0 3px var(--ink), inset 0 -4px 0 0 var(--amber); }
+.tz-shop-note { margin: 2px 6px 6px; min-height: 1.1em; font-size: 20px; font-weight: 800; text-align: center; }
+.tz-shop-skins { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 4px; }
+.tz-skin-card { font: inherit; position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px 6px; margin: 0; border: 0; border-radius: 0; cursor: pointer; background: var(--paper); color: var(--ink);
+  box-shadow: 0 0 0 3px var(--ink), inset 0 -4px 0 0 var(--shade); }
+.tz-skin-pic { width: 52px; height: auto; image-rendering: pixelated; image-rendering: crisp-edges; image-rendering: pixelated; }
+.tz-skin-name { font-size: 19px; font-weight: 900; line-height: 1; }
+.tz-skin-foot { min-height: 22px; display: flex; align-items: center; font-size: 18px; font-weight: 800; color: var(--slate); }
+.tz-price { display: flex; align-items: center; gap: 4px; direction: ltr; color: var(--ink); font-size: 20px; font-weight: 900; }
+.tz-price .tz-px { height: 15px; }
+.tz-premium { background: #e8f9ff; box-shadow: 0 0 0 3px var(--ink), inset 0 -4px 0 0 var(--sky); }
+.tz-wearing { background: var(--yellow); box-shadow: 0 0 0 3px var(--ink), inset 0 -4px 0 0 var(--amber); }
+.tz-wearing .tz-skin-foot { color: var(--ink); }
+.tz-locked .tz-skin-pic { filter: brightness(0) opacity(0.35); }
+.tz-locked .tz-skin-foot { font-size: 15px; }
+.tz-confirm { background: var(--green); box-shadow: 0 0 0 3px var(--ink), inset 0 -4px 0 0 var(--teal, #257179); }
+.tz-confirm .tz-skin-foot, .tz-confirm .tz-pack-buy { color: var(--paper); }
+/* חבילות */
+.tz-shop-coins, .tz-shop-gems { display: flex; flex-direction: column; gap: 12px; padding: 4px 6px; }
+.tz-pack { font: inherit; position: relative; display: flex; align-items: center; gap: 10px; min-height: 66px; padding: 8px 12px; margin: 0; border: 0; border-radius: 0; cursor: pointer; text-align: right; background: var(--paper); color: var(--ink);
+  box-shadow: 0 0 0 3px var(--ink), inset 0 -5px 0 0 var(--shade); }
+.tz-pile { flex: 0 0 64px; display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 1px; direction: ltr; }
+.tz-pile .tz-px { height: 16px; }
+.tz-pile-4 .tz-px, .tz-pile-5 .tz-px, .tz-pile-6 .tz-px { height: 14px; }
+.tz-pack-mid { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; }
+.tz-pack-amt { font-size: 28px; font-weight: 900; line-height: 1; white-space: nowrap; }
+.tz-pack-coins .tz-pack-amt { flex: 1 1 auto; }
+.tz-pack-sub { display: flex; align-items: center; gap: 8px; margin-top: 3px; flex-wrap: wrap; }
+.tz-pack-worth { display: flex; align-items: center; gap: 3px; font-size: 18px; font-weight: 700; color: var(--slate); white-space: nowrap; }
+.tz-pack-worth .tz-px { height: 13px; }
+.tz-cur { font-family: "Arial Hebrew", Arial, sans-serif; font-weight: 700; font-size: 0.8em; }
+.tz-bonus { flex: 0 0 auto; font-size: 17px; font-weight: 900; color: var(--paper); background: var(--red); padding: 1px 6px 3px; transform: rotate(-3deg); white-space: nowrap; }
+.tz-pack-buy { flex: 0 0 auto; display: flex; align-items: center; gap: 4px; min-width: 78px; justify-content: center; font-size: 24px; font-weight: 900; background: var(--yellow); padding: 6px 8px 9px; box-shadow: 0 0 0 3px var(--ink), inset 0 -4px 0 0 var(--amber); direction: ltr; }
+.tz-pack-buy .tz-px { height: 16px; }
+.tz-ribbon { position: absolute; top: -13px; right: 10px; font-size: 17px; font-weight: 900; background: var(--ink); color: var(--yellow); padding: 1px 8px 3px; }
+.tz-best-pick { background: #fff6dd; box-shadow: 0 0 0 4px var(--yellow), 0 0 0 7px var(--ink), inset 0 -5px 0 0 var(--amber); transform: scale(1.03); margin: 4px 0; }
+.tz-best-pick .tz-ribbon { background: var(--red); color: var(--paper); }
+.tz-gems-lead { margin: 0 4px 6px; font-size: 20px; font-weight: 700; color: var(--paper); }
+.tz-gems-fine { margin: 6px 4px 0; font-size: 16px; font-weight: 700; color: var(--paper); opacity: 0.8; text-align: center; }
+.tz-toast { position: absolute; top: calc(60px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 9; display: flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 22px; font-weight: 900; background: var(--ink); color: var(--yellow); padding: 6px 12px 8px; box-shadow: 0 0 0 3px var(--yellow); }
+.tz-toast[hidden] { display: none; }
+@media (max-width: 360px) { .tz-w { font-size: 20px; } .tz-wallet { gap: 6px; padding: 0 6px 2px; } .tz-pack-amt { font-size: 24px; } .tz-pile { flex-basis: 50px; } .tz-skin-pic { width: 44px; } }
+@media (max-width: 360px) { .tz-title-row .tz-link, .tz-title-row .tz-best { font-size: 20px; } }

@@ -20,7 +20,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="תירוצים">
 <link rel="preload" href="fonts/handjet-hebrew.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/retro.css?v=19">
+<link rel="stylesheet" href="css/retro.css?v=20">
 </head>
 <body>
 <div id="tz-app" class="tz-app">
@@ -32,6 +32,7 @@
     <div class="tz-title-sky" data-sky>
       <div class="tz-topbar">
         <button type="button" class="tz-icon-btn" id="tz-mute" aria-label="צלילים"></button>
+        <button type="button" class="tz-wallet" id="tz-wallet" data-wallet aria-label="מטבעות ויהלומים: לחנות"></button>
         <button type="button" class="tz-icon-btn" id="tz-crt-btn" aria-label="אפקט מסך ישן"></button>
       </div>
       <h1 class="tz-logo" aria-label="תירוצים"><span>ת</span><span>י</span><span>ר</span><span>ו</span><span>צ</span><span>י</span><span>ם</span></h1>
@@ -44,7 +45,7 @@
       <button type="button" class="tz-btn tz-btn-plain tz-free" id="tz-free">משחק חופשי</button>
       <div class="tz-title-row">
         <p class="tz-best tz-outline" id="tz-best"></p>
-        <button type="button" class="tz-link tz-outline" id="tz-skin" hidden></button>
+        <button type="button" class="tz-link tz-outline tz-shop-link" id="tz-shop-btn">חנות</button>
         <button type="button" class="tz-link tz-outline" id="tz-how">איך משחקים?</button>
       </div>
     </div>
@@ -100,6 +101,7 @@
         <span class="tz-res-rank" id="tz-res-rank"></span>
         <span class="tz-res-best" id="tz-res-best"></span>
         <div class="tz-res-pips" id="tz-res-pips"></div>
+        <span class="tz-res-coins" id="tz-res-coins"></span>
         <span class="tz-res-next" id="tz-res-next" hidden></span>
         <span class="tz-res-unlock" id="tz-res-unlock" hidden></span>
         <div class="tz-res-duel" id="tz-res-duel" hidden></div>
@@ -112,6 +114,27 @@
       <button type="button" class="tz-link tz-outline tz-res-home" id="tz-home">למסך הראשי</button>
     </div>
   </section>
+
+  <!-- חנות -->
+  <section id="tz-shop" class="tz-screen" hidden>
+    <div class="tz-shop-sky" data-sky>
+      <div class="tz-topbar">
+        <button type="button" class="tz-icon-btn tz-back" id="tz-shop-back" aria-label="חזרה למסך הראשי"></button>
+        <h2 class="tz-shop-head tz-outline">החנות</h2>
+        <div class="tz-wallet tz-wallet-static" data-wallet aria-live="polite"></div>
+      </div>
+    </div>
+    <div class="tz-shop-panel">
+      <div class="tz-tabs" role="tablist">
+        <button type="button" class="tz-tab" data-tab="skins" role="tab">דמויות</button>
+        <button type="button" class="tz-tab" data-tab="coins" role="tab">מטבעות</button>
+        <button type="button" class="tz-tab" data-tab="gems" role="tab">יהלומים</button>
+      </div>
+      <p class="tz-shop-note tz-outline" id="tz-shop-note" aria-live="polite"></p>
+      <div class="tz-shop-list" id="tz-shop-list"></div>
+    </div>
+  </section>
+  <div class="tz-toast" id="tz-toast" hidden aria-live="polite"></div>
 
   <!-- הפסקה -->
   <div class="tz-sheet tz-sheet-solid" id="tz-pause-sheet" hidden>
@@ -129,17 +152,17 @@
       <h2 id="tz-sheet-h">איך משחקים</h2>
       <p>מישהו דורש ממך תירוץ. יש לך 25 שניות להקליד אחד.</p>
       <p>תירוץ שכולם נותנים שווה מעט. תירוץ נדיר שווה הרבה, וכל נקודה היא 10 מטר של בריחה.</p>
-      <p>בכל סבב יש שני כפתורי עזר, כל אחד פעם אחת: ג´וקר מחליף את הבקשה, ו-‎+10‎ מוסיף 10 שניות.</p>
+      <p>כל סבב נותן מטבעות לפי המרחק. במטבעות משתמשים בכפתורי העזר (ג´וקר מחליף את הבקשה, ‎+10‎ מוסיף שניות) וקונים דמויות בחנות.</p>
       <ul class="tz-legend" id="tz-legend"></ul>
       <button type="button" class="tz-btn" id="tz-sheet-go">יאללה</button>
     </div>
   </div>
 </div>
-<script src="js/config.js?v=19"></script>
-<script src="js/engine.js?v=19"></script>
-<script src="js/data.js?v=19"></script>
-<script src="js/sfx.js?v=19"></script>
-<script src="js/scene.js?v=19"></script>
-<script src="js/game.js?v=19"></script>
+<script src="js/config.js?v=20"></script>
+<script src="js/engine.js?v=20"></script>
+<script src="js/data.js?v=20"></script>
+<script src="js/sfx.js?v=20"></script>
+<script src="js/scene.js?v=20"></script>
+<script src="js/game.js?v=20"></script>
 </body>
 </html>

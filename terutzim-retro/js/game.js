@@ -365,6 +365,8 @@
   // ---------- סבב ----------
   var round = [], idx = 0, score = 0, results = [], phase = "idle", q = null;
   var combo = 0, heat = 0, caughtEarly = false, roundSeed = 1, dueling = null, curSecs = SECONDS;
+  // כפתורי עזר: כל אחד פעם אחת בסבב. shield פעיל רק בשאלה שבה הופעל.
+  var HELP_SECS = 10, used = {}, shield = false;
   var deadline = 0, previewEnd = 0, timerId = null, lastSecs = -1, revealAt = 0, revealMin = 700, pending = [];
   function zoneFor(points) { for (var i = ZONES.length - 1; i > 0; i--) if (points >= ZONES[i].at) return i; return 0; }
   function showZone(fresh) {
@@ -386,7 +388,7 @@
     var seed = params.seed != null ? (+params.seed || 1) : daily ? daySeed("terutzim|" + today()) :
       dueling ? dueling.seed : ((Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0) || 1;
     roundSeed = seed;
-    combo = 0; heat = 0; caughtEarly = false;
+    combo = 0; heat = 0; caughtEarly = false; used = {}; shield = false;
     // כמה סבבים עברו מאז שכל בקשה הופיעה (1 = הכי לאחרונה). כשאין מספיק בקשות חדשות, חוזרות קודם הישנות ביותר.
     // ביומי ובדו-קרב כולם מקבלים אותן בקשות, ולכן שם לא מדלגים על כלום.
     var avoid = {};
@@ -455,7 +457,10 @@
     say("");
     setPip(idx, null);
     input.value = "";
+    input.placeholder = "מה התירוץ שלך?";
+    shield = false;
     phase = "ask";
+    renderHelp();
     var now = performance.now();
     previewEnd = now + PREVIEW * 1000;
     deadline = previewEnd + curSecs * 1000;
@@ -742,10 +747,13 @@
     // התירוץ מוצג במילים של השחקן, לא בניסוח של המאגר.
     var shown = text.length > 40 ? text.slice(0, 39).trim() + "…" : text;
     // קומבו: תירוץ לא שגרתי ומעלה כמה פעמים ברצף מכפיל את הנקודות. תירוץ נפוץ שובר אותו.
-    var broke = res.tier < 3 && combo >= 2;
-    combo = res.tier >= 3 ? combo + 1 : 0;
-    var boss = idx === round.length - 1, mult = (combo >= 2 ? 2 : 1) * (boss ? 2 : 1), pts = res.points * mult;
-    heat = Math.max(0, Math.min(HEAT_MAX, heat + (res.tier === 1 ? 1 : res.tier >= 3 ? -1 : 0)));
+    // מגן: תירוץ חלש בשאלה הזו לא מקרב את הרודף ולא שובר את הקומבו.
+    var guard = shield && res.tier < 3;
+    var broke = !guard && res.tier < 3 && combo >= 2;
+    combo = res.tier >= 3 ? combo + 1 : guard ? combo : 0;
+    var boss = idx === round.length - 1, mult = (res.tier >= 3 && combo >= 2 ? 2 : 1) * (boss ? 2 : 1), pts = res.points * mult;
+    if (!guard) heat = Math.max(0, Math.min(HEAT_MAX, heat + (res.tier === 1 ? 1 : res.tier >= 3 ? -1 : 0)));
+    var saved = guard && (res.tier === 1 || combo >= 2);
     results.push({ q: q, text: text, tier: res.tier, points: pts, label: shown, mult: mult, combo: combo >= 2, boss: boss });
     var from = score, zone0 = zoneFor(score); score += pts;
     var climbMs = reduced ? 0 : climbTime(res.tier);
@@ -756,8 +764,9 @@
     scene.escape(pts, null, res.tier, climbMs / 1000 + 0.9);
     later(function () {
       scene.react(res.tier >= 5 ? "faint" : res.tier >= 4 ? "clap" : "");
-      if (combo >= 2) { scene.fire = combo - 1; renderCombo(true); } else if (broke) renderCombo(false, true);
-      renderHeat();
+      if (res.tier >= 3 && combo >= 2) { scene.fire = combo - 1; renderCombo(true); } else if (broke) renderCombo(false, true);
+      renderHeat(saved ? "המגן עצר את הרודף!" : "");
+      if (saved) pop(helpBtn.shield, "tz-pop");
     }, climbMs);
     postSeen(q, text, results.length - 1);
     input.value = "";
@@ -771,12 +780,12 @@
   }
 
   // הרודף: פס קטן בפינה. כשהוא מלא, הוא תופס אותך.
-  function renderHeat() {
+  function renderHeat(note) {
     var node = $("tz-heat"), cells = node.querySelectorAll("i");
-    node.hidden = heat === 0;
+    node.hidden = heat === 0 && !note;
     node.setAttribute("data-h", heat);
     for (var i = 0; i < cells.length; i++) cells[i].className = i < heat ? "on" : "";
-    $("tz-heat-label").textContent = heat >= HEAT_MAX - 1 ? "הרודף ממש קרוב!" : "הרודף מתקרב";
+    $("tz-heat-label").textContent = note || (heat >= HEAT_MAX - 1 ? "הרודף ממש קרוב!" : "הרודף מתקרב");
   }
   function renderCombo(on, broke) {
     var node = $("tz-combo");
@@ -816,9 +825,9 @@
     $("tz-timer-fill").style.width = "0%"; $("tz-secs").textContent = num(0);
     results.push({ q: q, text: text, tier: 0, points: 0, label: "", mult: 1 });
     setPip(idx, 0);
-    var broke = combo >= 2;
-    combo = 0; heat = Math.min(HEAT_MAX, heat + 2);
-    renderHeat();
+    var broke = !shield && combo >= 2;
+    if (!shield) { combo = 0; heat = Math.min(HEAT_MAX, heat + 2); }
+    renderHeat(shield ? "המגן עצר את הרודף!" : "");
     S.play("lose"); S.haptic("lose");
     scene.caught();
     var common = q.a.filter(function (r) { return r[1] === 1; })[0] || q.a[0];
@@ -827,6 +836,89 @@
     say(pick(TIMEOUT), "tz-say-bad");
     input.value = "";
     later(advance, 2800);
+  }
+
+  // ---------- כפתורי עזר ----------
+  var helpBtn = {};
+  Array.prototype.forEach.call(document.querySelectorAll(".tz-help-btn"), function (b) {
+    var h = b.getAttribute("data-h");
+    helpBtn[h] = b;
+    // לא לוקחים את המיקוד מהשדה, כדי שהמקלדת תישאר פתוחה.
+    b.addEventListener("pointerdown", function (e) { e.preventDefault(); });
+    b.addEventListener("mousedown", function (e) { e.preventDefault(); });
+    b.addEventListener("click", function (e) { e.stopPropagation(); useHelp(h); });
+  });
+  // בפונט 0 נראה כמו 8, לכן גם כאן עוברים דרך num.
+  helpBtn.time.textContent = "+" + num(HELP_SECS);
+  function renderHelp() {
+    Object.keys(helpBtn).forEach(function (h) {
+      var b = helpBtn[h];
+      b.disabled = !!used[h] && !(h === "shield" && shield);
+      b.classList.toggle("tz-on", h === "shield" && shield);
+      b.setAttribute("aria-pressed", String(!!used[h]));
+    });
+  }
+  function useHelp(h) {
+    if (used[h] || paused || phase !== "ask") { S.haptic("no"); return; }
+    var done = h === "joker" ? joker() : h === "time" ? moreTime() : h === "hint" ? hint() : guardOn();
+    if (!done) { S.haptic("no"); return; }
+    used[h] = true;
+    S.haptic("tap");
+    renderHelp();
+    focusInput();
+  }
+  // ג'וקר: בקשה אחרת במקום הנוכחית, עם שעון מלא. ביומי ובדו-קרב ההחלפה זהה לכולם (לפי ה-seed ומספר השאלה).
+  function joker() {
+    var inRound = {}, avoid = {};
+    round.forEach(function (r) { inRound[r.id] = true; });
+    if (!daily && !dueling) state.recent.forEach(function (id, i) { avoid[id] = i + 1; });
+    var pool = REQUESTS.filter(function (r) { return !inRound[r.id]; });
+    var next = E.pickRound(pool, 1, E.rng((roundSeed ^ Math.imul(idx + 7, 0x9E3779B1)) >>> 0), avoid)[0];
+    if (!next) return false;
+    var keep = shield;
+    judgeToken++;
+    round[idx] = next;
+    S.play("next");
+    nextQuestion();
+    if (keep) { shield = true; renderHelp(); }
+    say("ג´וקר! בקשה חדשה.", "tz-say-good");
+    return true;
+  }
+  function moreTime() {
+    deadline += HELP_SECS * 1000; curSecs += HELP_SECS; lastSecs = -1;
+    tick();
+    S.play("ok");
+    pop($("tz-secs"), "tz-pop");
+    say(ltr("+" + num(HELP_SECS)) + " שניות!", "tz-say-good");
+    return true;
+  }
+  // רמז: המילה הראשונה של התירוץ הכי נדיר שהמאגר מכיר לבקשה הזו, ושאר המילים כקווים.
+  function hintFor(qq) {
+    var best = null;
+    qq.a.forEach(function (r) { if (r[1] >= 3 && (!best || r[1] > best[1])) best = r; });
+    if (!best) return null;
+    var words = best[0].trim().split(/\s+/);
+    var shown = words.length > 1 ? words[0] : words[0].slice(0, 2);
+    var rest = (words.length > 1 ? words.slice(1) : [words[0].slice(2)]).filter(Boolean)
+      .map(function (w) { return new Array(Math.min(w.length, 6) + 1).join("_"); });
+    return { shown: shown, rest: rest.join(" "), tier: best[1] };
+  }
+  function hint() {
+    var hh = hintFor(q);
+    if (!hh) return false;
+    S.play("ok");
+    sayEl.className = "tz-say tz-say-hint";
+    sayEl.textContent = "רמז: ״";
+    sayEl.appendChild(el("b", "", hh.shown));
+    sayEl.appendChild(document.createTextNode((hh.rest ? " " + hh.rest : "") + "״"));
+    input.placeholder = "רמז: " + hh.shown + (hh.rest ? " " + hh.rest : "");
+    return true;
+  }
+  function guardOn() {
+    shield = true;
+    S.play("ok");
+    say("מגן! הרודף לא יתקרב בשאלה הזו.", "tz-say-good");
+    return true;
   }
 
   function advance() {
@@ -1032,6 +1124,6 @@
   // לבדיקות אוטומטיות.
   window.__tz = {
     scene: scene, state: function () { return state; },
-    info: function () { return { heat: heat, combo: combo, seed: roundSeed, duel: !!dueling, caught: caughtEarly, skin: scene.skin, learned: learnedCount, daily: daily, paused: paused, api: API, left: Math.max(0, deadline - Math.max(performance.now(), previewEnd)), phase: phase, idx: idx, score: score, q: q && { id: q.id, text: q.text, a: q.a }, results: results.map(function (r) { return { tier: r.tier, points: r.points }; }) }; }
+    info: function () { return { used: Object.keys(used), shield: shield, curSecs: curSecs, heat: heat, combo: combo, seed: roundSeed, duel: !!dueling, caught: caughtEarly, skin: scene.skin, learned: learnedCount, daily: daily, paused: paused, api: API, left: Math.max(0, deadline - Math.max(performance.now(), previewEnd)), phase: phase, idx: idx, score: score, q: q && { id: q.id, text: q.text, a: q.a }, results: results.map(function (r) { return { tier: r.tier, points: r.points }; }) }; }
   };
 })();

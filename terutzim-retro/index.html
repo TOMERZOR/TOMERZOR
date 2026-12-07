@@ -20,7 +20,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="תירוצים">
 <link rel="preload" href="fonts/handjet-hebrew.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/retro.css?v=17">
+<link rel="stylesheet" href="css/retro.css?v=18">
 </head>
 <body>
 <div id="tz-app" class="tz-app">
@@ -73,9 +73,17 @@
         <p class="tz-ask" id="tz-ask"><span id="tz-ask-on"></span><span class="tz-ask-rest" id="tz-ask-rest"></span></p>
         <p class="tz-say" id="tz-say" aria-live="polite"></p>
       </div>
-      <div class="tz-timer" id="tz-timer" aria-hidden="true">
-        <div class="tz-secs tz-outline" id="tz-secs">25</div>
-        <div class="tz-timer-bar"><div class="tz-timer-fill" id="tz-timer-fill"></div></div>
+      <div class="tz-timer-row">
+        <div class="tz-timer" id="tz-timer" aria-hidden="true">
+          <div class="tz-secs tz-outline" id="tz-secs">25</div>
+          <div class="tz-timer-bar"><div class="tz-timer-fill" id="tz-timer-fill"></div></div>
+        </div>
+        <div class="tz-help" id="tz-help" role="group" aria-label="כפתורי עזר, כל אחד פעם אחת בסבב">
+          <button type="button" class="tz-help-btn" data-h="joker" aria-label="ג׳וקר: בקשה אחרת">ג´וקר</button>
+          <button type="button" class="tz-help-btn" data-h="time" aria-label="עוד 10 שניות">+10</button>
+          <button type="button" class="tz-help-btn" data-h="hint" aria-label="רמז לתירוץ נדיר">רמז</button>
+          <button type="button" class="tz-help-btn" data-h="shield" aria-label="מגן מהרודף">מגן</button>
+        </div>
       </div>
       <form class="tz-entry" id="tz-form" autocomplete="off">
         <div class="tz-box tz-input-box">
@@ -125,16 +133,17 @@
       <h2 id="tz-sheet-h">איך משחקים</h2>
       <p>מישהו דורש ממך תירוץ. יש לך 25 שניות להקליד אחד.</p>
       <p>תירוץ שכולם נותנים שווה מעט. תירוץ נדיר שווה הרבה, וכל נקודה היא 10 מטר של בריחה.</p>
+      <p>בכל סבב יש ארבעה כפתורי עזר, כל אחד פעם אחת: ג´וקר מחליף את הבקשה, ‎+10‎ מוסיף שניות, רמז חושף תחילה של תירוץ נדיר, ומגן עוצר את הרודף.</p>
       <ul class="tz-legend" id="tz-legend"></ul>
       <button type="button" class="tz-btn" id="tz-sheet-go">יאללה</button>
     </div>
   </div>
 </div>
-<script src="js/config.js?v=17"></script>
-<script src="js/engine.js?v=17"></script>
-<script src="js/data.js?v=17"></script>
-<script src="js/sfx.js?v=17"></script>
-<script src="js/scene.js?v=17"></script>
-<script src="js/game.js?v=17"></script>
+<script src="js/config.js?v=18"></script>
+<script src="js/engine.js?v=18"></script>
+<script src="js/data.js?v=18"></script>
+<script src="js/sfx.js?v=18"></script>
+<script src="js/scene.js?v=18"></script>
+<script src="js/game.js?v=18"></script>
 </body>
 </html>

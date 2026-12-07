@@ -14,8 +14,17 @@ public class StorePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "products", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "buy", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pending", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "finish", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "finish", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "env", returnType: CAPPluginReturnPromise)
     ]
+
+    /// Where this copy of the app came from. sandbox = TestFlight or a build from Xcode (receipt "sandboxReceipt"
+    /// or no receipt at all); false only for an App Store download. native.js shows Google's test ads in the sandbox.
+    @objc func env(_ call: CAPPluginCall) {
+        let receipt = Bundle.main.appStoreReceiptURL
+        let fromStore = receipt?.lastPathComponent == "receipt" && FileManager.default.fileExists(atPath: receipt!.path)
+        call.resolve(["sandbox": !fromStore])
+    }
 
     private var cache: [String: Product] = [:]
     private var updates: Task<Void, Never>?

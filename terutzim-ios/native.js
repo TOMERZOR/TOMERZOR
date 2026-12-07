@@ -44,10 +44,13 @@
   //   TRNative.ads.ready(maxWaitMs = 10000) → Promise<boolean>   ה-SDK עלה וסרטון טעון (0 = רק לבדוק מה המצב עכשיו)
   //   TRNative.ads.showRewarded() → Promise<{status}>   "rewarded" = צפה וקיבל פרס (אחרי שסגר את הסרטון),
   //                                                     "closed" = סגר לפני הפרס, "failed" = לא היה מה להציג
-  // ===== AdMob ids: Google's PUBLIC TEST rewarded unit. Replace with the real ids from AdMob before release. =====
-  // (the App ID is GADApplicationIdentifier in ios/App/App/Info.plist; test mode switches off by itself with a real id)
-  var ADMOB_REWARDED_ID = "ca-app-pub-3940256099942544/1712485313";
-  var ADS_TESTING = ADMOB_REWARDED_ID.indexOf("ca-app-pub-3940256099942544/") === 0;
+  // ===== AdMob ids: the real rewarded unit "terutzim-rewarded-helpers" of the app "תירוצים" in AdMob =====
+  // (the App ID is GADApplicationIdentifier in ios/App/App/Info.plist). Real ads only in a copy from the App Store:
+  // TestFlight and Xcode builds (Store.env() → sandbox) get Google's public test unit, so nobody taps real ads
+  // on the owner's own phone (AdMob closes accounts for that). If the check fails, test ads too.
+  var ADMOB_REWARDED_ID = "ca-app-pub-4472181066002865/5389026530";
+  var ADMOB_TEST_ID = "ca-app-pub-3940256099942544/1712485313";
+  var ADS_TESTING = true;
   var Ad = P.AdMob, adsInit = null, adLoad = null, adShowing = false, adClosedCb = null;
   function settle(p, ms) {                                    // never rejects; false if it takes longer than ms
     return new Promise(function (res) {
@@ -67,6 +70,8 @@
           if (info && info.isConsentFormAvailable && info.status === "REQUIRED") info = await Ad.showConsentForm();
         } catch (e) { info = null; }                          // אין טופס מוגדר ב-AdMob או אין רשת: לא חוסמים
         if (info && info.canRequestAds === false) { adsInit = null; return false; }
+        var env = Store && Store.env ? await settle(Store.env(), 3000) : false;
+        ADS_TESTING = !(env && env.sandbox === false);
         await Ad.initialize({ initializeForTesting: ADS_TESTING });
         try { Ad.addListener("onRewardedVideoAdDismissed", adClosed); Ad.addListener("onRewardedVideoAdFailedToShow", adClosed); } catch (e) {}
         return true;
@@ -77,7 +82,7 @@
   function adPreload() {
     if (adLoad) return adLoad;
     var p = adsStart().then(function (ok) {
-      return ok && Ad.prepareRewardVideoAd({ adId: ADMOB_REWARDED_ID, isTesting: ADS_TESTING, npa: true }).then(function () { return true; });
+      return ok && Ad.prepareRewardVideoAd({ adId: ADS_TESTING ? ADMOB_TEST_ID : ADMOB_REWARDED_ID, isTesting: ADS_TESTING, npa: true }).then(function () { return true; });
     }).catch(function () { return false; });
     adLoad = p;
     p.then(function (ok) { if (!ok && adLoad === p) adLoad = null; });

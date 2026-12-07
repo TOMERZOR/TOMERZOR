@@ -22,9 +22,13 @@
 - `showRewarded()` מחזיר `{ status }`: `"rewarded"` רק כשהשחקן קיבל את הפרס (התשובה מגיעה אחרי שסגר את הסרטון), `"closed"` כשסגר לפני הפרס, `"failed"` כשלא היה מה להציג. אחרי כל הצגה הסרטון הבא נטען מיד.
 - ה-SDK עולה רק בשימוש הראשון, לא בפתיחת האפליקציה. שום כישלון לא זורק שגיאה. בלי בקשת מעקב (ATT); מבקשים פרסומות לא מותאמות אישית (`npa`). טופס ההסכמה של Google (UMP, לאירופה) מוצג כמו בערסלייט, אם הוגדר ב-AdMob.
 
-כרגע המזהים הם מזהי הבדיקה הציבוריים של Google, כך שמופיעות רק פרסומות בדיקה. לפני גרסה לחנות מחליפים אותם במזהים האמיתיים מ-AdMob, בשני מקומות בדיוק:
+המזהים האמיתיים (מ-7.12.2026), מהאפליקציה "תירוצים" (iOS) בחשבון ה-AdMob של ערסלייט:
 
-1. מזהה האפליקציה: `GADApplicationIdentifier` ב-`ios/App/App/Info.plist` (עכשיו `ca-app-pub-3940256099942544~1458002511`).
-2. מזהה יחידת ה-Rewarded: `ADMOB_REWARDED_ID` ב-`native.js` (עכשיו `ca-app-pub-3940256099942544/1712485313`). מצב הבדיקה נכבה מעצמו כשהמזהה כבר לא של Google.
+1. מזהה האפליקציה: `GADApplicationIdentifier` ב-`ios/App/App/Info.plist`: `ca-app-pub-4472181066002865~1131372279`.
+2. מזהה יחידת ה-Rewarded ("terutzim-rewarded-helpers"): `ADMOB_REWARDED_ID` ב-`native.js`: `ca-app-pub-4472181066002865/5389026530`.
 
-אחרי ההחלפה: `npm run sync`. רשימת ה-`SKAdNetworkItems` ב-`Info.plist` זהה לזו של ערסלייט. ב-App Store Connect, בתשובות הפרטיות (App Privacy), צריך להוסיף את הנתונים ש-Google Mobile Ads אוסף לפרסום (למשל Device ID, Product Interaction, Advertising Data, Crash/Performance Data), לסמן Third-Party Advertising, ולהשוות לתשובות של ערסלייט.
+פרסומות אמיתיות מוצגות רק בעותק שהורד מה-App Store. ב-TestFlight ובבנייה מ-Xcode (`Store.env()` ב-`StorePlugin.swift` מזהה קבלה של sandbox או שאין קבלה) מוצגת יחידת הבדיקה הציבורית של Google, כדי שאף אחד לא ילחץ על פרסומות אמיתיות בטלפון של בעל החשבון (AdMob סוגר חשבונות על זה). אם הבדיקה נכשלת, גם אז פרסומות בדיקה.
+
+ב-AdMob האפליקציה עוד "לא בחנות". אחרי שתירוצים עולה ל-App Store: ב-AdMob → האפליקציה → הגדרות → "הוספת חנות", ואז Google בודקת אותה (בדרך כלל כמה ימים) ועד אז הצגת הפרסומות מוגבלת. צריך גם `app-ads.txt` באתר המפתח שמופיע בדף האפליקציה ב-App Store (השורה מופיעה ב-AdMob → app-ads.txt).
+
+אחרי שינוי מזהים: `npm run sync`. רשימת ה-`SKAdNetworkItems` ב-`Info.plist` זהה לזו של ערסלייט. ב-App Store Connect, בתשובות הפרטיות (App Privacy), צריך להוסיף את הנתונים ש-Google Mobile Ads אוסף לפרסום (למשל Device ID, Product Interaction, Advertising Data, Crash/Performance Data), לסמן Third-Party Advertising, ולהשוות לתשובות של ערסלייט.

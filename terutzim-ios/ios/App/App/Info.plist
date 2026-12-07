@@ -24,10 +24,9 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
-	<!-- AdMob App ID. This is Google's PUBLIC TEST App ID: replace with the real ids from AdMob before release
-	     (the rewarded ad unit id lives in native.js, ADMOB_REWARDED_ID). -->
+	<!-- AdMob App ID of the app "תירוצים" in AdMob (the rewarded ad unit id lives in native.js, ADMOB_REWARDED_ID). -->
 	<key>GADApplicationIdentifier</key>
-	<string>ca-app-pub-3940256099942544~1458002511</string>
+	<string>ca-app-pub-4472181066002865~1131372279</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSRequiresIPhoneOS</key>

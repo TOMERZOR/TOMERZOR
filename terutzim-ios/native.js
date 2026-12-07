@@ -27,5 +27,16 @@
     end: function () { impact("MEDIUM"); },                   // סוף הסבב
     best: function () { note("SUCCESS"); later(250, function () { impact("HEAVY"); }); }   // שיא חדש
   };
-  window.TRNative = { keyboard: !!P.Keyboard, haptic: function (kind) { (MOVES[kind] || MOVES.tap)(); } };
+  // יהלומים: קנייה ב-App Store דרך StorePlugin.swift (StoreKit 2). המשחק מוסיף יהלומים לכל עסקה פעם אחת,
+  // ורק אחר כך קורא ל-finish, כך שקנייה שנקטעה באמצע מגיעה שוב בפתיחה הבאה (pending) ולא הולכת לאיבוד.
+  var Store = null;
+  try { Store = Cap.registerPlugin ? Cap.registerPlugin("Store") : P.Store; } catch (e) {}
+  var store = Store ? {
+    products: function (ids) { return Store.products({ ids: ids }).then(function (r) { return r.products || []; }); },
+    buy: function (id) { return Store.buy({ id: id }); },
+    pending: function () { return Store.pending().then(function (r) { return r.items || []; }); },
+    finish: function (tid) { return Store.finish({ transactionId: String(tid) }); },
+    onTx: function (cb) { Store.addListener("transaction", cb); }
+  } : null;
+  window.TRNative = { keyboard: !!P.Keyboard, store: store, haptic: function (kind) { (MOVES[kind] || MOVES.tap)(); } };
 })();

@@ -458,10 +458,11 @@
     for (var i = 0; i < round.length; i++) pips.appendChild(el("span", "tz-pip"));
     $("tz-dist").textContent = meters(0);
     renderHeat(); renderCombo(false);
+    var fromHome = current === "home", fromLobby = fromHome && PAGES[page] === "lobby";
+    // התמונה של שמי הבית נלקחת לפני שהסצנה מציירת את מסך המשחק, כדי שלא תהיה בה עוד דמות.
+    var snap = fromLobby && !reduced ? snapSky() : null;
     scene.setMode("ask");
     showZone(false);
-    var fromHome = current === "home", fromLobby = fromHome && PAGES[page] === "lobby";
-    var snap = fromLobby && !reduced ? snapSky() : null;
     show("play");
     S.play("next");
     // המיקוד חייב לקרות בתוך הלחיצה, אחרת המקלדת של האייפון לא נפתחת.
@@ -1404,52 +1405,72 @@
       return c;
     } catch (e) { return null; }
   }
+  // הכול זז לפי שעון אחד שמתקדם בכל ציור לכל היותר ב-20 מ״ש: באייפון הציורים הראשונים אחרי הלחיצה כבדים
+  // (המקלדת, מסך המשחק), ושעון רגיל היה מדלג על תחילת התנועה ונראה כמו קפיצה.
   function morphIn(fromLobby, snap) {
-    var home = screens.home;
+    var home = screens.home, play = screens.play;
     home.hidden = false;
-    if (!reduced) pop(screens.play, "tz-play-in");
-    if (snap) app.insertBefore(snap, crt);
     home.classList.add("tz-morph");
-    if (!fromLobby) home.classList.add("tz-morph-fade");
-    var hero = $("tz-hero-pic"), fly = null, a0 = app.getBoundingClientRect();
+    if (snap) app.insertBefore(snap, crt);
+    var ups = [].slice.call(home.querySelectorAll(".tz-topbar, .tz-logo"));
+    var downs = [].slice.call(home.querySelectorAll(".tz-lobby-ground, .tz-nav"));
+    var hud = [].slice.call(play.querySelectorAll(".tz-hud")), fades = [].slice.call(play.querySelectorAll(".tz-panel, #tz-zone"));
+    var hero = $("tz-hero-pic"), fly = null, a0 = app.getBoundingClientRect(), from = null;
     if (fromLobby) {
       var r = hero.getBoundingClientRect();
       fly = document.createElement("canvas"); fly.className = "tz-fly";
       drawSprite(fly, state.skin);
-      var from = { x: r.left - a0.left, y: r.top - a0.top, w: r.width, h: r.height };
-      fly.style.left = from.x + "px"; fly.style.top = from.y + "px"; fly.style.width = from.w + "px"; fly.style.height = from.h + "px";
+      from = { x: r.left - a0.left, y: r.top - a0.top, w: r.width, h: r.height };
       app.appendChild(fly);
       hero.style.visibility = "hidden";
       scene.player.hidden = true;
     }
-    var t0 = performance.now(), MS = 700;
     function target() {
       var a = app.getBoundingClientRect(), cw = parseFloat(canvas.style.width) || a.width, b = scene.playerBox();
       return { x: (a.width - cw) / 2 + b.x, y: b.y, w: b.w, h: b.h, ox: b.x + b.w / 2, oy: b.y + b.h };
     }
-    (function step(now) {
-      var k = Math.min(1, (now - t0) / MS), e = ease(k), to = target();
-      // המצלמה: מתחילה קרובה (פי 1.35 סביב הרץ) ומתרחקת לגודל הרגיל.
-      var s = 1 + 0.35 * (1 - e);
+    function part(t, start, dur) { return Math.max(0, Math.min(1, (t - start) / dur)); }
+    function out(k) { return 1 - Math.pow(1 - k, 3); }
+    var END = reduced ? 0 : 640, t = 0, last = null;
+    function frame(now) {
+      if (last != null) t += Math.min(20, Math.max(0, now - last));
+      last = now;
+      var to = target();
+      // חלקי הבית יוצאים מהר ובהתחלה חדה (הלוגו למעלה, הכפתורים והסרגל למטה), כך שהמקלדת לא עולה מעליהם.
+      var pe = out(part(t, 0, 260));
+      ups.forEach(function (n) { n.style.transform = "translateY(" + (-120 * pe).toFixed(1) + "%)"; n.style.opacity = String(1 - pe); });
+      downs.forEach(function (n) { n.style.transform = "translateY(" + (120 * pe).toFixed(1) + "%)"; n.style.opacity = String(1 - pe); });
+      if (!fromLobby) home.style.opacity = String(1 - pe);
+      // השמיים של הבית נמסים לאט לתוך השמיים של המסלול, והמצלמה מתרחקת.
+      var ps = ease(part(t, 40, 460));
+      if (snap) { snap.style.opacity = String(1 - ps); snap.style.transform = "scale(" + (1 - 0.06 * ps).toFixed(4) + ")"; }
+      // הדמות מתחילה לזוז כבר בציור הראשון ומאטה רק כשהיא נוחתת במקום שלה.
+      var pf = out(part(t, 0, END));
       canvas.style.transition = "none";
       canvas.style.transformOrigin = to.ox + "px " + to.oy + "px";
-      canvas.style.transform = "translateX(-50%) scale(" + s.toFixed(4) + ")";
-      if (snap) { snap.style.opacity = String(1 - e); snap.style.transform = "scale(" + (1 - 0.12 * e).toFixed(4) + ")"; }
+      canvas.style.transform = "translateX(-50%) scale(" + (1 + 0.3 * (1 - pf)).toFixed(4) + ")";
       if (fly) {
-        fly.style.left = (from.x + (to.x - from.x) * e) + "px";
-        fly.style.top = (from.y + (to.y - from.y) * e) + "px";
-        fly.style.width = (from.w + (to.w - from.w) * e) + "px";
-        fly.style.height = (from.h + (to.h - from.h) * e) + "px";
+        fly.style.left = (from.x + (to.x - from.x) * pf).toFixed(1) + "px";
+        fly.style.top = (from.y + (to.y - from.y) * pf).toFixed(1) + "px";
+        fly.style.width = (from.w + (to.w - from.w) * pf).toFixed(1) + "px";
+        fly.style.height = (from.h + (to.h - from.h) * pf).toFixed(1) + "px";
       }
-      if (k < 1 && current === "play") { requestAnimationFrame(step); return; }
+      // השאלה ושדה ההקלדה ממלאים את המקום שהכפתורים פינו, ואחריהם הסרגל העליון יורד.
+      var ph = out(part(t, 240, 340)), pp = part(t, 80, 300);
+      hud.forEach(function (n) { n.style.transform = "translateY(" + (-130 * (1 - ph)).toFixed(1) + "%)"; n.style.opacity = String(ph); });
+      fades.forEach(function (n) { n.style.opacity = String(pp); });
+      if (t < END && current === "play") { requestAnimationFrame(frame); return; }
       canvas.style.transform = ""; canvas.style.transformOrigin = "";
+      ups.concat(downs, hud, fades).forEach(function (n) { n.style.transform = ""; n.style.opacity = ""; });
+      home.style.opacity = "";
       if (fly) fly.remove();
       if (snap) snap.remove();
       hero.style.visibility = "";
       scene.player.hidden = false; scene.draw();
-      home.classList.remove("tz-morph", "tz-morph-fade");
+      home.classList.remove("tz-morph");
       if (current !== "home") home.hidden = true;
-    })(t0);
+    }
+    frame(performance.now());
   }
 
   // ---------- הגדרות ----------

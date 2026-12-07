@@ -403,11 +403,7 @@ body { font-family: "Handjet", "Arial Hebrew", "Noto Sans Hebrew", Arial, sans-s
 .tz-fly { position: absolute; z-index: 6; pointer-events: none; image-rendering: pixelated; image-rendering: crisp-edges; image-rendering: pixelated; }
 /* המעבר למשחק: הבית נשאר מעל המשחק לרגע, והחלקים שלו יוצאים. */
 .tz-morph { z-index: 4; pointer-events: none; }
-.tz-morph .tz-nav { animation: tz-out-down 0.42s cubic-bezier(0.5, 0, 0.75, 0) forwards; }
-.tz-morph .tz-lobby-ground { animation: tz-out-down 0.5s cubic-bezier(0.5, 0, 0.75, 0) forwards; }
-.tz-morph .tz-topbar, .tz-morph .tz-logo { animation: tz-out-up 0.45s cubic-bezier(0.5, 0, 0.75, 0) forwards; }
 .tz-morph .tz-hero-shadow { display: none; }
-.tz-morph-fade { animation: tz-fade-out 0.35s forwards; }
 @keyframes tz-out-down { to { transform: translateY(150%); opacity: 0; } }
 @keyframes tz-out-up { to { transform: translateY(-180%); opacity: 0; } }
 @keyframes tz-fade-out { to { opacity: 0; } }

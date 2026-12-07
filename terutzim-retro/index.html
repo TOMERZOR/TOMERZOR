@@ -20,38 +20,118 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="תירוצים">
 <link rel="preload" href="fonts/handjet-hebrew.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/retro.css?v=21">
+<link rel="stylesheet" href="css/retro.css?v=22">
 </head>
 <body>
 <div id="tz-app" class="tz-app">
   <canvas id="tz-scene" class="tz-scene" width="130" height="60" aria-hidden="true"></canvas>
   <div id="tz-crt" class="tz-crt" aria-hidden="true"></div>
 
-  <!-- מסך פתיחה -->
-  <section id="tz-title" class="tz-screen">
-    <div class="tz-title-sky" data-sky>
-      <div class="tz-topbar">
-        <button type="button" class="tz-icon-btn" id="tz-mute" aria-label="צלילים"></button>
-        <button type="button" class="tz-wallet" id="tz-wallet" data-wallet aria-label="מטבעות ויהלומים: לחנות"></button>
-        <div class="tz-topbar-end">
-          <button type="button" class="tz-icon-btn tz-gift-btn" id="tz-gift-btn" aria-label="פרסים יומיים ומשימות"></button>
-          <button type="button" class="tz-icon-btn" id="tz-crt-btn" aria-label="אפקט מסך ישן"></button>
+  <!-- הבית: חמישה עמודים שמחליקים ביניהם, וסרגל למטה -->
+  <section id="tz-home" class="tz-screen">
+    <div class="tz-pages" id="tz-pages">
+      <!-- מובילים -->
+      <div class="tz-page tz-pg-board" data-page="board" role="region" aria-label="מובילים">
+        <header class="tz-page-head"><h2 class="tz-outline">מובילים</h2></header>
+        <div class="tz-page-scroll">
+          <div class="tz-seg" id="tz-board-seg" role="tablist">
+            <button type="button" class="tz-seg-btn" data-board="day" role="tab">האתגר של היום</button>
+            <button type="button" class="tz-seg-btn" data-board="best" role="tab">שיא כל הזמנים</button>
+          </div>
+          <p class="tz-board-note tz-outline" id="tz-board-note"></p>
+          <ol class="tz-board" id="tz-board"></ol>
+          <ol class="tz-board tz-board-me" id="tz-board-me" hidden></ol>
         </div>
       </div>
-      <h1 class="tz-logo" aria-label="תירוצים"><span>ת</span><span>י</span><span>ר</span><span>ו</span><span>צ</span><span>י</span><span>ם</span></h1>
-      <p class="tz-tagline tz-outline">כמה רחוק תברחו עם תירוץ טוב?</p>
-      <div class="tz-eod" id="tz-eod" hidden><span class="tz-eod-h">התירוץ של היום</span><span class="tz-eod-q" id="tz-eod-q"></span><span class="tz-eod-a" id="tz-eod-a"></span></div>
-    </div>
-    <div class="tz-title-ground">
-      <p class="tz-daily tz-outline" id="tz-daily" aria-live="polite"></p>
-      <button type="button" class="tz-btn tz-start" id="tz-start"><span class="tz-blink" id="tz-start-label">האתגר היומי</span></button>
-      <button type="button" class="tz-btn tz-btn-plain tz-free" id="tz-free">משחק חופשי</button>
-      <div class="tz-title-row">
-        <p class="tz-best tz-outline" id="tz-best"></p>
-        <button type="button" class="tz-link tz-outline tz-shop-link" id="tz-shop-btn">חנות</button>
-        <button type="button" class="tz-link tz-outline" id="tz-how">איך משחקים?</button>
+      <!-- פרופיל -->
+      <div class="tz-page tz-pg-profile" data-page="profile" role="region" aria-label="פרופיל">
+        <header class="tz-page-head"><h2 class="tz-outline">פרופיל</h2></header>
+        <div class="tz-page-scroll">
+          <div class="tz-box tz-prof-card">
+            <canvas class="tz-prof-pic" id="tz-prof-pic" width="28" height="42"></canvas>
+            <div class="tz-prof-mid">
+              <span class="tz-prof-name" id="tz-prof-name"></span>
+              <button type="button" class="tz-mini-btn" id="tz-prof-rename">שם אחר</button>
+            </div>
+          </div>
+          <div class="tz-stats" id="tz-stats"></div>
+          <p class="tz-prof-fine tz-outline">השם מופיע בטבלת המובילים. הוא נבחר אקראית, כדי שכולם יישארו אנונימיים.</p>
+        </div>
+      </div>
+      <!-- בית -->
+      <div class="tz-page tz-pg-lobby" data-page="lobby" role="region" aria-label="בית">
+        <div class="tz-lobby-sky" data-sky>
+          <div class="tz-topbar">
+            <button type="button" class="tz-icon-btn tz-gear" id="tz-settings-btn" aria-label="הגדרות"></button>
+          </div>
+          <h1 class="tz-logo tz-logo-sm" aria-label="תירוצים"><span>ת</span><span>י</span><span>ר</span><span>ו</span><span>צ</span><span>י</span><span>ם</span></h1>
+          <div class="tz-hero" id="tz-hero" aria-hidden="true"><canvas class="tz-hero-pic" id="tz-hero-pic" width="28" height="42"></canvas><i class="tz-hero-shadow"></i></div>
+        </div>
+        <div class="tz-title-ground tz-lobby-ground">
+          <p class="tz-daily tz-outline" id="tz-daily" aria-live="polite"></p>
+          <button type="button" class="tz-btn tz-start" id="tz-start"><span id="tz-start-label">האתגר היומי</span></button>
+          <div class="tz-lobby-row">
+            <button type="button" class="tz-btn tz-btn-plain tz-free" id="tz-free">משחק חופשי</button>
+            <p class="tz-best tz-outline" id="tz-best"></p>
+          </div>
+        </div>
+      </div>
+      <!-- חנות: גלילה אחת ארוכה -->
+      <div class="tz-page tz-pg-shop" data-page="shop" role="region" aria-label="חנות">
+        <header class="tz-page-head"><h2 class="tz-outline">החנות</h2><div class="tz-wallet tz-wallet-static" data-wallet aria-live="polite"></div></header>
+        <div class="tz-page-scroll" id="tz-shop-scroll">
+          <button type="button" class="tz-chest-card" id="tz-chest-card"></button>
+          <button type="button" class="tz-pass-card" id="tz-pass-card"></button>
+          <section class="tz-sec" id="tz-sec-skins">
+            <h3 class="tz-sec-h tz-outline">דמויות</h3>
+            <div class="tz-seg" id="tz-car-seg" role="tablist">
+              <button type="button" class="tz-seg-btn" data-set="new" role="tab">עוד אין לי</button>
+              <button type="button" class="tz-seg-btn" data-set="mine" role="tab">שלי</button>
+            </div>
+            <div class="tz-car" id="tz-car" data-noswipe>
+              <button type="button" class="tz-car-arrow tz-car-next" id="tz-car-next" aria-label="הדמות הבאה"></button>
+              <div class="tz-car-stage" id="tz-car-stage"></div>
+              <button type="button" class="tz-car-arrow tz-car-prev" id="tz-car-prev" aria-label="הדמות הקודמת"></button>
+            </div>
+            <div class="tz-car-info">
+              <span class="tz-car-name tz-outline" id="tz-car-name"></span>
+              <span class="tz-car-count" id="tz-car-count"></span>
+              <button type="button" class="tz-btn tz-car-act" id="tz-car-act"></button>
+              <p class="tz-shop-note tz-outline" id="tz-shop-note" aria-live="polite"></p>
+            </div>
+          </section>
+          <section class="tz-sec" id="tz-sec-coins">
+            <h3 class="tz-sec-h tz-outline">מטבעות</h3>
+            <div class="tz-shop-list tz-shop-coins" id="tz-coins-list"></div>
+          </section>
+          <section class="tz-sec" id="tz-sec-gems">
+            <h3 class="tz-sec-h tz-outline">יהלומים</h3>
+            <div class="tz-shop-list tz-shop-gems" id="tz-gems-list"></div>
+          </section>
+        </div>
+      </div>
+      <!-- משחק -->
+      <div class="tz-page tz-pg-modes" data-page="modes" role="region" aria-label="משחק">
+        <header class="tz-page-head"><h2 class="tz-outline">משחק</h2></header>
+        <div class="tz-page-scroll">
+          <button type="button" class="tz-mode" id="tz-mode-daily"></button>
+          <button type="button" class="tz-mode" id="tz-mode-free"></button>
+          <div class="tz-mode tz-mode-info" id="tz-mode-duel"></div>
+          <h3 class="tz-sec-h tz-outline">משימות היום</h3>
+          <div class="tz-missions" id="tz-missions"></div>
+          <p class="tz-gift-fine tz-outline">משימות חדשות כל יום בחצות. הפרס נכנס ברגע שמסיימים.</p>
+          <div class="tz-eod" id="tz-eod" hidden><span class="tz-eod-h">התירוץ של היום</span><span class="tz-eod-q" id="tz-eod-q"></span><span class="tz-eod-a" id="tz-eod-a"></span></div>
+          <button type="button" class="tz-btn tz-btn-plain tz-how-btn" id="tz-how">איך משחקים?</button>
+        </div>
       </div>
     </div>
+    <nav class="tz-nav" id="tz-nav" aria-label="ניווט">
+      <button type="button" class="tz-nav-btn" data-go="board"><i></i><span>מובילים</span></button>
+      <button type="button" class="tz-nav-btn" data-go="profile"><i></i><span>פרופיל</span></button>
+      <button type="button" class="tz-nav-btn tz-nav-home" data-go="lobby"><i></i><span>בית</span></button>
+      <button type="button" class="tz-nav-btn tz-nav-shop" data-go="shop"><i></i><span>חנות</span></button>
+      <button type="button" class="tz-nav-btn" data-go="modes"><i></i><span>משחק</span></button>
+    </nav>
   </section>
 
   <!-- מסך משחק -->
@@ -59,6 +139,7 @@
     <header class="tz-hud">
       <div class="tz-pips" id="tz-pips" aria-hidden="true"></div>
       <div class="tz-dist tz-outline" id="tz-dist" aria-live="polite">0 מ׳</div>
+      <div class="tz-hud-coins" id="tz-hud-coins" aria-label="המטבעות שלך"></div>
       <div class="tz-hud-btns">
         <button type="button" class="tz-icon-btn" id="tz-pause" aria-label="הפסקה"></button>
         <button type="button" class="tz-icon-btn" id="tz-mute2" aria-label="צלילים"></button>
@@ -75,7 +156,7 @@
         <span class="tz-who" id="tz-who"></span>
         <span class="tz-count" id="tz-count"></span>
         <div class="tz-help" id="tz-help" role="group" aria-label="כפתורי עזר, כל אחד פעם אחת בסבב">
-          <button type="button" class="tz-help-btn" data-h="joker" aria-label="ג׳וקר: בקשה אחרת">ג´וקר</button>
+          <button type="button" class="tz-help-btn" data-h="joker" aria-label="ג׳וקר: תירוץ מהמאגר">ג´וקר</button>
           <button type="button" class="tz-help-btn" data-h="time" aria-label="עוד 10 שניות">+10</button>
         </div>
         <p class="tz-ask" id="tz-ask"><span id="tz-ask-on"></span><span class="tz-ask-rest" id="tz-ask-rest"></span></p>
@@ -114,29 +195,10 @@
         <button type="button" class="tz-btn tz-btn-plain" id="tz-share">שיתוף</button>
       </div>
       <div class="tz-res-list" id="tz-res-list"></div>
-      <button type="button" class="tz-link tz-outline tz-res-home" id="tz-home">למסך הראשי</button>
+      <button type="button" class="tz-link tz-outline tz-res-home" id="tz-back-home">למסך הראשי</button>
     </div>
   </section>
 
-  <!-- חנות -->
-  <section id="tz-shop" class="tz-screen" hidden>
-    <div class="tz-shop-sky" data-sky>
-      <div class="tz-topbar">
-        <button type="button" class="tz-icon-btn tz-back" id="tz-shop-back" aria-label="חזרה למסך הראשי"></button>
-        <h2 class="tz-shop-head tz-outline">החנות</h2>
-        <div class="tz-wallet tz-wallet-static" data-wallet aria-live="polite"></div>
-      </div>
-    </div>
-    <div class="tz-shop-panel">
-      <div class="tz-tabs" role="tablist">
-        <button type="button" class="tz-tab" data-tab="skins" role="tab">דמויות</button>
-        <button type="button" class="tz-tab" data-tab="coins" role="tab">מטבעות</button>
-        <button type="button" class="tz-tab" data-tab="gems" role="tab">יהלומים</button>
-      </div>
-      <p class="tz-shop-note tz-outline" id="tz-shop-note" aria-live="polite"></p>
-      <div class="tz-shop-list" id="tz-shop-list"></div>
-    </div>
-  </section>
   <div class="tz-toast" id="tz-toast" hidden aria-live="polite"></div>
 
   <!-- הפסקה -->
@@ -149,18 +211,42 @@
     </div>
   </div>
 
-  <!-- פרסים יומיים -->
-  <div class="tz-sheet" id="tz-gift-sheet" hidden>
-    <div class="tz-box tz-sheet-box tz-gift-box" role="dialog" aria-labelledby="tz-gift-h">
-      <h2 id="tz-gift-h">פרסים יומיים</h2>
-      <div class="tz-chest-days" id="tz-chest-days"></div>
-      <p class="tz-chest-note" id="tz-chest-note" aria-live="polite"></p>
-      <button type="button" class="tz-btn tz-chest-go" id="tz-chest-go"></button>
-      <h3 class="tz-gift-sub">משימות היום</h3>
-      <div class="tz-missions" id="tz-missions"></div>
-      <p class="tz-gift-fine">משימות חדשות כל יום בחצות. הפרס נכנס ברגע שמסיימים.</p>
-      <button type="button" class="tz-btn tz-btn-plain" id="tz-gift-close">סגירה</button>
+  <!-- הגדרות -->
+  <div class="tz-sheet" id="tz-settings" hidden>
+    <div class="tz-box tz-sheet-box" role="dialog" aria-labelledby="tz-settings-h">
+      <h2 id="tz-settings-h">הגדרות</h2>
+      <div class="tz-set-row"><span class="tz-set-t">צלילים<small>אפקטים קצרים במשחק</small></span><button type="button" class="tz-switch" id="tz-mute" role="switch"></button></div>
+      <div class="tz-set-row"><span class="tz-set-t">מסך ישן<small>קווים דקים ופינות כהות, כמו טלוויזיה של פעם</small></span><button type="button" class="tz-switch" id="tz-crt-btn" role="switch"></button></div>
+      <div class="tz-set-row"><span class="tz-set-t">רטט<small>רטט קטן בלחיצות ובתוצאות</small></span><button type="button" class="tz-switch" id="tz-vib" role="switch"></button></div>
+      <button type="button" class="tz-btn tz-btn-plain" id="tz-set-how">איך משחקים?</button>
+      <button type="button" class="tz-btn" id="tz-settings-close">סגירה</button>
     </div>
+  </div>
+
+  <!-- פתיחת תיבה -->
+  <div class="tz-sheet tz-chest-sheet" id="tz-chest-sheet" hidden>
+    <div class="tz-chest-pop" role="dialog" aria-labelledby="tz-chest-h">
+      <h2 class="tz-outline" id="tz-chest-h"></h2>
+      <div class="tz-chest-big" id="tz-chest-big"></div>
+      <div class="tz-chest-prize" id="tz-chest-prize" hidden></div>
+      <div class="tz-chest-dots" id="tz-chest-dots"></div>
+      <button type="button" class="tz-btn tz-chest-go" id="tz-chest-go"></button>
+    </div>
+  </div>
+
+  <!-- כרטיס עונה -->
+  <div class="tz-pass" id="tz-pass" hidden role="dialog" aria-labelledby="tz-pass-h">
+    <header class="tz-page-head tz-pass-head">
+      <button type="button" class="tz-icon-btn tz-back" id="tz-pass-back" aria-label="חזרה"></button>
+      <h2 class="tz-outline" id="tz-pass-h">כרטיס עונה</h2>
+      <div class="tz-wallet tz-wallet-static" data-wallet></div>
+    </header>
+    <div class="tz-pass-top" id="tz-pass-top"></div>
+    <div class="tz-pass-track-wrap" data-noswipe>
+      <div class="tz-pass-rows"><span>חינם</span><span class="tz-pass-gold">מוזהב</span></div>
+      <div class="tz-pass-track" id="tz-pass-track"></div>
+    </div>
+    <div class="tz-pass-buy" id="tz-pass-buy"></div>
   </div>
 
   <!-- איך משחקים -->
@@ -169,17 +255,17 @@
       <h2 id="tz-sheet-h">איך משחקים</h2>
       <p>מישהו דורש ממך תירוץ. יש לך 25 שניות להקליד אחד.</p>
       <p>תירוץ שכולם נותנים שווה מעט. תירוץ נדיר שווה הרבה, וכל נקודה היא 10 מטר של בריחה.</p>
-      <p>כל סבב נותן מטבעות לפי המרחק. במטבעות משתמשים בכפתורי העזר (ג´וקר מחליף את הבקשה, ‎+10‎ מוסיף שניות) וקונים דמויות בחנות.</p>
+      <p>כל סבב נותן מטבעות לפי המרחק. במטבעות משתמשים בכפתורי העזר (ג´וקר מכניס תירוץ מהמאגר, ‎+10‎ מוסיף שניות) וקונים דמויות בחנות.</p>
       <ul class="tz-legend" id="tz-legend"></ul>
       <button type="button" class="tz-btn" id="tz-sheet-go">יאללה</button>
     </div>
   </div>
 </div>
-<script src="js/config.js?v=21"></script>
-<script src="js/engine.js?v=21"></script>
-<script src="js/data.js?v=21"></script>
-<script src="js/sfx.js?v=21"></script>
-<script src="js/scene.js?v=21"></script>
-<script src="js/game.js?v=21"></script>
+<script src="js/config.js?v=22"></script>
+<script src="js/engine.js?v=22"></script>
+<script src="js/data.js?v=22"></script>
+<script src="js/sfx.js?v=22"></script>
+<script src="js/scene.js?v=22"></script>
+<script src="js/game.js?v=22"></script>
 </body>
 </html>

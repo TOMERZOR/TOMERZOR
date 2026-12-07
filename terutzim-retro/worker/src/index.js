@@ -10,6 +10,14 @@
 //   POST /api/seen     {id, answer} -> {ok: true, same, total}: different players who gave this excuse / answered this
 //                      request ("only 3% of players thought of this"). Keeps a hash of the excuse, never the text.
 //   GET  /api/top      {ok: true, top: {id, text, tier, request} | null}: the excuse of the day for the title screen.
+//   POST /api/score    {kind: "day" | "best", day?: "YYYY-MM-DD", pid, score, a, n, skin} -> {ok: true, rank, total}
+//                      Leaderboards. "day" is today's board (Israel date, ±1 day accepted), "best" the all-time best
+//                      single round; the highest score per player id is kept. pid: 8-40 of [A-Za-z0-9_-]; score 0-3000;
+//                      a, n: 0-39, indexes into the game's two fixed name word lists (no free text is stored);
+//                      skin: [a-z]{2,16}. Errors: {ok: false, error: "bad_kind" | "bad_day" | "bad_pid" | "bad_score" |
+//                      "bad_name" | "bad_skin" | "no_store"}.
+//   GET  /api/board    ?kind=day&day=YYYY-MM-DD&pid=... or ?kind=best&pid=... (optional limit, at most 50)
+//                      -> {ok: true, top: [{rank, score, a, n, skin, me}], me: {rank, score} | null, total}
 //
 // The game scores by itself whatever its own large list recognises (with typo correction) and asks here about the
 // rest: a text the list does not know, or knows only a word of. So every excuse gets a level of its own. It keeps working from that list whenever this API is slow or missing. The request id must be one of the game's own (src/requests.js), so the API cannot be
@@ -26,7 +34,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { SYSTEM_PROMPT, userMessage } from "./prompt.js";
 import { REQUESTS } from "./requests.js";
-import { learner, canonKey, LEARN_TEXT_MAX } from "./learn.js";
+import { learner, canonKey, LEARN_TEXT_MAX, shiftDay } from "./learn.js";
 
 export const DEFAULT_MODEL = "claude-haiku-5-5";
 export const MAX_CHARS = 60;
@@ -295,6 +303,74 @@ async function handleSeen(request, env, cors) {
   return json({ ok: true, ...(await res.json()) }, 200, cors);
 }
 
+// ---------- leaderboards ----------
+const PID_RE = /^[A-Za-z0-9_-]{8,40}$/;
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const SKIN_RE = /^[a-z]{2,16}$/;
+export const SCORE_MAX = 3000;
+export const NAME_WORDS = 40; // a and n index two fixed word lists in the game
+
+/** Today's date in Israel, "YYYY-MM-DD" (the daily board turns over at midnight there). */
+export function jerusalemDay(now = Date.now()) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(now));
+}
+const validDay = (d) => typeof d === "string" && DAY_RE.test(d) && !Number.isNaN(Date.parse(d + "T00:00:00Z")) && shiftDay(d, 0) === d;
+const intIn = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+
+/** The board's store key for kind "day" | "best", or { error }. `window` limits a daily board to today ±1 (Israel). */
+function boardKind(kind, day, window) {
+  if (kind === "best") return { kind: "best" };
+  if (kind !== "day") return { error: "bad_kind" };
+  if (day === undefined || day === null || day === "") day = jerusalemDay();
+  if (!validDay(day)) return { error: "bad_day" };
+  if (window) {
+    const today = jerusalemDay();
+    if (![shiftDay(today, -1), today, shiftDay(today, 1)].includes(day)) return { error: "bad_day" };
+  }
+  return { kind: "day:" + day };
+}
+
+/**
+ * POST /api/score {kind: "day"|"best", day?, pid, score, a, n, skin} -> {ok: true, rank, total}.
+ * Only numbers and a skin id are stored: the player's name is two word indexes, any other field is ignored.
+ */
+async function handleScore(request, env, cors) {
+  if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return json({ ok: false, error: "bad_request" }, 415, cors);
+  let body;
+  try { body = await request.json(); } catch { return json({ ok: false, error: "bad_request" }, 400, cors); }
+  if (!body || typeof body !== "object") return json({ ok: false, error: "bad_request" }, 400, cors);
+  const k = boardKind(body.kind, body.day, true);
+  if (k.error) return json({ ok: false, error: k.error }, 400, cors);
+  if (typeof body.pid !== "string" || !PID_RE.test(body.pid)) return json({ ok: false, error: "bad_pid" }, 400, cors);
+  if (!intIn(body.score, 0, SCORE_MAX)) return json({ ok: false, error: "bad_score" }, 400, cors);
+  if (!intIn(body.a, 0, NAME_WORDS - 1) || !intIn(body.n, 0, NAME_WORDS - 1)) return json({ ok: false, error: "bad_name" }, 400, cors);
+  if (typeof body.skin !== "string" || !SKIN_RE.test(body.skin)) return json({ ok: false, error: "bad_skin" }, 400, cors);
+  const store = learner(env);
+  if (!store) return json({ ok: false, error: "no_store" }, 200, cors);
+  const row = { kind: k.kind, pid: body.pid, score: body.score, a: body.a, n: body.n, skin: body.skin };
+  const res = await store.fetch("https://learn/board/submit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(row) });
+  if (!res.ok) return json({ ok: false, error: "store_failed" }, 502, cors);
+  const out = await res.json();
+  return json({ ok: true, rank: out.rank, total: out.total }, 200, cors);
+}
+
+/** GET /api/board?kind=day&day=YYYY-MM-DD&pid=...  or  ?kind=best&pid=... -> {ok: true, top, me, total}. */
+async function handleBoard(request, env, cors) {
+  const p = new URL(request.url).searchParams;
+  const k = boardKind(p.get("kind"), p.get("day"), false);
+  if (k.error) return json({ ok: false, error: k.error }, 400, cors);
+  const pid = p.get("pid") || "";
+  if (pid && !PID_RE.test(pid)) return json({ ok: false, error: "bad_pid" }, 400, cors);
+  const store = learner(env);
+  if (!store) return json({ ok: true, top: [], me: null, total: 0 }, 200, cors);
+  const q = new URLSearchParams({ kind: k.kind, limit: String(Math.max(1, Math.min(50, parseInt(p.get("limit") || "50", 10) || 50))) });
+  if (pid) q.set("pid", pid);
+  const res = await store.fetch(`https://learn/board?${q}`);
+  if (!res.ok) return json({ ok: false, error: "store_failed" }, 502, cors);
+  const out = await res.json();
+  return json({ ok: true, top: out.top, me: out.me, total: out.total }, 200, cors);
+}
+
 /** GET /api/top: the best excuse players gave in the last two days (level 4 or 5, enough players), or none. */
 async function handleTop(env, cors) {
   const store = learner(env);
@@ -401,6 +477,8 @@ export default {
       if (pathname === "/api/learned" && request.method === "GET") return await handleLearned(env, cors);
       if (pathname === "/api/seen" && request.method === "POST") return await handleSeen(request, env, cors);
       if (pathname === "/api/top" && request.method === "GET") return await handleTop(env, cors);
+      if (pathname === "/api/score" && request.method === "POST") return await handleScore(request, env, cors);
+      if (pathname === "/api/board" && request.method === "GET") return await handleBoard(request, env, cors);
       return json({ error: "not_found" }, 404, cors);
     } catch (err) {
       console.error("request failed", err && err.message);

@@ -53,7 +53,21 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS tally (rid TEXT NOT NULL, k TEXT NOT NULL, players INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (rid, k))`,
   `CREATE TABLE IF NOT EXISTS tally_seen (rid TEXT NOT NULL, k TEXT NOT NULL, who TEXT NOT NULL, PRIMARY KEY (rid, k, who))`,
   `CREATE TABLE IF NOT EXISTS rplayers (rid TEXT NOT NULL, who TEXT NOT NULL, PRIMARY KEY (rid, who))`,
+  // Leaderboards: one row per board ("best", "day:YYYY-MM-DD") and player id. The name is two word indexes (a, n)
+  // into the game's fixed word lists, so no text a player typed is ever stored here.
+  `CREATE TABLE IF NOT EXISTS board (kind TEXT NOT NULL, pid TEXT NOT NULL, score INTEGER NOT NULL, a INTEGER NOT NULL,
+     n INTEGER NOT NULL, skin TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (kind, pid))`,
+  `CREATE INDEX IF NOT EXISTS board_score ON board (kind, score DESC)`,
 ];
+
+export const BOARD_LIMIT_MAX = 100;
+const DAY_KEEP = 3; // daily boards older than this many days (before the newest submitted day) are dropped
+
+/** "YYYY-MM-DD" moved by `days`. */
+export function shiftDay(day, days) {
+  const t = Date.parse(day + "T00:00:00Z");
+  return new Date(t + days * 864e5).toISOString().slice(0, 10);
+}
 
 /** The SQL behind learning. `sql` is a Durable Object's `ctx.storage.sql` (or anything with the same `exec`). */
 export class LearnStore {
@@ -122,6 +136,52 @@ export class LearnStore {
     return { excuses: r.excuses, uses: r.uses, requests: r.requests };
   }
 
+  /** A player's place on a board: 1 + the rows ahead (higher score; on a tie, earlier, then smaller pid). */
+  boardRank(kind, pid) {
+    const me = this.sql.exec("SELECT score, at FROM board WHERE kind = ? AND pid = ?", kind, pid).toArray()[0];
+    if (!me) return null;
+    const ahead = this.sql.exec(
+      `SELECT COUNT(*) AS n FROM board WHERE kind = ? AND
+         (score > ? OR (score = ? AND (at < ? OR (at = ? AND pid < ?))))`,
+      kind, me.score, me.score, me.at, me.at, pid,
+    ).toArray()[0].n;
+    return { rank: ahead + 1, score: me.score };
+  }
+
+  /**
+   * One round's score. Keeps the highest score per (kind, pid); the name parts and skin follow the latest submit.
+   * Returns { rank, total } for that player. Submitting to a "day:" board drops daily boards older than DAY_KEEP days.
+   */
+  submit({ kind, pid, score, a, n, skin, now = Date.now() }) {
+    if (!kind || !pid) return null;
+    this.sql.exec(
+      `INSERT INTO board (kind, pid, score, a, n, skin, at) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (kind, pid) DO UPDATE SET a = excluded.a, n = excluded.n, skin = excluded.skin,
+         at = CASE WHEN excluded.score > score THEN excluded.at ELSE at END,
+         score = MAX(score, excluded.score)`,
+      kind, pid, score, a, n, skin, now,
+    );
+    if (kind.startsWith("day:")) {
+      const cutoff = "day:" + shiftDay(kind.slice(4), -DAY_KEEP);
+      this.sql.exec("DELETE FROM board WHERE kind >= 'day:' AND kind < ?", cutoff);
+    }
+    const total = this.sql.exec("SELECT COUNT(*) AS n FROM board WHERE kind = ?", kind).toArray()[0].n;
+    return { rank: this.boardRank(kind, pid).rank, total };
+  }
+
+  /** The top of a board, the caller's own place (even outside the top) and how many players it has. */
+  board({ kind, pid = null, limit = 50 }) {
+    limit = Math.max(1, Math.min(BOARD_LIMIT_MAX, limit | 0 || 50));
+    const rows = this.sql.exec(
+      "SELECT pid, score, a, n, skin FROM board WHERE kind = ? ORDER BY score DESC, at ASC, pid ASC LIMIT ?",
+      kind, limit,
+    ).toArray();
+    const top = rows.map((r, i) => ({ rank: i + 1, score: r.score, a: r.a, n: r.n, skin: r.skin, me: Boolean(pid) && r.pid === pid }));
+    const me = pid ? this.boardRank(kind, pid) : null;
+    const total = this.sql.exec("SELECT COUNT(*) AS n FROM board WHERE kind = ?", kind).toArray()[0].n;
+    return { top, me, total };
+  }
+
   /** Takes one excuse out (by request id and normalised text). */
   remove(rid, k) {
     this.sql.exec("DELETE FROM seen WHERE rid = ? AND k = ?", rid, k);
@@ -145,6 +205,11 @@ export class Learner {
     if (request.method === "GET" && url.pathname === "/stats") return reply(this.store.stats());
     if (request.method === "POST" && url.pathname === "/tally") return reply(this.store.tally(await request.json()));
     if (request.method === "GET" && url.pathname === "/top") return reply({ top: this.store.top({ minPlayers: +url.searchParams.get("min") || 2 }) });
+    if (request.method === "POST" && url.pathname === "/board/submit") return reply(this.store.submit(await request.json()));
+    if (request.method === "GET" && url.pathname === "/board") {
+      const p = url.searchParams;
+      return reply(this.store.board({ kind: p.get("kind") || "", pid: p.get("pid") || null, limit: +p.get("limit") || 50 }));
+    }
     return reply({ error: "not_found" }, 404);
   }
 }

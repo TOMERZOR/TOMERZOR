@@ -193,6 +193,19 @@
       over: { 0: "...x........" }
     }
   };
+  // דמויות של כרטיס העונה: נפתחות רק במסלול הפרימיום.
+  SHOP_SKINS.samurai = {
+    name: "הסמוראי", shop: "pass",
+    pal: { h: P.ink, s: P.skin2, c: P.red, p: P.ink, b: P.ink, x: P.yellow, y: P.white },
+    over: { 0: ".....hh.....", 1: "...hhhhhh...", 2: ".hhhhhhhhhh.", 3: ".xxxxxxxxxx.", 10: "...cxyyxc...", 11: "..xccyycccx.",
+      12: ".sxcccccccxs", 13: ".scxcccxccs.", 14: "..xxxxxxxx.." }
+  };
+  SHOP_SKINS.vampire = {
+    name: "הערפד", shop: "pass",
+    pal: { h: P.ink, s: "#dfe3ee", c: P.ink, p: P.ink, b: P.ink, x: P.red, y: P.white },
+    over: { 2: ".hhhhhhhhhh.", 3: ".hhhhsshhhh.", 5: ".hhssxkssxk.", 8: "..sssyssys..", 10: "xx.cyxxyc.xx", 11: "xxccyyyyccxx",
+      12: "xscccyyccc.x", 13: "x.cccccccc.x", 14: "x.cccccccc.x" }
+  };
   Object.keys(SHOP_SKINS).forEach(function (k) { CHARS[k] = SHOP_SKINS[k]; });
   var SW = 12, SH = 19;
   var BASE_PAL = { w: P.white, k: P.ink, n: P.mouth };
@@ -336,6 +349,11 @@
   Scene.prototype.earthColor = function () { return STAGES[this.stage].earth; };
   Scene.prototype.groundY = function () { return Math.floor(this.H - (this.H > 44 ? 9 : 6)); };
   Scene.prototype.playerX = function () { return Math.round(this.W * (this.mode === "result" ? 0.5 : 0.26)) - 6; };
+  // איפה הרץ מצויר, בפיקסלים של המסך יחסית לפינה של הקנבס (למעבר מהלובי למשחק).
+  Scene.prototype.playerBox = function () {
+    var k = this.scale, gy = this.groundY();
+    return { x: this.playerX() * k, y: (gy - SH) * k, w: SW * k, h: SH * k };
+  };
   Scene.prototype.chaserHome = function () { return Math.round(this.W * 0.7) - 6; };
   Scene.prototype.chaserStop = function (heat) {
     var home = this.chaserHome(), near = this.playerX() + 16;
@@ -604,7 +622,9 @@
     var frame = this.reduced ? 0 : Math.floor(t * 9) % 2;
     var bob = this.reduced ? 0 : Math.floor(t * 2) % 2;
     var ppx = this.playerX();
-    if (this.mode === "parade") {
+    if (this.mode === "lobby") {
+      // בלובי הדמות מצוירת גדולה מעל הקנבס, אז כאן אין אף אחד.
+    } else if (this.mode === "parade") {
       var who = ["boss", "mom", "cop", "teacher", "grandma"];
       for (i = who.length - 1; i >= 0; i--) {
         var qx = ppx + 30 + i * 16;
@@ -616,7 +636,7 @@
     } else {
       var pl = this.player;
       var hop = pl.hop && !this.reduced ? (Math.floor(t * 5) % 2 ? 3 : 0) : 0;
-      var vis = !(pl.blink > 0 && Math.floor(pl.blink * 12) % 2 === 0);
+      var vis = !pl.hidden && !(pl.blink > 0 && Math.floor(pl.blink * 12) % 2 === 0);
       // טשטוש תנועה של הרץ: עותקים שקופים מאחוריו בכל בריחה; בתירוץ נדיר (רמה 4 ומעלה) שובל ארוך יותר.
       if (vis && pl.run && this.escaping && !this.reduced) {
         var ghosts = this.fx >= 4 ? [[2, 0.34], [4.5, 0.2], [7, 0.12], [10, 0.06]] : [[1.5, 0.3], [3.5, 0.14]];

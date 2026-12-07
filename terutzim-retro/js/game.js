@@ -105,7 +105,8 @@
   function blank() { return { best: 0, total: 0, rounds: 0, recent: [], mute: false, crt: true, seenHow: false, kb: 0,
     dDay: "", dScore: 0, dTiers: "", sDay: "", streak: 0, bestStreak: 0, maxZone: 0, skin: "player",
     coins: 0, gems: 0, owned: [], credited: [], gift: false,
-    rDay: "", rStreak: 0, mDay: "", mp: {}, mDone: [], bought: false }; }
+    rDay: "", rStreak: 0, mDay: "", mp: {}, mDone: [], bought: false,
+    pid: "", nA: -1, nN: -1, vib: true, bestSent: 0, pSeason: "", pXp: 0, pGold: false, pFree: [], pPrem: [] }; }
   function load() {
     var s = blank();
     try {
@@ -115,6 +116,9 @@
       if (!Array.isArray(s.owned)) s.owned = [];
       if (!Array.isArray(s.credited)) s.credited = [];
       if (!Array.isArray(s.mDone)) s.mDone = [];
+      if (!Array.isArray(s.pFree)) s.pFree = [];
+      if (!Array.isArray(s.pPrem)) s.pPrem = [];
+      s.pXp = Math.max(0, Math.floor(s.pXp) || 0);
       if (s.credited.length) s.bought = true;
       if (!s.mp || Array.isArray(s.mp)) s.mp = {};
       s.rStreak = Math.max(0, Math.min(7, Math.floor(s.rStreak) || 0));
@@ -158,13 +162,13 @@
 
   // ---------- אלמנטים ----------
   var app = $("tz-app"), canvas = $("tz-scene"), crt = $("tz-crt");
-  var screens = { title: $("tz-title"), play: $("tz-play"), results: $("tz-results"), shop: $("tz-shop") };
+  var screens = { home: $("tz-home"), play: $("tz-play"), results: $("tz-results") };
   var input = $("tz-input"), form = $("tz-form"), sayEl = $("tz-say"), banner = $("tz-banner");
   var scene = new SC.Scene(canvas, { reduced: reduced });
   function skinOk(who) { return SKINS.some(function (k) { return k.who === who && k.zone <= state.maxZone; }) || state.owned.indexOf(who) >= 0; }
   if (!skinOk(state.skin)) state.skin = "player";
   scene.skin = state.skin;
-  var current = "title";
+  var current = "home";
 
   // אייקונים מפיקסלים.
   var ICONS = {
@@ -175,6 +179,14 @@
     clock: ["...111....", "....1.....", "..11111.1.", ".1..1..1..", "1...1...1.", "1...111.1.", "1.......1.", ".1.....1..", "..11111..."],
     jester: ["111111111", "1.......1", "1..1111.1", "1....1..1", "1....1..1", "1....1..1", "1.1..1..1", "1..11...1", "1.......1", "111111111"],
     back: ["....1.....", "....11....", "1111111...", "11111111..", "1111111...", "....11....", "....1....."],
+    gear: ["....1111....", ".11.1111.11.", ".1111111111.", "..11111111..", "1111....1111", "1111....1111", "1111....1111", "1111....1111", "..11111111..", ".1111111111.", ".11.1111.11.", "....1111...."],
+    nav_board: ["1.111111.1", "1.111111.1", ".11111111.", "..111111..", "...1111...", "....11....", "....11....", "...1111...", "..111111.."],
+    nav_profile: ["...1111...", "..111111..", "..111111..", "..111111..", "...1111...", "..........", ".11111111.", "1111111111", "1111111111"],
+    nav_lobby: ["....11....", "...1111...", "..111111..", ".11111111.", "1111111111", ".11....11.", ".11.11.11.", ".11.11.11.", ".11111111."],
+    nav_shop: ["...1111...", "..1....1..", "..1....1..", "1111111111", "1111111111", "1111111111", "1111111111", "1111111111", ".11111111."],
+    nav_modes: ["..........", ".11111111.", "1111111111", "11.1111..1", "1...11.111", "11.1111111", "1111111111", "111....111", ".1......1."],
+    cal: [".1....1...", "11111111..", "1......1..", "11111111..", "1.1.1.11..", "11111111..", "1.1.1.11..", "11111111..", ".........."],
+    duel: ["1.......1.", ".1.....1..", "..1...1...", "...1.1....", "....1.....", "...1.1....", "..1...1...", "11.....11.", "11.....11."],
     crt: ["1111111111", "1........1", "1.111111.1", "1........1", "1.111111.1", "1........1", "1111111111", "..11..11..", "..11..11.."]
   };
   function icon(name) {
@@ -273,44 +285,55 @@
     scene.resize(a.width, h);
     crt.style.height = h + "px";
     app.style.setProperty("--earth", scene.earthColor());
+    // גובה פס האדמה בתמונה, כדי שהדמות הגדולה בבית תעמוד עליו.
+    app.style.setProperty("--gnd", Math.round((scene.H - scene.groundY()) * scene.scale) + "px");
   }
   function show(name) {
     current = name;
     Object.keys(screens).forEach(function (k) { screens[k].hidden = k !== name; });
+    if (name !== "home") { canvas.style.transition = crt.style.transition = "none"; canvas.style.transform = ""; crt.style.transform = ""; }
     layout();
+    if (name === "home") placePages(false);
   }
   function setStage(n) { scene.setStage(n); app.style.setProperty("--earth", scene.earthColor()); }
 
   // ---------- הגדרות ----------
+  // בבית יש רק כפתור הגדרות, ובתוכו מתגים עם הסבר. במשחק נשארים הפסקה וצלילים.
+  function setSwitch(b, on) {
+    b.classList.toggle("tz-on", on); b.setAttribute("aria-checked", String(on));
+    b.innerHTML = "<i></i><span>" + (on ? "פועל" : "כבוי") + "</span>";
+  }
   function renderToggles() {
-    var m = icon(state.mute ? "soundOff" : "soundOn");
-    [$("tz-mute"), $("tz-mute2")].forEach(function (b) { b.innerHTML = m; b.classList.toggle("tz-off", state.mute); b.setAttribute("aria-pressed", String(!state.mute)); });
-    $("tz-crt-btn").innerHTML = icon("crt");
+    var m = $("tz-mute2");
+    m.innerHTML = icon(state.mute ? "soundOff" : "soundOn"); m.classList.toggle("tz-off", state.mute); m.setAttribute("aria-pressed", String(!state.mute));
     $("tz-pause").innerHTML = icon("pause");
-    $("tz-shop-back").innerHTML = icon("back");
-    $("tz-crt-btn").classList.toggle("tz-off", !state.crt);
+    $("tz-settings-btn").innerHTML = icon("gear");
+    $("tz-pass-back").innerHTML = icon("back");
+    setSwitch($("tz-mute"), !state.mute); setSwitch($("tz-crt-btn"), state.crt); setSwitch($("tz-vib"), state.vib);
     app.classList.toggle("tz-nocrt", !state.crt);
     S.setMuted(state.mute);
   }
+  // רטט: אפשר לכבות בהגדרות.
+  var rawHaptic = S.haptic;
+  S.haptic = function (kind) { if (state.vib) rawHaptic(kind); };
   function toggleMute() { state.mute = !state.mute; save(); renderToggles(); S.haptic("tap"); if (!state.mute) { S.unlock(); S.play("ok"); } }
   $("tz-mute").addEventListener("click", toggleMute);
   $("tz-mute2").addEventListener("click", function () { toggleMute(); if (phase !== "idle" && !paused) focusInput(); });
   $("tz-crt-btn").addEventListener("click", function () { state.crt = !state.crt; save(); renderToggles(); S.haptic("tap"); });
 
-  // ---------- מסך פתיחה ----------
-  function goTitle() {
+  // ---------- הבית ----------
+  function goHome(name) {
     stopTimer(); clearPending(); phase = "idle"; judgeToken++;
     paused = false; $("tz-pause-sheet").hidden = true;
-    $("tz-best").textContent = state.rounds ? "השיא שלך: " + meters(state.best) : "";
-    renderDaily();
     renderSkin();
-    renderEod();
     if (!state.gift) { state.gift = true; state.coins += GIFT; save(); later(function () { toast("מתנה: " + num(GIFT) + " " + coinIcon() + " מטבעות לכפתורי העזר!"); S.play("coin"); }, 600); }
     renderWallet();
-    renderGiftBtn();
     setStage(2);
-    scene.setMode("parade");
-    show("title");
+    scene.setMode("lobby");
+    if (name) page = Math.max(0, PAGES.indexOf(name));
+    dragX = 0;
+    show("home");
+    onPage();
   }
   // אחרי היומי הכפתור הגדול עובר למשחק חופשי, ומעליו התוצאה של היום והזמן עד האתגר הבא.
   var dailyIv = null;
@@ -334,7 +357,7 @@
       line.textContent = "היומי: " + meters(state.dScore) + " · רצף " + ltr(num(st)) + " · הבא בעוד " + ltr(num(untilMidnight()));
     };
     tick();
-    dailyIv = setInterval(function () { if (current === "title") tick(); else clearInterval(dailyIv); }, 1000);
+    dailyIv = setInterval(function () { if (current === "home") tick(); else clearInterval(dailyIv); }, 1000);
   }
   var legend = $("tz-legend");
   E.TIERS.slice(1).forEach(function (t) {
@@ -391,7 +414,7 @@
       var t = v && v.ok && v.top, r = t && byId[t.id];
       if (!r || typeof t.text !== "string") return;
       try { localStorage.setItem(EOD_KEY, JSON.stringify({ day: today(), req: r.text, text: t.text.slice(0, 60) })); } catch (e) {}
-      if (current === "title") showEod(r.text, t.text.slice(0, 60));
+      if (current === "home") showEod(r.text, t.text.slice(0, 60));
     }).catch(function () {});
   }
 
@@ -435,12 +458,16 @@
     renderHeat(); renderCombo(false);
     scene.setMode("ask");
     showZone(false);
+    var fromHome = current === "home", fromLobby = fromHome && PAGES[page] === "lobby";
+    var snap = fromLobby && !reduced ? snapSky() : null;
     show("play");
     S.play("next");
     // המיקוד חייב לקרות בתוך הלחיצה, אחרת המקלדת של האייפון לא נפתחת.
     // מסך המשחק מתייצב מעל המקלדת עוד לפני שהיא עולה, כך ששום דבר לא קופץ.
     input.value = ""; focusInput();
     nextQuestion();
+    if (fromHome) morphIn(fromLobby, snap);
+    else if (!reduced) pop(screens.play, "tz-play-in");
   }
 
   var typeTimer = null;
@@ -491,7 +518,7 @@
     setPip(idx, null);
     input.value = "";
     phase = "ask";
-    used = {};
+    used = {}; adUsed = {};
     renderHelp();
     var now = performance.now();
     previewEnd = now + PREVIEW * 1000;
@@ -670,6 +697,7 @@
 
   // ---------- הפסקה ----------
   function pause() {
+    if (adBusy) return;
     if (paused || (phase !== "ask" && phase !== "reveal")) return;
     paused = true; pauseAt = performance.now();
     stopTimer(); clearPending();
@@ -690,7 +718,7 @@
   }
   $("tz-pause").addEventListener("click", function () { S.play("next"); S.haptic("tap"); pause(); });
   $("tz-resume").addEventListener("click", function () { S.unlock(); S.play("next"); S.haptic("tap"); resume(); });
-  $("tz-quit").addEventListener("click", function () { S.play("next"); S.haptic("tap"); goTitle(); });
+  $("tz-quit").addEventListener("click", function () { S.play("next"); S.haptic("tap"); goHome(); });
 
   function showBanner(tier, title, sub, steps) {
     banner.setAttribute("data-t", tier);
@@ -881,17 +909,26 @@
     b.addEventListener("click", function (e) { e.stopPropagation(); useHelp(h); });
   });
   // בפונט 0 נראה כמו 8, לכן גם כאן עוברים דרך num.
-  helpBtn.joker.innerHTML = icon("jester") + "<span>ג´וקר</span>" + '<i class="tz-cost">' + coinIcon() + num(HELP_COST.joker) + "</i>";
-  helpBtn.time.innerHTML = icon("clock") + '<span dir="ltr">+' + num(HELP_SECS) + "</span>" + '<i class="tz-cost">' + coinIcon() + num(HELP_COST.time) + "</i>";
+  helpBtn.joker.innerHTML = icon("jester") + "<span>ג´וקר</span>" + '<i class="tz-cost"></i>';
+  helpBtn.time.innerHTML = icon("clock") + '<span dir="ltr">+' + num(HELP_SECS) + "</span>" + '<i class="tz-cost"></i>';
+  // פרסומות (רק באפליקציה): כשכבר השתמשת בכפתור בשאלה הזו, או שאין מספיק מטבעות, אפשר לראות פרסומת
+  // ולקבל אותו בחינם. פעם אחת לכל כפתור בכל שאלה. באתר אין פרסומות, והכול נשאר כמו קודם.
+  var ADS = window.TRNative && window.TRNative.ads, adUsed = {}, adBusy = false;
+  function adFor(h) { return !!ADS && !adUsed[h] && (!!used[h] || state.coins < HELP_COST[h]); }
   function renderHelp() {
     Object.keys(helpBtn).forEach(function (h) {
-      helpBtn[h].disabled = !!used[h];
-      helpBtn[h].classList.toggle("tz-poor", state.coins < HELP_COST[h]);
-      helpBtn[h].setAttribute("aria-label", helpBtn[h].getAttribute("aria-label").replace(/ · .*$/, "") + " · " + HELP_COST[h] + " מטבעות");
+      var b = helpBtn[h], ad = adFor(h), cost = b.querySelector(".tz-cost");
+      b.disabled = !!used[h] && !ad;
+      b.classList.toggle("tz-poor", !ad && state.coins < HELP_COST[h]);
+      b.classList.toggle("tz-ad", ad);
+      cost.innerHTML = ad ? '<span class="tz-ad-ic"></span>פרסומת' : coinIcon() + num(HELP_COST[h]);
+      b.setAttribute("aria-label", b.getAttribute("aria-label").replace(/ · .*$/, "") + (ad ? " · בצפייה בפרסומת" : " · " + HELP_COST[h] + " מטבעות"));
     });
   }
   function useHelp(h) {
-    if (used[h] || paused || phase !== "ask") { S.haptic("no"); return; }
+    if (paused || adBusy || phase !== "ask") { S.haptic("no"); return; }
+    if (adFor(h)) { watchAd(h); return; }
+    if (used[h]) { S.haptic("no"); return; }
     if (state.coins < HELP_COST[h]) {
       S.play("no"); S.haptic("no");
       say("אין מספיק מטבעות.", "tz-say-bad");
@@ -901,27 +938,50 @@
     }
     state.coins -= HELP_COST[h]; save();
     S.play("coin");
-    var done = h === "joker" ? joker() : moreTime();
-    if (!done) { state.coins += HELP_COST[h]; save(); S.haptic("no"); return; }
+    renderWallet();
     used[h] = true;
+    var done = h === "joker" ? joker() : moreTime();
+    if (!done) { used[h] = false; state.coins += HELP_COST[h]; save(); renderWallet(); S.haptic("no"); return; }
     track("help", 1);
     S.haptic("tap");
     renderHelp();
     focusInput();
   }
-  // ג'וקר: בקשה אחרת במקום הנוכחית, עם שעון מלא. ביומי ובדו-קרב ההחלפה זהה לכולם (לפי ה-seed ומספר השאלה).
+  // השעון עוצר בזמן הפרסומת וממשיך מאותה נקודה.
+  function watchAd(h) {
+    adBusy = true;
+    var t0 = performance.now(), token = judgeToken;
+    stopTimer(); input.blur(); kbClose();
+    say("פרסומת קצרה, והעזרה בחינם…");
+    function back(r) {
+      adBusy = false;
+      var d = performance.now() - t0;
+      deadline += d; previewEnd += d;
+      if (phase !== "ask" || token !== judgeToken) return;
+      if (r && r.status === "rewarded") {
+        adUsed[h] = true; used[h] = true;
+        track("help", 1);
+        S.haptic("tap");
+        if (h === "joker") joker(); else moreTime();
+      } else say(r && r.status === "closed" ? "הפרסומת נסגרה לפני הסוף." : "אין פרסומת כרגע. נסו שוב עוד מעט.", "tz-say-bad");
+      renderHelp();
+      if (phase === "ask") { startTimer(); focusInput(); }
+    }
+    ADS.showRewarded().then(back).catch(function () { back(null); });
+  }
+  // ג'וקר: מכניס תירוץ מהמאגר של הבקשה הזו. הרמה אקראית, ותירוץ נדיר יוצא לעיתים רחוקות.
+  var JOKER_ODDS = [0, 40, 28, 18, 10, 4];
   function joker() {
-    var inRound = {}, avoid = {};
-    round.forEach(function (r) { inRound[r.id] = true; });
-    if (!daily && !dueling) state.recent.forEach(function (id, i) { avoid[id] = i + 1; });
-    var pool = REQUESTS.filter(function (r) { return !inRound[r.id]; });
-    var next = E.pickRound(pool, 1, E.rng((roundSeed ^ Math.imul(idx + 7, 0x9E3779B1)) >>> 0), avoid)[0];
-    if (!next) return false;
-    judgeToken++;
-    round[idx] = next;
-    S.play("next");
-    nextQuestion();
-    say("ג´וקר! בקשה חדשה.", "tz-say-good");
+    var byTier = {}, tot = 0, tiers = [];
+    q.a.forEach(function (r) { (byTier[r[1]] = byTier[r[1]] || []).push(r[0]); });
+    Object.keys(byTier).forEach(function (t) { if (JOKER_ODDS[t]) { tiers.push(+t); tot += JOKER_ODDS[t]; } });
+    if (!tot) return false;
+    var x = Math.random() * tot, tier = tiers[tiers.length - 1];
+    for (var i = 0; i < tiers.length; i++) { x -= JOKER_ODDS[tiers[i]]; if (x < 0) { tier = tiers[i]; break; } }
+    var text = pick(byTier[tier]);
+    input.value = text;
+    say("ג´וקר!", "tz-say-good");
+    decide(text, false);
     return true;
   }
   function moreTime() {
@@ -987,7 +1047,15 @@
     track("total", score);
     if (results.length === ROUND && results.every(function (r) { return r.tier > 0; })) track("clean", 1);
     var doneNow = checkMissions();
+    // כרטיס עונה: XP לפי המרחק.
+    var lv0 = passLevel(), xp = 10 + Math.round(score / 10);
+    state.pXp += xp;
+    var lv1 = passLevel();
     save();
+    // טבלת המובילים.
+    if (daily) postScore("day", score);
+    if (state.best > state.bestSent) { var b = state.best; postScore("best", b, function () { state.bestSent = Math.max(state.bestSent, b); save(); }); }
+    if (lv1 > lv0) setTimeout(function () { toast("כרטיס עונה: רמה " + ltr(num(lv1)) + "! יש פרס בחנות."); S.play("coin"); }, 900);
     doneNow.forEach(function (m, i) { setTimeout(function () { toast("משימה הושלמה! " + rewardHtml(m)); S.play("coin"); }, 1400 + i * 2600); });
     $("tz-again").textContent = daily ? "משחק חופשי" : "עוד סבב";
 
@@ -1004,7 +1072,7 @@
     cl.innerHTML = "";
     cl.appendChild(el("span", "tz-res-coins-n", "+" + num(earned)));
     cl.insertAdjacentHTML("beforeend", coinIcon());
-    cl.appendChild(el("span", "tz-res-coins-t", "מטבעות" + (extra.length ? " (" + extra.join(" · ") + ")" : "") + " · יש לך " + num(state.coins)));
+    cl.appendChild(el("span", "tz-res-coins-t", "מטבעות" + (extra.length ? " (" + extra.join(" · ") + ")" : "") + " · יש לך " + num(state.coins) + " · " + ltr("+" + num(xp) + " XP")));
     countCoins(cl.firstChild, 0, earned);
     if (earned > 0) setTimeout(function () { if (current === "results") { S.play("coin"); pop(cl, "tz-pop-big"); } }, reduced ? 0 : 700);
     $("tz-res-meters").textContent = meters(score);
@@ -1101,9 +1169,9 @@
     window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank", "noopener");
   });
   $("tz-again").addEventListener("click", function () { S.unlock(); S.haptic("tap"); startRound("free"); });
-  $("tz-home").addEventListener("click", function () { S.play("next"); S.haptic("tap"); goTitle(); });
+  $("tz-back-home").addEventListener("click", function () { S.play("next"); S.haptic("tap"); goHome(); });
 
-  // ---------- ארנק וחנות ----------
+  // ---------- ארנק ----------
   // אייקונים בכמה צבעים: מטבע ויהלום.
   function pix(rows, pal) {
     var w = rows[0].length, h = rows.length, out = "";
@@ -1117,8 +1185,7 @@
     if (reduced || from === to) { node.textContent = "+" + num(to); return; }
     var i = 0, iv = setInterval(function () { i++; node.textContent = "+" + num(Math.round(from + (to - from) * i / 14)); if (i >= 14) clearInterval(iv); }, 45);
   }
-  // הארנק במסך הראשי ובחנות.
-  // כשהסכום עולה, הוא קופץ לרגע.
+  // הארנק בחנות ובכרטיס העונה, והמטבעות בזמן המשחק. כשהסכום עולה, הוא קופץ לרגע.
   var shownCoins = null, shownGems = null;
   function renderWallet() {
     var upC = shownCoins !== null && state.coins > shownCoins, upG = shownGems !== null && state.gems > shownGems;
@@ -1129,6 +1196,7 @@
       if (upC) pop(w.querySelector(".tz-w-c"), "tz-pop-big");
       if (upG) pop(w.querySelector(".tz-w-g"), "tz-pop-big");
     });
+    $("tz-hud-coins").innerHTML = coinIcon() + "<b>" + num(state.coins) + "</b>";
   }
   var toastTimer = null;
   function toast(html) {
@@ -1136,187 +1204,187 @@
     t.innerHTML = html; t.hidden = false; pop(t, "tz-pop");
     clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.hidden = true; }, 2400);
   }
+  // גלילה רכה שלנו (אותה תנועה בכל דפדפן).
+  function ease(k) { return k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; }
+  function smoothScroll(box, top, ms) {
+    var from = box.scrollTop, d = Math.max(0, Math.min(box.scrollHeight - box.clientHeight, top)) - from, t0 = performance.now();
+    if (reduced || Math.abs(d) < 2) { box.scrollTop = from + d; return; }
+    (function step(now) {
+      var k = Math.min(1, (now - t0) / ms);
+      box.scrollTop = from + d * ease(k);
+      if (k < 1) requestAnimationFrame(step);
+    })(t0);
+  }
+  function goSection(id) {
+    var box = $("tz-shop-scroll"), sec = $(id);
+    smoothScroll(box, sec.offsetTop - 6, 700);
+    setTimeout(function () { pop(sec, "tz-flash"); }, 650);
+  }
+  function drawSprite(cv, who) {
+    var src = SC.sprite(who, 0, false);
+    cv.width = src.width; cv.height = src.height;
+    var g = cv.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, cv.width, cv.height);
+    g.drawImage(src, 0, 0);
+  }
 
-  var shopTab = "skins", confirmKey = "";
-  function openShop(tab) {
-    S.unlock(); S.play("next"); S.haptic("tap");
-    shopTab = tab || shopTab; confirmKey = "";
-    $("tz-shop-note").textContent = "";
-    scene.setMode("parade"); setStage(1);
-    show("shop");
-    renderShop();
-    loadProducts();
+  // ---------- עמודי הבית ----------
+  // חמישה עמודים בשורה (משמאל לימין במסך): מובילים, פרופיל, בית, חנות, משחק. מחליקים ביניהם או לוחצים בסרגל.
+  var PAGES = ["board", "profile", "lobby", "shop", "modes"], LOBBY = 2, page = LOBBY, dragX = 0;
+  var pagesEl = $("tz-pages"), navBtns = Array.prototype.slice.call(document.querySelectorAll(".tz-nav-btn"));
+  function pageW() { return screens.home.clientWidth || app.clientWidth || 360; }
+  function placePages(anim) {
+    var w = pageW(), x = -page * w + dragX, lx = (LOBBY - page) * w + dragX;
+    var tr = anim && !reduced ? "transform 0.34s cubic-bezier(.2,.8,.2,1)" : "none";
+    pagesEl.style.transition = tr;
+    pagesEl.style.transform = "translate3d(" + x + "px,0,0)";
+    // השמיים של הבית זזים יחד עם עמוד הבית.
+    canvas.style.transition = crt.style.transition = tr;
+    canvas.style.transform = "translateX(-50%) translateX(" + lx + "px)";
+    crt.style.transform = "translateX(" + lx + "px)";
+    navBtns.forEach(function (b, i) { var on = i === page; b.classList.toggle("tz-nav-on", on); b.setAttribute("aria-current", on ? "page" : "false"); });
   }
-  function renderShop() {
-    renderWallet();
-    Array.prototype.forEach.call(document.querySelectorAll(".tz-tab"), function (b) {
-      var on = b.getAttribute("data-tab") === shopTab;
-      b.classList.toggle("tz-tab-on", on); b.setAttribute("aria-selected", String(on));
-    });
-    var list = $("tz-shop-list");
-    list.innerHTML = "";
-    list.className = "tz-shop-list tz-shop-" + shopTab;
-    if (shopTab === "skins") renderSkinsTab(list);
-    else if (shopTab === "coins") renderCoinsTab(list);
-    else renderGemsTab(list);
-    fixZeros(list);
+  function setPage(name, anim) {
+    var i = PAGES.indexOf(name);
+    if (i < 0) return;
+    var changed = i !== page;
+    page = i; dragX = 0;
+    placePages(anim !== false);
+    if (changed) onPage();
   }
-  function preview(who) {
-    var src = SC.sprite(who, 0, false), c = document.createElement("canvas");
-    c.width = src.width; c.height = src.height; c.className = "tz-skin-pic";
-    c.getContext("2d").drawImage(src, 0, 0);
-    return c;
+  function onPage() {
+    var name = PAGES[page];
+    if (name === "shop") renderShop();
+    else if (name === "profile") renderProfile();
+    else if (name === "board") loadBoard();
+    else if (name === "modes") renderModes();
+    else renderLobby();
+    renderNav();
   }
-  function priceTag(item) { return '<span class="tz-price">' + (item.gems ? gemIcon() : coinIcon()) + num(item.gems || item.coins) + "</span>"; }
-  function renderSkinsTab(list) {
-    var all = SKINS.map(function (k) { return { who: k.who, zone: k.zone }; }).concat(SKIN_SHOP);
-    all.forEach(function (it) {
-      var mine = skinOk(it.who), wearing = state.skin === it.who;
-      var card = el("button", "tz-skin-card" + (wearing ? " tz-wearing" : "") + (it.gems ? " tz-premium" : "") + (!mine && it.zone != null ? " tz-locked" : ""));
-      card.type = "button";
-      card.appendChild(preview(it.who));
-      card.appendChild(el("span", "tz-skin-name", SC.CHARS[it.who].name));
-      var foot = el("span", "tz-skin-foot");
-      if (wearing) foot.textContent = "רץ עכשיו";
-      else if (mine) foot.textContent = "לבחור";
-      else if (it.zone != null) foot.textContent = "נפתח ב" + ZONES[it.zone].name;
-      else if (confirmKey === it.who) { foot.textContent = "לקנות?"; card.classList.add("tz-confirm"); }
-      else foot.innerHTML = priceTag(it);
-      card.appendChild(foot);
-      card.addEventListener("click", function () { tapSkin(it); });
-      list.appendChild(card);
-    });
-  }
-  function tapSkin(it) {
-    var note = $("tz-shop-note");
-    if (skinOk(it.who)) {
-      state.skin = it.who; scene.skin = it.who; save();
-      S.play("ok"); S.haptic("tap"); confirmKey = "";
-      note.textContent = SC.CHARS[it.who].name + " רץ עכשיו!";
-      renderShop(); return;
-    }
-    if (it.zone != null) { S.haptic("no"); note.textContent = "מגיעים ל" + ZONES[it.zone].name.slice(1) + " בסבב אחד, והדמות נפתחת."; return; }
-    var cur = it.gems ? "gems" : "coins", cost = it.gems || it.coins;
-    // מדידה: הדמות רצה בשמיים של החנות עד שיוצאים או בוחרים אחרת.
-    scene.skin = it.who;
-    if (state[cur] < cost) {
-      S.play("no"); S.haptic("no"); confirmKey = "";
-      note.textContent = "מודדים את " + SC.CHARS[it.who].name + ". " + (it.gems ? "חסרים " + num(cost - state.gems) + " יהלומים." : "חסרים " + num(cost - state.coins) + " מטבעות.");
-      renderShop(); return;
-    }
-    if (confirmKey !== it.who) { confirmKey = it.who; S.play("next"); S.haptic("tap"); note.textContent = "מודדים את " + SC.CHARS[it.who].name + ". לחיצה נוספת קונה."; renderShop(); return; }
-    state[cur] -= cost; state.owned.push(it.who); state.skin = it.who; scene.skin = it.who; save();
-    confirmKey = "";
-    S.play("win"); S.haptic("best");
-    note.textContent = "קנית את " + SC.CHARS[it.who].name + "! הוא כבר רץ.";
-    renderShop();
-  }
-  function renderCoinsTab(list) {
-    COIN_PACKS.forEach(function (pk, i) {
-      var key = "c" + i, bonus = Math.round(pk.coins / pk.gems / (COIN_PACKS[0].coins / COIN_PACKS[0].gems) * 100 - 100);
-      var card = el("button", "tz-pack tz-pack-coins" + (confirmKey === key ? " tz-confirm" : ""));
-      card.type = "button";
-      card.innerHTML = '<span class="tz-pile tz-pile-' + (i + 1) + '">' + new Array(i + 2).join(coinIcon()) + "</span>" +
-        '<span class="tz-pack-amt">' + ltr(num(pk.coins)) + " מטבעות</span>" +
-        (bonus > 0 ? '<span class="tz-bonus">' + ltr("+" + bonus + "%") + " בונוס</span>" : "") +
-        '<span class="tz-pack-buy">' + (confirmKey === key ? "לקנות?" : gemIcon() + num(pk.gems)) + "</span>";
-      card.addEventListener("click", function () { tapCoins(pk, key); });
-      list.appendChild(card);
-    });
-  }
-  function tapCoins(pk, key) {
-    var note = $("tz-shop-note");
-    if (state.gems < pk.gems) {
-      S.play("no"); S.haptic("no"); confirmKey = "";
-      note.textContent = "חסרים " + num(pk.gems - state.gems) + " יהלומים.";
-      shopTab = "gems"; renderShop(); return;
-    }
-    if (confirmKey !== key) { confirmKey = key; S.play("next"); S.haptic("tap"); note.textContent = "לחיצה נוספת מחליפה " + num(pk.gems) + " יהלומים ב-" + num(pk.coins) + " מטבעות."; renderShop(); return; }
-    state.gems -= pk.gems; state.coins += pk.coins; save();
-    confirmKey = "";
-    S.play("coin"); S.haptic("best");
-    note.textContent = "+" + num(pk.coins) + " מטבעות!";
-    renderShop();
-  }
-  // ---------- יהלומים בכסף ----------
-  // באפליקציה הקנייה עוברת דרך App Store (native.js → StorePlugin.swift). באתר אין קנייה.
-  var STORE = window.TRNative && window.TRNative.store, storeReady = false, buying = false;
-  function renderGemsTab(list) {
-    list.appendChild(el("p", "tz-gems-lead", "יהלומים קונים מטבעות ודמויות מיוחדות. ככל שהחבילה גדולה יותר, מקבלים יותר יהלומים על כל שקל."));
-    // הקנייה הראשונה נותנת פי 2 יהלומים (בכל חבילה, פעם אחת).
-    var first = !state.bought;
-    if (first) list.appendChild(el("p", "tz-first-buy", "קנייה ראשונה: פי 2 יהלומים!"));
-    GEM_PACKS.forEach(function (g, i) {
-      var card = el("button", "tz-pack tz-pack-gems" + (g.tag ? " tz-tagged" : "") + (g.tag === "מומלץ" ? " tz-best-pick" : ""));
-      card.type = "button";
-      var coinsWorth = g.gems * (first ? 2 : 1) * (COIN_PACKS[COIN_PACKS.length - 1].coins / COIN_PACKS[COIN_PACKS.length - 1].gems);
-      card.innerHTML = (g.tag ? '<span class="tz-ribbon">' + g.tag + "</span>" : "") +
-        '<span class="tz-pile tz-pile-' + (i + 1) + '">' + new Array(i + 2).join(gemIcon()) + "</span>" +
-        '<span class="tz-pack-mid"><span class="tz-pack-amt">' + (first ? '<s class="tz-was">' + ltr(num(g.gems)) + "</s> " + ltr(num(g.gems * 2)) : ltr(num(g.gems))) + " יהלומים</span>" +
-        '<span class="tz-pack-sub">' + (g.bonus > 0 ? '<span class="tz-bonus">' + ltr("+" + g.bonus + "%") + " בונוס</span>" : "") +
-        '<span class="tz-pack-worth">שווה עד ' + ltr(num(Math.round(coinsWorth))) + coinIcon() + "</span></span></span>" +
-        '<span class="tz-pack-buy">' + money(g.shown || g.price) + "</span>";
-      card.addEventListener("click", function () { buyGems(g); });
-      list.appendChild(card);
-    });
-    list.appendChild(el("p", "tz-gems-fine", STORE ? "התשלום מאובטח דרך ה-App Store. היהלומים נשמרים במכשיר הזה." : "קניית יהלומים זמינה באפליקציה לאייפון."));
-  }
-  // לפונט אין ₪, אז הסימן מצויר בפונט רגיל.
-  function money(text) {
-    var safe = String(text).replace(/[&<>"]/g, "");
-    return "\u2066" + safe.replace(/₪/g, '<span class="tz-cur">₪</span>') + "\u2069";
-  }
-  function loadProducts() {
-    if (!STORE || storeReady) return;
-    STORE.products(GEM_PACKS.map(function (g) { return g.id; })).then(function (items) {
-      (items || []).forEach(function (p) { GEM_PACKS.forEach(function (g) { if (g.id === p.id && p.price) g.shown = p.price; }); });
-      storeReady = (items || []).length > 0;
-      if (current === "shop" && shopTab === "gems") renderShop();
-    }).catch(function () {});
-  }
-  function buyGems(g) {
-    var note = $("tz-shop-note");
-    if (!STORE) { S.haptic("no"); note.textContent = "קניית יהלומים זמינה באפליקציה לאייפון."; return; }
-    if (buying) return;
-    buying = true; S.haptic("tap");
-    note.textContent = "פותח את ה-App Store…";
-    STORE.buy(g.id).then(function (r) {
-      buying = false;
-      if (r && r.status === "ok") { credit(r); return; }
-      note.textContent = r && r.status === "pending" ? "הקנייה מחכה לאישור. היהלומים יגיעו כשהיא תאושר." : "הקנייה בוטלה.";
-    }).catch(function () {
-      buying = false;
-      note.textContent = storeReady ? "הקנייה לא הצליחה. אפשר לנסות שוב." : "החנות עוד לא מחוברת. נסו שוב מאוחר יותר.";
-    });
-  }
-  // קנייה שהצליחה: מוסיפים יהלומים פעם אחת לכל עסקה, ורק אז מסמנים לחנות שהיא נמסרה.
-  function credit(t) {
-    if (!t || !t.transactionId) return;
-    var g = GEM_PACKS.filter(function (x) { return x.id === t.productId; })[0];
-    if (g && state.credited.indexOf(t.transactionId) < 0) {
-      var got = state.bought ? g.gems : g.gems * 2;
-      state.gems += got; state.bought = true;
-      state.credited = [t.transactionId].concat(state.credited).slice(0, 200);
-      save();
-      S.play("win"); S.haptic("best");
-      toast("+" + num(got) + " " + gemIcon() + " יהלומים!");
-      if (current === "shop") { $("tz-shop-note").textContent = "+" + num(got) + " יהלומים! תודה."; renderShop(); }
-      renderWallet();
-    }
-    STORE.finish(t.transactionId).catch(function () {});
-  }
-  if (STORE) {
-    try { STORE.onTx(credit); } catch (e) {}
-    STORE.pending().then(function (items) { (items || []).forEach(credit); }).catch(function () {});
-  }
-  Array.prototype.forEach.call(document.querySelectorAll(".tz-tab"), function (b) {
-    b.addEventListener("click", function () { shopTab = b.getAttribute("data-tab"); confirmKey = ""; scene.skin = state.skin; $("tz-shop-note").textContent = ""; S.play("next"); S.haptic("tap"); renderShop(); });
+  navBtns.forEach(function (b) {
+    b.innerHTML = '<i class="tz-nav-ic">' + icon("nav_" + b.getAttribute("data-go")) + "</i>" + b.innerHTML.replace("<i></i>", "") + '<b class="tz-dot" hidden></b>';
+    b.addEventListener("click", function () { S.unlock(); S.play("next"); S.haptic("tap"); setPage(b.getAttribute("data-go")); });
   });
-  $("tz-shop-back").addEventListener("click", function () { S.play("next"); S.haptic("tap"); goTitle(); });
-  $("tz-wallet").addEventListener("click", function () { openShop("gems"); });
-  $("tz-shop-btn").addEventListener("click", function () { openShop("skins"); });
+  function renderNav() {
+    var shop = navBtns[3].querySelector(".tz-dot");
+    shop.hidden = !(chestReady() || passClaimable() > 0);
+  }
+  // החלקה: אחרי 12 פיקסלים לצד (ולא למטה) העמודים נגררים עם האצבע.
+  var sw = null, swipedAt = 0;
+  pagesEl.addEventListener("pointerdown", function (e) {
+    if (current !== "home" || e.button > 0 || (e.target.closest && e.target.closest("[data-noswipe]"))) return;
+    sw = { x: e.clientX, y: e.clientY, id: e.pointerId, on: false, t: performance.now() };
+  });
+  pagesEl.addEventListener("pointermove", function (e) {
+    if (!sw || e.pointerId !== sw.id) return;
+    var dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+    if (!sw.on) {
+      if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+        sw.on = true; sw.x = e.clientX; sw.t = performance.now();
+        try { pagesEl.setPointerCapture(e.pointerId); } catch (er) {}
+      } else if (Math.abs(dy) > 12) sw = null;
+      return;
+    }
+    if ((page === 0 && dx > 0) || (page === PAGES.length - 1 && dx < 0)) dx *= 0.3;
+    dragX = dx; placePages(false);
+  });
+  function swipeEnd() {
+    if (!sw) return;
+    var was = sw; sw = null;
+    if (!was.on) return;
+    swipedAt = performance.now();
+    var w = pageW(), v = dragX / Math.max(1, performance.now() - was.t), go = page;
+    if (dragX < -w * 0.22 || (dragX < -30 && v < -0.45)) go = page + 1;
+    else if (dragX > w * 0.22 || (dragX > 30 && v > 0.45)) go = page - 1;
+    go = Math.max(0, Math.min(PAGES.length - 1, go));
+    var changed = go !== page;
+    page = go; dragX = 0;
+    placePages(true);
+    if (changed) { S.haptic("tap"); onPage(); }
+  }
+  pagesEl.addEventListener("pointerup", swipeEnd);
+  pagesEl.addEventListener("pointercancel", swipeEnd);
+  // לחיצה שהיא בעצם סוף של החלקה לא מפעילה כפתור.
+  pagesEl.addEventListener("click", function (e) { if (performance.now() - swipedAt < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
+  window.addEventListener("resize", function () { if (current === "home") placePages(false); });
 
-  // ---------- פרסים יומיים: תיבה ומשימות ----------
+  // ---------- בית ----------
+  function renderLobby() {
+    drawSprite($("tz-hero-pic"), state.skin);
+    $("tz-best").textContent = state.rounds ? "השיא שלך: " + meters(state.best) : "";
+    renderDaily();
+  }
+  // מעבר מהבית למשחק: הכפתורים והסרגל יוצאים, המצלמה מתרחקת והדמות הגדולה מתכווצת אל המקום שלה במסלול.
+  // תמונה של השמיים של הבית, שמתחלפת לאט בשמיים של המסלול.
+  function snapSky() {
+    try {
+      var c = document.createElement("canvas"), r = canvas.getBoundingClientRect(), a = app.getBoundingClientRect();
+      c.width = canvas.width; c.height = canvas.height;
+      c.getContext("2d").drawImage(canvas, 0, 0);
+      c.className = "tz-snap";
+      c.style.left = (r.left - a.left) + "px"; c.style.top = (r.top - a.top) + "px";
+      c.style.width = r.width + "px"; c.style.height = r.height + "px";
+      return c;
+    } catch (e) { return null; }
+  }
+  function morphIn(fromLobby, snap) {
+    var home = screens.home;
+    home.hidden = false;
+    if (!reduced) pop(screens.play, "tz-play-in");
+    if (snap) app.insertBefore(snap, crt);
+    home.classList.add("tz-morph");
+    if (!fromLobby) home.classList.add("tz-morph-fade");
+    var hero = $("tz-hero-pic"), fly = null, a0 = app.getBoundingClientRect();
+    if (fromLobby) {
+      var r = hero.getBoundingClientRect();
+      fly = document.createElement("canvas"); fly.className = "tz-fly";
+      drawSprite(fly, state.skin);
+      var from = { x: r.left - a0.left, y: r.top - a0.top, w: r.width, h: r.height };
+      fly.style.left = from.x + "px"; fly.style.top = from.y + "px"; fly.style.width = from.w + "px"; fly.style.height = from.h + "px";
+      app.appendChild(fly);
+      hero.style.visibility = "hidden";
+      scene.player.hidden = true;
+    }
+    var t0 = performance.now(), MS = 700;
+    function target() {
+      var a = app.getBoundingClientRect(), cw = parseFloat(canvas.style.width) || a.width, b = scene.playerBox();
+      return { x: (a.width - cw) / 2 + b.x, y: b.y, w: b.w, h: b.h, ox: b.x + b.w / 2, oy: b.y + b.h };
+    }
+    (function step(now) {
+      var k = Math.min(1, (now - t0) / MS), e = ease(k), to = target();
+      // המצלמה: מתחילה קרובה (פי 1.35 סביב הרץ) ומתרחקת לגודל הרגיל.
+      var s = 1 + 0.35 * (1 - e);
+      canvas.style.transition = "none";
+      canvas.style.transformOrigin = to.ox + "px " + to.oy + "px";
+      canvas.style.transform = "translateX(-50%) scale(" + s.toFixed(4) + ")";
+      if (snap) { snap.style.opacity = String(1 - e); snap.style.transform = "scale(" + (1 - 0.12 * e).toFixed(4) + ")"; }
+      if (fly) {
+        fly.style.left = (from.x + (to.x - from.x) * e) + "px";
+        fly.style.top = (from.y + (to.y - from.y) * e) + "px";
+        fly.style.width = (from.w + (to.w - from.w) * e) + "px";
+        fly.style.height = (from.h + (to.h - from.h) * e) + "px";
+      }
+      if (k < 1 && current === "play") { requestAnimationFrame(step); return; }
+      canvas.style.transform = ""; canvas.style.transformOrigin = "";
+      if (fly) fly.remove();
+      if (snap) snap.remove();
+      hero.style.visibility = "";
+      scene.player.hidden = false; scene.draw();
+      home.classList.remove("tz-morph", "tz-morph-fade");
+      if (current !== "home") home.hidden = true;
+    })(t0);
+  }
+
+  // ---------- הגדרות ----------
+  function openSettings() { S.unlock(); S.play("next"); S.haptic("tap"); renderToggles(); $("tz-settings").hidden = false; }
+  $("tz-settings-btn").addEventListener("click", openSettings);
+  $("tz-settings-close").addEventListener("click", function () { S.haptic("tap"); $("tz-settings").hidden = true; });
+  $("tz-settings").addEventListener("click", function (e) { if (e.target === $("tz-settings")) $("tz-settings").hidden = true; });
+  $("tz-vib").addEventListener("click", function () { state.vib = !state.vib; save(); renderToggles(); S.haptic("tap"); });
+  $("tz-set-how").addEventListener("click", function () { $("tz-settings").hidden = true; S.play("next"); openSheet(false); });
+
+  // ---------- תיבה יומית ----------
   // התיבה נפתחת פעם ביום. ימים ברצף מגדילים את הפרס, ויום 7 נותן יהלומים. יום שמפספסים מחזיר ליום 1.
   var CHEST = [{ coins: 50 }, { coins: 70 }, { coins: 90 }, { coins: 110 }, { coins: 140 }, { coins: 180 }, { gems: 15 }];
   function chestReady() { return state.rDay !== today(); }
@@ -1328,9 +1396,71 @@
       { k: "#1a1c2c", b: "#ef7d57", B: "#b13e53", y: "#ffcd75", w: "#ffffff" });
   }
   function checkIcon() { return pix(["......kk", ".....kgk", "kk..kgk.", "kgkkgk..", ".kggk...", "..kk...."], { k: "#1a1c2c", g: "#a7f070" }); }
-  function rewardHtml(r) { return '<span class="tz-reward">' + (r.gems ? gemIcon() : coinIcon()) + ltr("+" + num(r.gems || r.coins)) + "</span>"; }
-  function giveReward(r) { if (r.gems) state.gems += r.gems; else state.coins += r.coins; }
+  function rewardHtml(r) {
+    if (r.skin) return '<span class="tz-reward">' + SC.CHARS[r.skin].name + "</span>";
+    return '<span class="tz-reward">' + (r.gems ? gemIcon() : coinIcon()) + ltr("+" + num(r.gems || r.coins)) + "</span>";
+  }
+  function giveReward(r) {
+    if (r.skin) { if (state.owned.indexOf(r.skin) < 0) state.owned.push(r.skin); }
+    else if (r.gems) state.gems += r.gems; else state.coins += r.coins;
+  }
+  var chestIv = null;
+  function renderChestCard() {
+    var c = $("tz-chest-card"), ready = chestReady(), d = ready ? chestNext() : state.rStreak, dots = "";
+    for (var i = 1; i <= 7; i++) dots += '<i class="' + (i < d || (!ready && i === d) ? "on" : i === d ? "now" : "") + '"></i>';
+    c.classList.toggle("tz-chest-ready", ready);
+    c.innerHTML = '<span class="tz-cc-ic">' + chestIcon(!ready) + "</span>" +
+      '<span class="tz-cc-mid"><b>פרס יומי</b><span class="tz-cc-dots">' + dots + "</span></span>" +
+      '<span class="tz-cc-go">' + (ready ? "לפתוח!" : '<small>הבא בעוד</small><span id="tz-cc-wait">' + num(untilMidnight()) + "</span>") + "</span>";
+    clearInterval(chestIv);
+    if (!ready) chestIv = setInterval(function () {
+      var n = $("tz-cc-wait");
+      if (!n || current !== "home") { clearInterval(chestIv); return; }
+      if (chestReady()) { renderChestCard(); renderNav(); return; }
+      n.textContent = num(untilMidnight());
+    }, 1000);
+  }
+  var chestOpened = false;
+  function openChest() {
+    if (!chestReady()) { S.haptic("no"); toast("התיבה הבאה בעוד " + num(untilMidnight())); return; }
+    S.unlock(); S.play("next"); S.haptic("tap");
+    var d = chestNext(), dots = "";
+    for (var i = 1; i <= 7; i++) dots += '<i class="' + (i < d ? "on" : i === d ? "now" : "") + (i === 7 ? " gem" : "") + '"></i>';
+    $("tz-chest-h").textContent = "יום " + d + " מתוך 7";
+    fixZeros($("tz-chest-h"));
+    $("tz-chest-big").innerHTML = chestIcon(false);
+    $("tz-chest-big").className = "tz-chest-big";
+    $("tz-chest-prize").hidden = true;
+    $("tz-chest-dots").innerHTML = dots;
+    $("tz-chest-go").textContent = "לפתוח";
+    chestOpened = false;
+    $("tz-chest-sheet").hidden = false;
+  }
+  function claimChest() {
+    if (chestOpened || !chestReady()) { $("tz-chest-sheet").hidden = true; renderShop(); renderNav(); return; }
+    chestOpened = true;
+    var d = chestNext(), r = CHEST[d - 1], big = $("tz-chest-big");
+    state.rDay = today(); state.rStreak = d;
+    giveReward(r); save();
+    $("tz-chest-go").disabled = true;
+    big.classList.add("tz-chest-shake");
+    S.haptic("tap");
+    setTimeout(function () {
+      big.classList.remove("tz-chest-shake");
+      big.innerHTML = chestIcon(true);
+      var prize = $("tz-chest-prize");
+      prize.innerHTML = (r.gems ? gemIcon() : coinIcon()) + "<b>" + ltr("+" + num(r.gems || r.coins)) + "</b>";
+      prize.hidden = false; pop(prize, "tz-pop-big");
+      S.play("chest"); S.haptic("best");
+      renderWallet();
+      $("tz-chest-go").textContent = "מעולה!";
+      $("tz-chest-go").disabled = false;
+    }, reduced ? 0 : 750);
+  }
+  $("tz-chest-card").addEventListener("click", openChest);
+  $("tz-chest-go").addEventListener("click", claimChest);
 
+  // ---------- משימות היום ----------
   // שלוש משימות ביום, אותן משימות לכולם: קלה, בינונית, וקשה שנותנת יהלומים.
   function meterText(points) { return ltr(num(points * 10)) + " מ׳"; }
   var MISSIONS = [
@@ -1371,40 +1501,7 @@
     });
     return out;
   }
-
-  var giftIv = null;
-  function renderGiftBtn() {
-    var b = $("tz-gift-btn"), ready = chestReady();
-    b.innerHTML = chestIcon(!ready) + (ready ? '<span class="tz-dot">!</span>' : "");
-    b.classList.toggle("tz-gift-ready", ready);
-    b.setAttribute("aria-label", ready ? "פרס יומי מחכה לך" : "פרסים יומיים ומשימות");
-  }
-  function openGifts() {
-    S.unlock(); S.play("next"); S.haptic("tap");
-    renderGifts();
-    $("tz-gift-sheet").hidden = false;
-    clearInterval(giftIv);
-    giftIv = setInterval(function () { if ($("tz-gift-sheet").hidden) { clearInterval(giftIv); return; } var n = $("tz-chest-wait"); if (n) n.textContent = num(untilMidnight()); }, 1000);
-  }
-  function closeGifts() { $("tz-gift-sheet").hidden = true; clearInterval(giftIv); S.haptic("tap"); renderGiftBtn(); renderWallet(); }
-  function renderGifts() {
-    var ready = chestReady(), next = ready ? chestNext() : state.rStreak;
-    var days = $("tz-chest-days");
-    days.innerHTML = "";
-    CHEST.forEach(function (r, i) {
-      var d = i + 1, cls = "tz-day" + (r.gems ? " tz-day-7" : "");
-      if (d < next || (!ready && d === next)) cls += " tz-day-got";
-      if (ready && d === next) cls += " tz-day-now";
-      var c = el("div", cls);
-      c.appendChild(el("span", "tz-day-n", "יום " + ltr(num(d))));
-      c.insertAdjacentHTML("beforeend", (d < next || (!ready && d === next)) ? checkIcon() : (r.gems ? gemIcon() : coinIcon()));
-      c.appendChild(el("span", "tz-day-amt", ltr(num(r.gems || r.coins))));
-      days.appendChild(c);
-    });
-    var go = $("tz-chest-go"), wait = $("tz-chest-note");
-    go.hidden = !ready;
-    if (ready) { go.innerHTML = chestIcon(false) + "<span>לפתוח את התיבה</span>"; wait.innerHTML = next > 1 ? "רצף של " + ltr(num(next)) + " ימים! יום שמפספסים מתחיל מחדש." : "חוזרים כל יום, והפרס גדל. ביום 7: יהלומים!"; }
-    else wait.innerHTML = 'התיבה הבאה בעוד <b id="tz-chest-wait">' + num(untilMidnight()) + "</b>";
+  function renderMissions() {
     var list = $("tz-missions");
     list.innerHTML = "";
     todayMissions().forEach(function (m) {
@@ -1424,23 +1521,453 @@
       row.appendChild(right);
       list.appendChild(row);
     });
-    fixZeros($("tz-gift-sheet"));
+    fixZeros(list);
   }
-  function claimChest() {
-    if (!chestReady()) return;
-    var d = chestNext(), r = CHEST[d - 1];
-    state.rDay = today(); state.rStreak = d;
-    giveReward(r); save();
+
+  // ---------- עמוד משחק ----------
+  function modeCard(node, ic, title, sub, cls) {
+    node.className = "tz-mode" + (cls ? " " + cls : "");
+    node.innerHTML = '<i class="tz-mode-ic">' + icon(ic) + '</i><span class="tz-mode-mid"><b>' + title + "</b><small>" + sub + "</small></span>";
+  }
+  function renderModes() {
+    var done = dailyDone(), st = liveStreak();
+    modeCard($("tz-mode-daily"), "cal", "האתגר היומי #" + ltr(num(dayNumber(today()))),
+      done ? "שיחקת היום: " + meters(state.dScore) + " · הבא בעוד " + ltr(num(untilMidnight())) : "אותן 7 בקשות לכולם · " + (st ? "רצף " + ltr(num(st)) : "ניסיון אחד ביום"), done ? "tz-mode-done" : "tz-mode-hot");
+    modeCard($("tz-mode-free"), "nav_modes", "משחק חופשי", "בקשות אקראיות, כמה סבבים שרוצים");
+    modeCard($("tz-mode-duel"), "duel", "דו-קרב עם חבר", "אחרי משחק חופשי לוחצים ״שיתוף״, והחבר מקבל את אותן 7 בקשות", "tz-mode-info");
+    renderMissions();
+    renderEod();
+  }
+  $("tz-mode-daily").addEventListener("click", function () { if (dailyDone()) { S.haptic("no"); toast("את היומי כבר שיחקת היום."); return; } begin("daily"); });
+  $("tz-mode-free").addEventListener("click", function () { begin("free"); });
+
+  // ---------- כרטיס עונה ----------
+  // עונה = חודש. משחקים וצוברים נקודות ניסיון (XP); כל 100 הן רמה. במסלול החינמי יש פרס בכל רמה, ומי שקונה את
+  // המסלול המוזהב (ביהלומים) מקבל גם את השורה השנייה: יותר מטבעות, יהלומים ושתי דמויות שאין בחנות.
+  var PASS_LEVELS = 30, PASS_XP = 100, PASS_PRICE = 400;
+  var PASS = [];
+  for (var pl = 1; pl <= PASS_LEVELS; pl++) PASS.push({
+    lv: pl,
+    free: pl % 5 === 0 ? { gems: 5 } : { coins: pl % 2 ? 20 : 40 },
+    gold: pl === 15 ? { skin: "samurai" } : pl === 30 ? { skin: "vampire" } : pl % 5 === 0 ? { gems: 25 } : { coins: 60 + pl * 5 }
+  });
+  var PASS_WORTH = PASS.reduce(function (s, p) { if (p.gold.coins) s.coins += p.gold.coins; if (p.gold.gems) s.gems += p.gold.gems; return s; }, { coins: 0, gems: 0 });
+  function seasonId() { return today().slice(0, 7); }
+  function seasonLeft() { var t = today(), p = t.split("-"); var end = Date.UTC(+p[0], +p[1], 1); return Math.max(1, Math.round((end - dayUtc(t)) / 864e5)); }
+  function passSync() {
+    if (state.pSeason !== seasonId()) { state.pSeason = seasonId(); state.pXp = 0; state.pGold = false; state.pFree = []; state.pPrem = []; }
+  }
+  function passLevel() { passSync(); return Math.min(PASS_LEVELS, Math.floor(state.pXp / PASS_XP)); }
+  function passClaimable() {
+    var lv = passLevel(), n = 0;
+    PASS.forEach(function (p) { if (p.lv <= lv) { if (state.pFree.indexOf(p.lv) < 0) n++; if (state.pGold && state.pPrem.indexOf(p.lv) < 0) n++; } });
+    return n;
+  }
+  function crownIcon() { return pix(["k...kk...k", "yk.kyyk.ky", "yykyyyykyy", "yyyyyyyyyy", "yryyrryyry", "yyyyyyyyyy", "aaaaaaaaaa"], { k: "#1a1c2c", y: "#ffcd75", r: "#b13e53", a: "#e09a4a" }); }
+  function lockIcon() { return pix(["..kkkk..", ".k....k.", ".k....k.", "kyyyyyyk", "kyykkyyk", "kyykkyyk", "kyyyyyyk", "kkkkkkkk"], { k: "#1a1c2c", y: "#ffcd75" }); }
+  function renderPassCard() {
+    var c = $("tz-pass-card"), lv = passLevel(), into = state.pXp - lv * PASS_XP, n = passClaimable();
+    c.innerHTML = '<span class="tz-pc-ic">' + crownIcon() + "</span>" +
+      '<span class="tz-pc-mid"><b>כרטיס עונה · רמה ' + ltr(num(lv)) + "</b>" +
+      '<span class="tz-pc-bar"><i style="width:' + (lv >= PASS_LEVELS ? 100 : Math.round(into / PASS_XP * 100)) + '%"></i></span>' +
+      "<small>" + (n ? ltr(num(n)) + " פרסים מחכים לך" : "העונה נגמרת בעוד " + ltr(num(seasonLeft())) + " ימים") + "</small></span>" +
+      '<span class="tz-pc-go">' + (state.pGold ? "לפרסים" : "מוזהב") + "</span>";
+    c.classList.toggle("tz-pass-has", n > 0);
+  }
+  function passCell(p, gold) {
+    var lv = passLevel(), r = gold ? p.gold : p.free, got = (gold ? state.pPrem : state.pFree).indexOf(p.lv) >= 0;
+    var reached = p.lv <= lv, locked = gold && !state.pGold, can = reached && !got && !locked;
+    var cell = el("button", "tz-pass-cell" + (gold ? " tz-pass-g" : "") + (got ? " tz-got" : "") + (can ? " tz-can" : "") + (!reached ? " tz-far" : ""));
+    cell.type = "button";
+    var art;
+    if (r.skin) { art = document.createElement("canvas"); art.className = "tz-pass-skin"; drawSprite(art, r.skin); }
+    cell.innerHTML = r.skin ? "" : (r.gems ? gemIcon() : coinIcon());
+    if (art) cell.appendChild(art);
+    cell.appendChild(el("span", "tz-pass-amt", r.skin ? SC.CHARS[r.skin].name : ltr(num(r.gems || r.coins))));
+    if (got) cell.insertAdjacentHTML("beforeend", '<span class="tz-pass-mark">' + checkIcon() + "</span>");
+    else if (locked) cell.insertAdjacentHTML("beforeend", '<span class="tz-pass-mark">' + lockIcon() + "</span>");
+    cell.addEventListener("click", function () { claimPass(p, gold); });
+    return cell;
+  }
+  function renderPass(scrollTo) {
+    passSync();
+    var lv = passLevel(), into = state.pXp - lv * PASS_XP;
+    $("tz-pass-top").innerHTML = '<span class="tz-pt-lv">רמה <b>' + ltr(num(lv)) + "</b> מתוך " + ltr(num(PASS_LEVELS)) + "</span>" +
+      '<span class="tz-pc-bar tz-pt-bar"><i style="width:' + (lv >= PASS_LEVELS ? 100 : Math.round(into / PASS_XP * 100)) + '%"></i></span>' +
+      '<small class="tz-pt-sub">' + (lv >= PASS_LEVELS ? "סיימת את העונה!" : "עוד " + ltr(num(PASS_XP - into) + " XP") + " לרמה הבאה. כל סבב נותן XP לפי המרחק.") + "<br>העונה נגמרת בעוד " + ltr(num(seasonLeft())) + " ימים.</small>" +
+      '<div class="tz-pt-skins"></div>';
+    // שתי הדמויות של העונה, כדי שיהיה ברור מה מקבלים בסוף.
+    var sk = $("tz-pass-top").querySelector(".tz-pt-skins");
+    PASS_SKINS.forEach(function (it) {
+      var box = el("div", "tz-pt-skin" + (state.owned.indexOf(it.who) >= 0 ? " tz-pt-have" : "")), pic = document.createElement("canvas");
+      drawSprite(pic, it.who); box.appendChild(pic);
+      var t = el("span"); t.appendChild(el("b", null, SC.CHARS[it.who].name)); t.appendChild(el("small", null, "רמה " + it.pass + " במוזהב"));
+      box.appendChild(t); sk.appendChild(box);
+    });
+    var track = $("tz-pass-track");
+    track.innerHTML = "";
+    PASS.forEach(function (p) {
+      var col = el("div", "tz-pass-col" + (p.lv === lv + 1 ? " tz-pass-next" : "") + (p.lv <= lv ? " tz-pass-done" : ""));
+      col.setAttribute("data-lv", p.lv);
+      col.appendChild(passCell(p, false));
+      col.appendChild(el("span", "tz-pass-lv", ltr(num(p.lv))));
+      col.appendChild(passCell(p, true));
+      track.appendChild(col);
+    });
+    var buy = $("tz-pass-buy");
+    if (state.pGold) buy.innerHTML = '<p class="tz-pass-own tz-outline">המסלול המוזהב שלך. שתי השורות פתוחות.</p>';
+    else buy.innerHTML = '<div class="tz-pass-offer"><b>פותחים את השורה המוזהבת</b><span>' + ltr(num(PASS_WORTH.coins)) + coinIcon() + " · " + ltr(num(PASS_WORTH.gems)) + gemIcon() + "</span><span>ועוד שתי דמויות שאין בחנות</span></div>" +
+      '<button type="button" class="tz-btn tz-pass-buy-btn" id="tz-pass-buy-btn">' + (passConfirm ? "לאשר קנייה" : gemIcon() + "<span>" + ltr(num(PASS_PRICE)) + "</span>") + "</button>";
+    var bb = $("tz-pass-buy-btn");
+    if (bb) bb.addEventListener("click", buyPass);
+    fixZeros($("tz-pass"));
+    renderWallet();
+    if (scrollTo) {
+      // לפרס הראשון שמחכה, ואם אין כזה, לרמה הבאה.
+    var first = 0;
+    PASS.forEach(function (p) { if (!first && p.lv <= lv && (state.pFree.indexOf(p.lv) < 0 || (state.pGold && state.pPrem.indexOf(p.lv) < 0))) first = p.lv; });
+      var target = track.querySelector('[data-lv="' + (first || Math.max(1, Math.min(PASS_LEVELS, lv + 1))) + '"]');
+      if (target) setTimeout(function () {
+        var tr = track.getBoundingClientRect(), cr = target.getBoundingClientRect();
+        var dx = (cr.left + cr.width / 2) - (tr.left + tr.width / 2);
+        try { track.scrollBy({ left: dx, behavior: reduced ? "auto" : "smooth" }); } catch (e) { track.scrollLeft += dx; }
+      }, 60);
+    }
+  }
+  var passConfirm = false;
+  function openPass() {
+    S.unlock(); S.play("next"); S.haptic("tap");
+    passConfirm = false;
+    $("tz-pass").hidden = false;
+    renderPass(true);
+  }
+  function closePass() { $("tz-pass").hidden = true; S.haptic("tap"); renderShop(); renderNav(); }
+  function claimPass(p, gold) {
+    var lv = passLevel(), list = gold ? state.pPrem : state.pFree;
+    if (list.indexOf(p.lv) >= 0) return;
+    if (gold && !state.pGold) { S.haptic("no"); toast("פותחים את המסלול המוזהב למטה"); pop($("tz-pass-buy"), "tz-flash"); return; }
+    if (p.lv > lv) { S.haptic("no"); toast("מגיעים לרמה " + ltr(num(p.lv)) + " ומקבלים"); return; }
+    var r = gold ? p.gold : p.free;
+    list.push(p.lv); giveReward(r); save();
+    S.play(r.skin ? "chest" : "coin"); S.haptic(r.skin ? "best" : "tap");
+    toast(r.skin ? "דמות חדשה: " + SC.CHARS[r.skin].name + "!" : rewardHtml(r));
+    renderPass(false);
+  }
+  function buyPass() {
+    if (state.pGold) return;
+    if (state.gems < PASS_PRICE) {
+      S.play("no"); S.haptic("no");
+      $("tz-pass").hidden = true;
+      setPage("shop", false); renderShop();
+      setTimeout(function () { goSection("tz-sec-gems"); }, 60);
+      toast("חסרים " + ltr(num(PASS_PRICE - state.gems)) + " " + gemIcon());
+      return;
+    }
+    if (!passConfirm) { passConfirm = true; S.play("next"); S.haptic("tap"); renderPass(false); return; }
+    passConfirm = false;
+    state.gems -= PASS_PRICE; state.pGold = true; save();
     S.play("chest"); S.haptic("best");
-    renderGifts(); renderWallet(); renderGiftBtn();
-    var box = $("tz-chest-days").children[d - 1];
-    if (box) pop(box, "tz-pop-big");
-    toast("יום " + ltr(num(d)) + ": " + rewardHtml(r));
+    toast("המסלול המוזהב פתוח!");
+    renderPass(true);
   }
-  $("tz-gift-btn").addEventListener("click", openGifts);
-  $("tz-chest-go").addEventListener("click", claimChest);
-  $("tz-gift-close").addEventListener("click", closeGifts);
-  $("tz-gift-sheet").addEventListener("click", function (e) { if (e.target === $("tz-gift-sheet")) closeGifts(); });
+  $("tz-pass-card").addEventListener("click", openPass);
+  $("tz-pass-back").addEventListener("click", closePass);
+
+  // ---------- חנות ----------
+  // גלילה אחת: תיבה, כרטיס עונה, דמויות (שלי / עוד אין לי, אחת גדולה עם חצים), מטבעות ויהלומים.
+  var PASS_SKINS = [{ who: "samurai", pass: 15 }, { who: "vampire", pass: 30 }];
+  function allSkins() {
+    return SKINS.map(function (k) { return { who: k.who, zone: k.zone }; }).concat(SKIN_SHOP, PASS_SKINS);
+  }
+  function costOf(it) { return it.coins ? it.coins : it.gems ? 1e5 + it.gems : it.pass ? 1e7 + it.pass : 1e8 + it.zone; }
+  var carSet = "new", carIdx = 0, carConfirm = "";
+  function carList() {
+    return allSkins().filter(function (it) { return carSet === "mine" ? skinOk(it.who) : !skinOk(it.who); })
+      .sort(function (a, b) { return carSet === "mine" ? 0 : costOf(a) - costOf(b); });
+  }
+  function renderShop() {
+    renderWallet();
+    renderChestCard();
+    renderPassCard();
+    Array.prototype.forEach.call(document.querySelectorAll("#tz-car-seg .tz-seg-btn"), function (b) {
+      var on = b.getAttribute("data-set") === carSet;
+      b.classList.toggle("tz-seg-on", on); b.setAttribute("aria-selected", String(on));
+    });
+    renderCar(0);
+    renderCoins($("tz-coins-list"));
+    renderGems($("tz-gems-list"));
+    loadProducts();
+  }
+  function renderCar(dir) {
+    var list = carList(), stage = $("tz-car-stage"), act = $("tz-car-act");
+    carIdx = Math.max(0, Math.min(list.length - 1, carIdx));
+    var it = list[carIdx];
+    $("tz-car-prev").disabled = carIdx <= 0;
+    $("tz-car-next").disabled = carIdx >= list.length - 1;
+    stage.innerHTML = "";
+    if (!it) {
+      $("tz-car-name").textContent = carSet === "new" ? "יש לך את כולן!" : "";
+      $("tz-car-count").textContent = "";
+      act.hidden = true;
+      return;
+    }
+    var pic = document.createElement("canvas");
+    pic.className = "tz-car-pic" + (dir ? (dir > 0 ? " tz-car-in-next" : " tz-car-in-prev") : "") + (it.zone != null && !skinOk(it.who) ? " tz-car-shadow" : "");
+    drawSprite(pic, it.who);
+    stage.appendChild(pic);
+    if (it.gems) stage.classList.add("tz-car-gem"); else stage.classList.remove("tz-car-gem");
+    $("tz-car-name").textContent = SC.CHARS[it.who].name;
+    $("tz-car-count").textContent = ltr(num(carIdx + 1) + " / " + num(list.length));
+    act.hidden = false;
+    act.className = "tz-btn tz-car-act";
+    var mine = skinOk(it.who);
+    if (mine) {
+      if (state.skin === it.who) { act.textContent = "רץ עכשיו"; act.classList.add("tz-car-wear"); }
+      else act.textContent = "לבחור";
+    } else if (it.zone != null) { act.textContent = "נפתח ב" + ZONES[it.zone].name.slice(1); act.classList.add("tz-btn-plain"); }
+    else if (it.pass) { act.textContent = "בכרטיס העונה · רמה " + it.pass; act.classList.add("tz-car-passbtn"); }
+    else if (carConfirm === it.who) { act.textContent = "לאשר קנייה"; act.classList.add("tz-car-confirm"); }
+    else act.innerHTML = "<span>לקנות</span>" + (it.gems ? gemIcon() : coinIcon()) + "<span>" + num(it.gems || it.coins) + "</span>";
+    fixZeros($("tz-sec-skins"));
+  }
+  function carGo(d) {
+    var list = carList(), n = carIdx + d;
+    if (n < 0 || n >= list.length) { S.haptic("no"); return; }
+    carIdx = n; carConfirm = ""; $("tz-shop-note").textContent = "";
+    S.play("next"); S.haptic("tap");
+    renderCar(d);
+  }
+  $("tz-car-next").innerHTML = icon("back");
+  $("tz-car-prev").innerHTML = icon("back");
+  $("tz-car-next").addEventListener("click", function () { carGo(1); });
+  $("tz-car-prev").addEventListener("click", function () { carGo(-1); });
+  // גם החלקה על הדמות מעבירה (ימינה = הבאה, כמו בעברית).
+  (function () {
+    var car = $("tz-car"), sx = null, sy = 0;
+    car.addEventListener("pointerdown", function (e) { sx = e.clientX; sy = e.clientY; });
+    car.addEventListener("pointerup", function (e) {
+      if (sx == null) return;
+      var dx = e.clientX - sx, dy = e.clientY - sy; sx = null;
+      if (Math.abs(dx) > 30 && Math.abs(dx) > Math.abs(dy)) carGo(dx > 0 ? 1 : -1);
+    });
+    car.addEventListener("pointercancel", function () { sx = null; });
+  })();
+  Array.prototype.forEach.call(document.querySelectorAll("#tz-car-seg .tz-seg-btn"), function (b) {
+    b.addEventListener("click", function () { carSet = b.getAttribute("data-set"); carIdx = 0; carConfirm = ""; $("tz-shop-note").textContent = ""; S.play("next"); S.haptic("tap"); renderShop(); });
+  });
+  $("tz-car-act").addEventListener("click", function () {
+    var it = carList()[carIdx], note = $("tz-shop-note");
+    if (!it) return;
+    if (skinOk(it.who)) {
+      state.skin = it.who; scene.skin = it.who; save();
+      S.play("ok"); S.haptic("tap");
+      note.textContent = SC.CHARS[it.who].name + " רץ עכשיו!";
+      renderCar(0); return;
+    }
+    if (it.zone != null) { S.haptic("no"); note.textContent = "מגיעים ל" + ZONES[it.zone].name.slice(1) + " בסבב אחד, והדמות נפתחת."; return; }
+    if (it.pass) { openPass(); return; }
+    var cur = it.gems ? "gems" : "coins", cost = it.gems || it.coins;
+    if (state[cur] < cost) {
+      S.play("no"); S.haptic("no"); carConfirm = "";
+      note.textContent = "חסרים " + num(cost - state[cur]) + (it.gems ? " יהלומים." : " מטבעות.");
+      goSection(it.gems ? "tz-sec-gems" : "tz-sec-coins");
+      return;
+    }
+    if (carConfirm !== it.who) { carConfirm = it.who; S.play("next"); S.haptic("tap"); note.textContent = "לחיצה נוספת קונה את " + SC.CHARS[it.who].name + "."; renderCar(0); return; }
+    state[cur] -= cost; state.owned.push(it.who); state.skin = it.who; scene.skin = it.who; save();
+    carConfirm = "";
+    S.play("win"); S.haptic("best");
+    // הדמות עוברת ל"שלי" ורצה מיד.
+    carSet = "mine"; carIdx = carList().map(function (x) { return x.who; }).indexOf(it.who);
+    renderShop();
+    $("tz-shop-note").textContent = "קנית את " + SC.CHARS[it.who].name + "! הוא כבר רץ.";
+    pop($("tz-car-stage"), "tz-pop-big");
+  });
+  var coinConfirm = "";
+  function renderCoins(list) {
+    list.innerHTML = "";
+    COIN_PACKS.forEach(function (pk, i) {
+      var key = "c" + i, bonus = Math.round(pk.coins / pk.gems / (COIN_PACKS[0].coins / COIN_PACKS[0].gems) * 100 - 100);
+      var card = el("button", "tz-pack tz-pack-coins" + (coinConfirm === key ? " tz-confirm" : ""));
+      card.type = "button";
+      card.innerHTML = '<span class="tz-pile tz-pile-' + (i + 1) + '">' + new Array(i + 2).join(coinIcon()) + "</span>" +
+        '<span class="tz-pack-amt">' + ltr(num(pk.coins)) + " מטבעות</span>" +
+        (bonus > 0 ? '<span class="tz-bonus">' + ltr("+" + bonus + "%") + " בונוס</span>" : "") +
+        '<span class="tz-pack-buy">' + (coinConfirm === key ? "לקנות?" : gemIcon() + num(pk.gems)) + "</span>";
+      card.addEventListener("click", function () { tapCoins(pk, key); });
+      list.appendChild(card);
+    });
+    fixZeros(list);
+  }
+  function tapCoins(pk, key) {
+    if (state.gems < pk.gems) {
+      S.play("no"); S.haptic("no"); coinConfirm = "";
+      toast("חסרים " + num(pk.gems - state.gems) + " " + gemIcon());
+      renderCoins($("tz-coins-list"));
+      goSection("tz-sec-gems");
+      return;
+    }
+    if (coinConfirm !== key) { coinConfirm = key; S.play("next"); S.haptic("tap"); renderCoins($("tz-coins-list")); return; }
+    state.gems -= pk.gems; state.coins += pk.coins; save();
+    coinConfirm = "";
+    S.play("coin"); S.haptic("best");
+    toast("+" + num(pk.coins) + " " + coinIcon());
+    renderCoins($("tz-coins-list")); renderWallet(); renderCar(0);
+  }
+  // ---------- יהלומים בכסף ----------
+  // באפליקציה הקנייה עוברת דרך App Store (native.js → StorePlugin.swift). באתר אין קנייה.
+  var STORE = window.TRNative && window.TRNative.store, storeReady = false, buying = false;
+  function renderGems(list) {
+    list.innerHTML = "";
+    list.appendChild(el("p", "tz-gems-lead", "יהלומים קונים מטבעות, דמויות מיוחדות ואת כרטיס העונה. ככל שהחבילה גדולה יותר, מקבלים יותר יהלומים על כל שקל."));
+    // הקנייה הראשונה נותנת פי 2 יהלומים (בכל חבילה, פעם אחת).
+    var first = !state.bought;
+    if (first) list.appendChild(el("p", "tz-first-buy", "קנייה ראשונה: פי 2 יהלומים!"));
+    GEM_PACKS.forEach(function (g, i) {
+      var card = el("button", "tz-pack tz-pack-gems" + (g.tag ? " tz-tagged" : "") + (g.tag === "מומלץ" ? " tz-best-pick" : ""));
+      card.type = "button";
+      var coinsWorth = g.gems * (first ? 2 : 1) * (COIN_PACKS[COIN_PACKS.length - 1].coins / COIN_PACKS[COIN_PACKS.length - 1].gems);
+      card.innerHTML = (g.tag ? '<span class="tz-ribbon">' + g.tag + "</span>" : "") +
+        '<span class="tz-pile tz-pile-' + (i + 1) + '">' + new Array(i + 2).join(gemIcon()) + "</span>" +
+        '<span class="tz-pack-mid"><span class="tz-pack-amt">' + (first ? '<s class="tz-was">' + ltr(num(g.gems)) + "</s> " + ltr(num(g.gems * 2)) : ltr(num(g.gems))) + " יהלומים</span>" +
+        '<span class="tz-pack-sub">' + (g.bonus > 0 ? '<span class="tz-bonus">' + ltr("+" + g.bonus + "%") + " בונוס</span>" : "") +
+        '<span class="tz-pack-worth">שווה עד ' + ltr(num(Math.round(coinsWorth))) + coinIcon() + "</span></span></span>" +
+        '<span class="tz-pack-buy">' + money(g.shown || g.price) + "</span>";
+      card.addEventListener("click", function () { buyGems(g); });
+      list.appendChild(card);
+    });
+    list.appendChild(el("p", "tz-gems-fine", STORE ? "התשלום מאובטח דרך ה-App Store. היהלומים נשמרים במכשיר הזה." : "קניית יהלומים זמינה באפליקציה לאייפון."));
+    fixZeros(list);
+  }
+  // לפונט אין ₪, אז הסימן מצויר בפונט רגיל.
+  function money(text) {
+    var safe = String(text).replace(/[&<>"]/g, "");
+    return "⁦" + safe.replace(/₪/g, '<span class="tz-cur">₪</span>') + "⁩";
+  }
+  function loadProducts() {
+    if (!STORE || storeReady) return;
+    STORE.products(GEM_PACKS.map(function (g) { return g.id; })).then(function (items) {
+      (items || []).forEach(function (p) { GEM_PACKS.forEach(function (g) { if (g.id === p.id && p.price) g.shown = p.price; }); });
+      storeReady = (items || []).length > 0;
+      if (current === "home" && PAGES[page] === "shop") renderGems($("tz-gems-list"));
+    }).catch(function () {});
+  }
+  function buyGems(g) {
+    if (!STORE) { S.haptic("no"); toast("קניית יהלומים זמינה באפליקציה לאייפון."); return; }
+    if (buying) return;
+    buying = true; S.haptic("tap");
+    toast("פותח את ה-App Store…");
+    STORE.buy(g.id).then(function (r) {
+      buying = false;
+      if (r && r.status === "ok") { credit(r); return; }
+      toast(r && r.status === "pending" ? "הקנייה מחכה לאישור. היהלומים יגיעו כשהיא תאושר." : "הקנייה בוטלה.");
+    }).catch(function () {
+      buying = false;
+      toast(storeReady ? "הקנייה לא הצליחה. אפשר לנסות שוב." : "החנות עוד לא מחוברת. נסו שוב מאוחר יותר.");
+    });
+  }
+  // קנייה שהצליחה: מוסיפים יהלומים פעם אחת לכל עסקה, ורק אז מסמנים לחנות שהיא נמסרה.
+  function credit(t) {
+    if (!t || !t.transactionId) return;
+    var g = GEM_PACKS.filter(function (x) { return x.id === t.productId; })[0];
+    if (g && state.credited.indexOf(t.transactionId) < 0) {
+      var got = state.bought ? g.gems : g.gems * 2;
+      state.gems += got; state.bought = true;
+      state.credited = [t.transactionId].concat(state.credited).slice(0, 200);
+      save();
+      S.play("win"); S.haptic("best");
+      toast("+" + num(got) + " " + gemIcon() + " יהלומים! תודה.");
+      if (current === "home" && PAGES[page] === "shop") renderShop();
+      renderWallet();
+    }
+    STORE.finish(t.transactionId).catch(function () {});
+  }
+  if (STORE) {
+    try { STORE.onTx(credit); } catch (e) {}
+    STORE.pending().then(function (items) { (items || []).forEach(credit); }).catch(function () {});
+  }
+
+  // ---------- פרופיל ----------
+  // השם בטבלת המובילים בנוי משתי רשימות קבועות, כך שאף אחד לא יכול לכתוב שם משלו.
+  var NAME_N = ("פינגווין תנין ינשוף דביבון קנגורו גמל צב עכבר שועל דוב זאב לוויתן תמנון קיפוד ארנב נמר אריה פיל היפופוטם עטלף " +
+    "תוכי נחש חמור סוס תרנגול ברווז פלמינגו קוף כריש דולפין יען צבי תיש שפן חתול כלב חילזון פרפר סנאי בואש").split(" ");
+  var NAME_A = ("עצבני מנומנם אמיץ מבולבל ממהר חכם מצחיק שקט רעב עייף ביישן זריז נלהב סקרן חצוף נדיב עקשן רגוע נרגש מסתורי " +
+    "ערמומי אופטימי דרמטי אגדי מהיר איטי נועז שובב מנומס תמים מרושל מסודר צבעוני מתוק חמוד ציני יצירתי מוזר מפורסם אבוד").split(" ");
+  function nameOf(a, n) { return (NAME_N[n] || NAME_N[0]) + " " + (NAME_A[a] || NAME_A[0]); }
+  function ensureId() {
+    var changed = false;
+    if (!/^[a-z0-9]{12,40}$/.test(state.pid)) { var s = ""; for (var i = 0; i < 16; i++) s += "abcdefghijklmnopqrstuvwxyz0123456789".charAt(Math.floor(Math.random() * 36)); state.pid = s; changed = true; }
+    if (state.nA < 0 || state.nA >= NAME_A.length || state.nN < 0 || state.nN >= NAME_N.length) { state.nA = Math.floor(Math.random() * NAME_A.length); state.nN = Math.floor(Math.random() * NAME_N.length); changed = true; }
+    if (changed) save();
+  }
+  ensureId();
+  function renderProfile() {
+    drawSprite($("tz-prof-pic"), state.skin);
+    $("tz-prof-name").textContent = nameOf(state.nA, state.nN);
+    var all = allSkins().length, mine = allSkins().filter(function (it) { return skinOk(it.who); }).length;
+    var rows = [["השיא שלך", meters(state.best)], ["סבבים", ltr(num(state.rounds))], ["רצף ימים הכי ארוך", ltr(num(state.bestStreak))],
+      ["מטרים בסך הכול", ltr(num(state.total * 10))], ["דמויות", ltr(num(mine) + " / " + num(all))], ["כרטיס עונה", "רמה " + ltr(num(passLevel()))]];
+    var box = $("tz-stats");
+    box.innerHTML = "";
+    rows.forEach(function (r) { var c = el("div", "tz-stat"); c.appendChild(el("b", null, r[1])); c.appendChild(el("span", null, r[0])); box.appendChild(c); });
+    fixZeros(box);
+  }
+  $("tz-prof-rename").addEventListener("click", function () {
+    var a = state.nA, n = state.nN;
+    while (a === state.nA && n === state.nN) { a = Math.floor(Math.random() * NAME_A.length); n = Math.floor(Math.random() * NAME_N.length); }
+    state.nA = a; state.nN = n; save();
+    S.play("next"); S.haptic("tap");
+    renderProfile(); pop($("tz-prof-name"), "tz-pop");
+  });
+
+  // ---------- מובילים ----------
+  var boardKind = "day", boardSeq = 0;
+  function postScore(kind, sc) {
+    if (!API || navigator.onLine === false) return;
+    fetch(API + "/api/score", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: kind, day: today(), pid: state.pid, score: sc, a: state.nA, n: state.nN, skin: state.skin }) }).catch(function () {});
+  }
+  function loadBoard() {
+    Array.prototype.forEach.call(document.querySelectorAll("#tz-board-seg .tz-seg-btn"), function (b) {
+      var on = b.getAttribute("data-board") === boardKind;
+      b.classList.toggle("tz-seg-on", on); b.setAttribute("aria-selected", String(on));
+    });
+    var note = $("tz-board-note"), list = $("tz-board"), me = $("tz-board-me"), seq = ++boardSeq;
+    if (!API || navigator.onLine === false) { list.innerHTML = ""; me.hidden = true; note.textContent = "אין חיבור. הטבלה תופיע כשיש רשת."; return; }
+    note.textContent = "טוען…";
+    fetch(API + "/api/board?kind=" + boardKind + "&day=" + today() + "&pid=" + encodeURIComponent(state.pid))
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (v) {
+        if (seq !== boardSeq) return;
+        if (!v || v.ok !== true || !Array.isArray(v.top)) { note.textContent = "הטבלה לא נטענה. נסו שוב עוד מעט."; return; }
+        renderBoard(v);
+      }).catch(function () { if (seq === boardSeq) note.textContent = "הטבלה לא נטענה. נסו שוב עוד מעט."; });
+  }
+  function boardRow(r, mine) {
+    var li = el("li", "tz-brow" + (mine ? " tz-brow-me" : "") + (r.rank <= 3 ? " tz-brow-" + r.rank : ""));
+    li.appendChild(el("span", "tz-brank", ltr(num(r.rank))));
+    var pic = document.createElement("canvas"); pic.className = "tz-bpic";
+    drawSprite(pic, SC.CHARS[r.skin] ? r.skin : "player");
+    li.appendChild(pic);
+    li.appendChild(el("span", "tz-bname", mine ? nameOf(state.nA, state.nN) + " (את/ה)" : nameOf(r.a, r.n)));
+    li.appendChild(el("span", "tz-bscore", meters(r.score)));
+    return li;
+  }
+  function renderBoard(v) {
+    var list = $("tz-board"), me = $("tz-board-me"), note = $("tz-board-note");
+    list.innerHTML = "";
+    v.top.forEach(function (r) { list.appendChild(boardRow(r, !!r.me)); });
+    note.textContent = v.top.length ? (boardKind === "day" ? "האתגר היומי #" + ltr(num(dayNumber(today()))) + " · " : "") + ltr(num(v.total || v.top.length)) + " שחקנים"
+      : boardKind === "day" ? "עוד אין תוצאות היום. תהיו הראשונים!" : "עוד אין תוצאות.";
+    var inTop = v.top.some(function (r) { return r.me; });
+    me.hidden = !v.me || inTop;
+    me.innerHTML = "";
+    if (v.me && !inTop) me.appendChild(boardRow({ rank: v.me.rank, score: v.me.score, skin: state.skin }, true));
+    fixZeros(note);
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("#tz-board-seg .tz-seg-btn"), function (b) {
+    b.addEventListener("click", function () { boardKind = b.getAttribute("data-board"); S.play("next"); S.haptic("tap"); loadBoard(); });
+  });
 
   // ---------- קלט ----------
   form.addEventListener("submit", function (e) { e.preventDefault(); submit(); focusInput(); });
@@ -1473,7 +2000,7 @@
   document.addEventListener("dblclick", function (e) { e.preventDefault(); }, { passive: false });
   fixZeros($("tz-sheet"));
   renderToggles();
-  goTitle();
+  goHome("lobby");
   fit();
   scene.start();
 
@@ -1496,6 +2023,10 @@
   // לבדיקות אוטומטיות.
   window.__tz = {
     scene: scene, state: function () { return state; },
+    go: function (n) { setPage(n, false); },
+    pass: function () { return { lv: passLevel(), xp: state.pXp, gold: state.pGold, free: state.pFree.slice(), prem: state.pPrem.slice(), claimable: passClaimable() }; },
+    car: function () { return { set: carSet, idx: carIdx, list: carList().map(function (x) { return x.who; }) }; },
+    page: function () { return PAGES[page]; },
     gifts: function () { return { missions: todayMissions().map(function (m) { return m.id; }), mp: state.mp, mDone: state.mDone.slice(), rDay: state.rDay, rStreak: state.rStreak, ready: chestReady() }; },
     info: function () { return { coins: state.coins, gems: state.gems, owned: state.owned.slice(), wearing: state.skin, used: Object.keys(used), curSecs: curSecs, heat: heat, combo: combo, seed: roundSeed, duel: !!dueling, caught: caughtEarly, skin: scene.skin, learned: learnedCount, daily: daily, paused: paused, api: API, left: Math.max(0, deadline - Math.max(performance.now(), previewEnd)), phase: phase, idx: idx, score: score, q: q && { id: q.id, text: q.text, a: q.a }, results: results.map(function (r) { return { tier: r.tier, points: r.points }; }) }; }
   };

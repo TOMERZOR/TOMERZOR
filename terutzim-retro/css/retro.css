@@ -26,8 +26,8 @@ body { font-family: "Handjet", "Arial Hebrew", "Noto Sans Hebrew", Arial, sans-s
   background: var(--earth); color: var(--paper); overflow: hidden; direction: rtl;
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none;
 }
-.tz-scene { position: absolute; top: 0; left: 50%; transform: translateX(-50%); display: block; image-rendering: pixelated; image-rendering: crisp-edges; image-rendering: pixelated; }
-.tz-crt { position: absolute; left: 0; right: 0; top: 0; pointer-events: none; z-index: 1; background: radial-gradient(ellipse 85% 75% at 50% 45%, transparent 60%, rgba(12, 13, 22, 0.32) 100%), repeating-linear-gradient(0deg, rgba(26, 28, 44, 0.07) 0, rgba(26, 28, 44, 0.07) 1px, transparent 1px, transparent 3px); }
+.tz-scene { position: absolute; top: 0; left: 50%; transform: translateX(-50%); will-change: transform; display: block; image-rendering: pixelated; image-rendering: crisp-edges; image-rendering: pixelated; }
+.tz-crt { position: absolute; left: 0; right: 0; top: 0; pointer-events: none; z-index: 1; will-change: transform; background: radial-gradient(ellipse 85% 75% at 50% 45%, transparent 60%, rgba(12, 13, 22, 0.32) 100%), repeating-linear-gradient(0deg, rgba(26, 28, 44, 0.07) 0, rgba(26, 28, 44, 0.07) 1px, transparent 1px, transparent 3px); }
 .tz-nocrt .tz-crt { display: none; }
 .tz-screen { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: flex; flex-direction: column; z-index: 2; }
 

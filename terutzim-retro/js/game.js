@@ -1250,50 +1250,58 @@
     canvas.style.transform = "translateX(-50%) translateX(" + lx + "px)";
     crt.style.transform = "translateX(" + lx + "px)";
   }
-  function placePages(anim) {
+  function placePages(anim, after) {
     var to = -page * pageW() + dragX;
     pagesEl.style.transition = canvas.style.transition = crt.style.transition = "none";
     markNav();
-    if (!anim || reduced || pagesX == null || Math.abs(to - pagesX) < 1) { stopSlide(); setX(to); return; }
-    startSlide(to);
+    if (!anim || reduced || pagesX == null || Math.abs(to - pagesX) < 1) { stopSlide(); setX(to); if (after) after(); return; }
+    startSlide(to, after);
   }
   // ההחלקה זזה פריים אחרי פריים מכאן, ולא כמעבר של CSS. מעבר של CSS באייפון מתחיל לספור זמן מיד,
   // אבל הציור של העמוד החדש לוקח רגע, אז ההתחלה שלו "נבלעה" והעמוד הופיע כבר כמעט במקום: זו הייתה התקיעה.
   // כאן כל פריים מתקדם לכל היותר בפריים אחד, גם אם הוא הגיע באיחור, כך שרואים את כל התנועה מההתחלה.
-  // טשטוש תנועה: לפי המהירות האמיתית בכל פריים, רק על העמודים שבדרך (ועל השמיים של הבית אם הם בדרך).
-  function startSlide(to) {
+  // בלי טשטוש: הוא חייב לצייר מחדש עמודים שלמים בכל פריים, וזה בדיוק מה שגרם לגמגום בטלפון.
+  // after: עבודה שמחכה לסוף ההחלקה (רענון של עמוד שכבר צויר פעם), כדי שהיא לא תעצור את התנועה.
+  function startSlide(to, after) {
     stopSlide();
     var w = pageW(), from = pagesX, dist = to - from, span = Math.abs(dist) / w;
     var dur = 230 + 130 * Math.min(1, span) + 45 * Math.max(0, Math.min(3, span - 1));
-    var a = Math.max(0, Math.min(page, Math.round(-from / w))), b = Math.min(PAGES.length - 1, Math.max(page, Math.round(-from / w)));
-    var blurEls = pageEls.slice(a, b + 1);
-    if (blurEls.length && a <= LOBBY && b >= LOBBY) blurEls.push(canvas);
-    var t = 0, last = null, prev = from;
-    var s = slide = { els: blurEls, raf: 0 };
+    var t = 0, last = null;
+    var s = slide = { raf: 0, after: after || null, page: page };
+    // בזמן ההחלקה השמיים של הבית לא מצוירים מחדש: חצי שנייה בלי תזוזה של עננים לא רואים,
+    // אבל כל פריים פנוי הולך לתנועה עצמה.
+    scene.stop();
     function step(now) {
       if (slide !== s) return;
       var dt = last == null ? 0 : Math.min(now - last, 20);
       last = now; t += dt;
-      var p = Math.min(1, t / dur), e = 1 - Math.pow(1 - p, 3), x = from + dist * e;
-      setX(x);
-      var v = dt ? Math.abs(x - prev) / dt * 16.7 : 0;   // פיקסלים לפריים (של 60 בשנייה)
-      prev = x;
-      var bl = p < 1 ? Math.min(6, Math.max(0, (v - 8) * 0.09)) : 0;
-      blurEls.forEach(function (el) { el.style.filter = bl > 0.4 ? "blur(" + bl.toFixed(1) + "px)" : ""; });
-      if (p < 1) s.raf = requestAnimationFrame(step); else slide = null;
+      var p = Math.min(1, t / dur);
+      setX(from + dist * (1 - Math.pow(1 - p, 3)));
+      if (p < 1) { s.raf = requestAnimationFrame(step); return; }
+      slide = null;
+      if (!document.hidden) scene.start();
+      if (s.after) s.after();
     }
     s.raf = requestAnimationFrame(step);
   }
+  // עצירה באמצע: אם עדיין באותו עמוד (למשל גרירה), הרענון שחיכה נעשה עכשיו. אם כבר עוברים לעמוד אחר,
+  // מוותרים עליו ומסמנים שהעמוד ההוא יצויר מחדש לפני הביקור הבא.
   function stopSlide() {
     if (!slide) return;
-    cancelAnimationFrame(slide.raf);
-    slide.els.forEach(function (el) { el.style.filter = ""; });
-    slide = null;
+    var s = slide; slide = null;
+    cancelAnimationFrame(s.raf);
+    if (!document.hidden) scene.start();
+    if (!s.after) return;
+    if (s.page === page) s.after(); else drawn[PAGES[s.page]] = false;
   }
-  // קודם מציירים את העמוד החדש (עוד מחוץ למסך) ומחשבים את הפריסה שלו, ורק אז מתחילים להחליק.
-  function slideNext() {
-    void pagesEl.offsetWidth;
-    placePages(true);
+  // מעבר לעמוד אחר (בכפתור או בהחלקה). עמוד שעוד לא צויר אף פעם מצויר לפני ההחלקה, כדי שלא יחליק פנימה ריק.
+  // עמוד שכבר צויר מחליק כמו שהוא, ומתעדכן רק כשההחלקה נגמרת: הציור מחדש (בעיקר החנות) לקח את הרגע
+  // הראשון של התנועה, וזה מה שהרגיש כמו תקיעה.
+  var drawn = { lobby: true };
+  function goPage() {
+    markNav();
+    if (!drawn[PAGES[page]]) { onPage(); void pagesEl.offsetWidth; placePages(true); }
+    else placePages(true, onPage);
   }
   // פעם אחת אחרי הפתיחה, כשהטלפון פנוי: מציירים את החנות, הפרופיל והמשימות מראש. הביקור הראשון בכל עמוד
   // היה כבד (פריסה ועיצוב טקסט של כל העמוד בפעם הראשונה), ועכשיו העבודה הזאת נעשית בזמן שעוד מסתכלים על הבית.
@@ -1309,7 +1317,7 @@
         var job = jobs.shift();
         // עמוד שכבר פתוח מצויר בלאו הכי; ובזמן משחק לא נוגעים בבית.
         if (current === "home" && PAGES[page] !== job[0]) {
-          try { job[1](); void pagesEl.offsetHeight; } catch (e) {}
+          try { job[1](); drawn[job[0]] = true; void pagesEl.offsetHeight; } catch (e) {}
         }
         setTimeout(next, 60);
       }, { timeout: 1500 });
@@ -1321,12 +1329,11 @@
     var changed = i !== page;
     page = i; dragX = 0;
     if (!changed || anim === false || reduced) { placePages(anim !== false); if (changed) onPage(); return; }
-    markNav();
-    onPage();
-    slideNext();
+    goPage();
   }
   function onPage() {
     var name = PAGES[page];
+    drawn[name] = true;
     if (name === "shop") renderShop();
     else if (name === "profile") renderProfile();
     else if (name === "board") loadBoard();
@@ -1378,8 +1385,8 @@
     var changed = go !== page;
     page = go; dragX = 0;
     if (!changed) { placePages(true); return; }
-    S.haptic("tap"); markNav(); onPage();
-    slideNext();
+    S.haptic("tap");
+    goPage();
   }
   pagesEl.addEventListener("pointerup", swipeEnd);
   pagesEl.addEventListener("pointercancel", swipeEnd);

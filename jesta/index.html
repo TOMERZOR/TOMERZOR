@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <title>ג׳סטה</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; background: #f2f2ef; color: #141414; text-align: center; }
+    @media (prefers-color-scheme: dark) { body { background: #0e0e0f; color: #f2f2ef; } a { background: #d6f35a; color: #141414; } }
+    h1 { font-size: 22px; margin: 0 0 8px; }
+    p { margin: 0 auto; max-width: 340px; line-height: 1.5; opacity: 0.75; }
+    a { display: inline-block; margin-top: 18px; padding: 14px 22px; border-radius: 999px; background: #141414; color: #fff; text-decoration: none; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>ג׳סטה עברה לכתובת חדשה</h1>
+    <p id="t">מעבירים אותך…</p>
+    <a id="go" href="https://jesta-api.moffy-app.workers.dev/">מעבר לג׳סטה</a>
+  </main>
+  <script>
+    // ג׳סטה now lives at its own address. This page only sends people there, and brings the phone's
+    // sign-in along in the part of the address after #, which is never sent to any server.
+    const NEW = 'https://jesta-api.moffy-app.workers.dev/';
+    let hash = '';
+    try {
+      const s = localStorage.getItem('jesta-session');
+      const join = (location.hash.match(/join=([a-z0-9]{10})/) || [])[1];
+      const open = (location.hash.match(/open=[\w,-]+/) || [])[0];
+      if (s) hash = `#handoff=${encodeURIComponent(btoa(s))}${open ? `&${open}` : ''}`;
+      else if (join) hash = `#join=${join}`;
+    } catch {}
+    const url = NEW + hash;
+    document.getElementById('go').href = url;
+    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    if (standalone && /iPhone|iPad|iPod/.test(navigator.userAgent)) {
+      document.getElementById('t').textContent = 'כדי שההתראות ימשיכו לעבוד באייפון: לפתוח את הכתובת החדשה בספארי, ולהוסיף אותה שוב למסך הבית.';
+    } else {
+      location.replace(url);
+    }
+  </script>
+</body>
+</html>

@@ -521,7 +521,8 @@
     setPip(idx, null);
     input.value = "";
     phase = "ask";
-    used = {}; adUsed = {};
+    // הג׳וקר וה-+10 הם פעם אחת לכל משחק (used מתאפס רק בתחילת סבב). הפרסומת אחרי זה: פעם אחת לכל כפתור בכל שאלה.
+    adUsed = {};
     renderHelp();
     var now = performance.now();
     previewEnd = now + PREVIEW * 1000;
@@ -914,10 +915,10 @@
   // בפונט 0 נראה כמו 8, לכן גם כאן עוברים דרך num.
   helpBtn.joker.innerHTML = icon("jester") + "<span>ג´וקר</span>" + '<i class="tz-cost"></i>';
   helpBtn.time.innerHTML = icon("clock") + '<span dir="ltr">+' + num(HELP_SECS) + "</span>" + '<i class="tz-cost"></i>';
-  // פרסומות (רק באפליקציה): כשכבר השתמשת בכפתור בשאלה הזו, או שאין מספיק מטבעות, אפשר לראות פרסומת
-  // ולקבל אותו בחינם. פעם אחת לכל כפתור בכל שאלה. באתר אין פרסומות, והכול נשאר כמו קודם.
+  // כל כפתור עזר עובד פעם אחת בכל משחק (במטבעות). רק אחרי שהשתמשת בו במשחק הזה אפשר לראות פרסומת
+  // ולקבל אותו שוב בחינם, פעם אחת לכל כפתור בכל שאלה. באתר אין פרסומות, אז שם הכפתור נסגר עד המשחק הבא.
   var ADS = window.TRNative && window.TRNative.ads, adUsed = {}, adBusy = false;
-  function adFor(h) { return !!ADS && !adUsed[h] && (!!used[h] || state.coins < HELP_COST[h]); }
+  function adFor(h) { return !!ADS && !adUsed[h] && !!used[h]; }
   function renderHelp() {
     Object.keys(helpBtn).forEach(function (h) {
       var b = helpBtn[h], ad = adFor(h), cost = b.querySelector(".tz-cost");

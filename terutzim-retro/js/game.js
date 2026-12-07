@@ -1205,7 +1205,7 @@
   var toastTimer = null;
   function toast(html) {
     var t = $("tz-toast");
-    t.innerHTML = html; t.hidden = false; pop(t, "tz-pop");
+    t.innerHTML = html; t.hidden = false; pop(t, "tz-toast-in");
     clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.hidden = true; }, 2400);
   }
   // גלילה רכה שלנו (אותה תנועה בכל דפדפן).
@@ -1348,9 +1348,9 @@
       b.innerHTML.replace("<i></i>", "") + (shop ? "" : '<b class="tz-dot" hidden></b>');
     b.addEventListener("click", function () { S.unlock(); S.play("next"); S.haptic("tap"); setPage(b.getAttribute("data-go")); });
   });
-  // "!" על החנות כשיש בה משהו בחינם: התיבה היומית, או פרס בכרטיס העונה שעוד לא נאסף.
+  // "!" על החנות רק כשהפרס היומי מחכה (פרסים של כרטיס העונה מסומנים על הכרטיס עצמו, לא כאן).
   function renderNav() {
-    var gift = chestReady() || passClaimable() > 0;
+    var gift = chestReady();
     navBtns[3].querySelector(".tz-dot").hidden = !gift;
     navBtns[3].setAttribute("aria-label", gift ? "חנות, יש מתנה בחינם" : "חנות");
   }
@@ -1514,7 +1514,8 @@
     var c = $("tz-chest-card"), ready = chestReady(), d = ready ? chestNext() : state.rStreak, dots = "";
     for (var i = 1; i <= 7; i++) dots += '<i class="' + (i < d || (!ready && i === d) ? "on" : i === d ? "now" : "") + '"></i>';
     c.classList.toggle("tz-chest-ready", ready);
-    c.innerHTML = '<span class="tz-cc-ic">' + chestIcon(!ready) + "</span>" +
+    c.innerHTML = (ready ? '<b class="tz-dot tz-bang tz-cc-bang">' + pix(["w", "w", "w", ".", "w"], { w: "#ffffff" }) + "</b>" : "") +
+      '<span class="tz-cc-ic">' + chestIcon(!ready) + "</span>" +
       '<span class="tz-cc-mid"><b>פרס יומי</b><span class="tz-cc-dots">' + dots + "</span></span>" +
       '<span class="tz-cc-go">' + (ready ? "לפתוח!" : '<small>הבא בעוד</small><span id="tz-cc-wait">' + num(untilMidnight()) + "</span>") + "</span>";
     clearInterval(chestIv);

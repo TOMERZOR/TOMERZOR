@@ -65,10 +65,15 @@ body { font-family: "Handjet", "Arial Hebrew", "Noto Sans Hebrew", Arial, sans-s
 .tz-link { font: inherit; font-size: 24px; font-weight: 700; background: none; border: 0; padding: 8px 4px; color: var(--paper); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 
 /* ---------- מסך משחק ---------- */
-.tz-hud { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: calc(6px + env(safe-area-inset-top)) 8px 0; }
+.tz-hud { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: calc(6px + env(safe-area-inset-top)) 8px 0; }
 .tz-hud-btns { display: flex; gap: 6px; }
 .tz-pips { display: flex; gap: 4px; direction: rtl; }
 .tz-pip { width: 16px; height: 16px; background: var(--paper); box-shadow: 0 0 0 2px var(--ink), inset -2px -2px 0 0 rgba(26, 28, 44, 0.22), inset 2px 2px 0 0 rgba(255, 255, 255, 0.45); margin: 2px; }
+/* בסרגל של המשחק: הריבועים מתכווצים כשאין מקום (מרחק ארוך, הרבה מטבעות, מסך צר), כך ששום כפתור לא נחתך. */
+.tz-hud > * { flex: 0 0 auto; }
+.tz-hud .tz-pips { flex: 0 1 auto; min-width: 0; gap: 3px; }
+.tz-hud .tz-pip { flex: 0 1 16px; width: 16px; min-width: 6px; height: auto; aspect-ratio: 1 / 1; }
+.tz-hud .tz-dist { font-size: 26px; }
 .tz-pip-now { background: var(--yellow); animation: tz-blink 0.8s steps(1) infinite; }
 .tz-pip[data-t="0"] { background: var(--t0); } .tz-pip[data-t="1"] { background: var(--t1); } .tz-pip[data-t="2"] { background: var(--t2); }
 .tz-pip[data-t="3"] { background: var(--t3); } .tz-pip[data-t="4"] { background: var(--t4); } .tz-pip[data-t="5"] { background: var(--t5); }
@@ -309,8 +314,11 @@ body { font-family: "Handjet", "Arial Hebrew", "Noto Sans Hebrew", Arial, sans-s
 .tz-best-pick .tz-ribbon { background: var(--red); color: var(--paper); }
 .tz-gems-lead { margin: 0 4px 6px; font-size: 20px; font-weight: 700; color: var(--paper); }
 .tz-gems-fine { margin: 6px 4px 0; font-size: 16px; font-weight: 700; color: var(--paper); opacity: 0.8; text-align: center; }
-.tz-toast { position: absolute; top: calc(60px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 9; display: flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 22px; font-weight: 900; background: var(--ink); color: var(--yellow); padding: 6px 12px 8px; box-shadow: 0 0 0 3px var(--yellow); }
+/* ממורכז בלי transform, כדי שהאנימציה (שמזיזה רק למעלה-למטה) לא תזיז אותו לצד. טקסט ארוך יורד שורה ולא נחתך. */
+.tz-toast { position: absolute; top: calc(60px + env(safe-area-inset-top)); left: 0; right: 0; margin: 0 auto; width: max-content; max-width: calc(100% - 28px); box-sizing: border-box; justify-content: center; text-align: center; z-index: 9; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; white-space: normal; font-size: 22px; font-weight: 900; background: var(--ink); color: var(--yellow); padding: 6px 12px 8px; box-shadow: 0 0 0 3px var(--yellow); }
 .tz-toast[hidden] { display: none; }
+.tz-toast-in { animation: tz-toast-in 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) 1; }
+@keyframes tz-toast-in { from { transform: translateY(-14px); opacity: 0; } }
 @media (max-width: 360px) { .tz-w { font-size: 20px; } .tz-wallet { gap: 6px; padding: 0 6px 2px; } .tz-pack-amt { font-size: 24px; } .tz-pile { flex-basis: 50px; } }
 /* ---------- פרסים יומיים ---------- */
 @keyframes tz-gift-hop { 0%, 70% { transform: translateY(0); } 80% { transform: translateY(-4px); } 90% { transform: translateY(0); } }
@@ -435,7 +443,13 @@ body { font-family: "Handjet", "Arial Hebrew", "Noto Sans Hebrew", Arial, sans-s
 .tz-cc-go { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; font-size: 24px; font-weight: 900; line-height: 1; }
 .tz-cc-go small { font-size: 15px; font-weight: 800; color: var(--slate); }
 #tz-cc-wait { direction: ltr; unicode-bidi: isolate; }
-.tz-chest-ready { background: var(--yellow); box-shadow: 0 0 0 3px var(--ink), inset 0 -5px 0 0 var(--amber); }
+/* הפרס היומי מחכה: צהוב, מסגרת שמהבהבת בצעדים של פיקסלים, ו-"!" אדום בפינה (כמו על החנות). */
+.tz-chest-card { position: relative; }
+.tz-chest-ready { background: var(--yellow); box-shadow: 0 0 0 3px var(--ink), 0 0 0 7px var(--orange), inset 0 -5px 0 0 var(--amber); animation: tz-cc-glow 1.1s steps(1) infinite; margin-top: 8px; margin-bottom: 20px; }
+@keyframes tz-cc-glow { 0%, 49% { box-shadow: 0 0 0 3px var(--ink), 0 0 0 7px var(--orange), inset 0 -5px 0 0 var(--amber); } 50%, 100% { box-shadow: 0 0 0 3px var(--ink), 0 0 0 7px var(--paper), inset 0 -5px 0 0 var(--amber); } }
+.tz-cc-bang { top: -14px; left: auto; right: -12px; width: 20px; height: 24px; z-index: 1; transform-origin: 50% 100%; animation: tz-bang 2.6s infinite; }
+.tz-cc-bang svg { width: 3px; height: 15px; display: block; }
+.tz-chest-ready .tz-cc-mid b { font-size: 30px; }
 .tz-chest-ready .tz-cc-ic { animation: tz-shop-hop 1.6s steps(1) infinite; }
 .tz-chest-ready .tz-cc-dots i.now { background: var(--yellow); }
 .tz-chest-ready .tz-cc-go { background: var(--ink); color: var(--yellow); padding: 6px 10px 8px; }
@@ -595,5 +609,5 @@ body { font-family: "Handjet", "Arial Hebrew", "Noto Sans Hebrew", Arial, sans-s
 }
 @media (max-height: 600px) { .tz-hero-pic { height: min(24vh, 150px); } .tz-logo-sm { font-size: min(14vw, 64px); } }
 @media (prefers-reduced-motion: reduce) {
-  .tz-hero-pic, .tz-hero-shadow, .tz-car-pic, .tz-nav-shop .tz-nav-ic, .tz-nav-shop .tz-nav-ic::after, .tz-nav-shop .tz-bang,.tz-chest-ready .tz-cc-ic, .tz-pass-has, .tz-can, .tz-flash, .tz-chest-shake { animation: none !important; }
+  .tz-hero-pic, .tz-hero-shadow, .tz-car-pic, .tz-nav-shop .tz-nav-ic, .tz-nav-shop .tz-nav-ic::after, .tz-nav-shop .tz-bang,.tz-chest-ready .tz-cc-ic, .tz-chest-ready, .tz-cc-bang, .tz-toast-in, .tz-pass-has, .tz-can, .tz-flash, .tz-chest-shake { animation: none !important; }
 }

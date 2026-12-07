@@ -352,7 +352,7 @@ body { font-family: "Handjet", "Arial Hebrew", "Noto Sans Hebrew", Arial, sans-s
 .tz-flash { animation: tz-flash 0.24s steps(1) 5; }
 @keyframes tz-flash { 50% { background-color: rgba(255, 205, 117, 0.22); box-shadow: 0 0 0 4px var(--yellow); } }
 
-/* סרגל למטה. הסדר משמאל לימין: מובילים, פרופיל, בית, חנות, משחק. */
+/* סרגל למטה. הסדר משמאל לימין: מובילים, משימות, בית, חנות, פרופיל. */
 .tz-nav { flex: 0 0 auto; position: relative; z-index: 3; display: flex; direction: ltr; background: var(--ink); padding: 6px 2px calc(4px + env(safe-area-inset-bottom)); box-shadow: 0 -4px 0 0 #333c57; }
 .tz-nav-btn { font: inherit; flex: 1 1 0; min-width: 0; position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; margin: 0; padding: 4px 0 3px; border: 0; border-radius: 0; background: none; color: var(--fog); cursor: pointer; }
 .tz-nav-ic { display: flex; align-items: center; justify-content: center; width: 40px; height: 30px; }

@@ -1231,8 +1231,8 @@
   }
 
   // ---------- עמודי הבית ----------
-  // חמישה עמודים בשורה (משמאל לימין במסך): מובילים, פרופיל, בית, חנות, משחק. מחליקים ביניהם או לוחצים בסרגל.
-  var PAGES = ["board", "profile", "lobby", "shop", "modes"], LOBBY = 2, page = LOBBY, dragX = 0;
+  // חמישה עמודים בשורה (משמאל לימין במסך): מובילים, משימות, בית, חנות, פרופיל (הכי בימין). מחליקים ביניהם או לוחצים בסרגל.
+  var PAGES = ["board", "modes", "lobby", "shop", "profile"], LOBBY = 2, page = LOBBY, dragX = 0;
   var pagesEl = $("tz-pages"), navBtns = Array.prototype.slice.call(document.querySelectorAll(".tz-nav-btn"));
   function pageW() { return screens.home.clientWidth || app.clientWidth || 360; }
   var pagesX = null, slide = null, pageEls = Array.prototype.slice.call(pagesEl.children);

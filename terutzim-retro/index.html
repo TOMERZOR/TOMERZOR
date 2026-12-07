@@ -43,19 +43,15 @@
           <ol class="tz-board tz-board-me" id="tz-board-me" hidden></ol>
         </div>
       </div>
-      <!-- פרופיל -->
-      <div class="tz-page tz-pg-profile" data-page="profile" role="region" aria-label="פרופיל">
-        <header class="tz-page-head"><h2 class="tz-outline">פרופיל</h2></header>
+      <!-- משימות -->
+      <div class="tz-page tz-pg-modes" data-page="modes" role="region" aria-label="משימות">
+        <header class="tz-page-head"><h2 class="tz-outline">משימות</h2></header>
         <div class="tz-page-scroll">
-          <div class="tz-box tz-prof-card">
-            <canvas class="tz-prof-pic" id="tz-prof-pic" width="28" height="42"></canvas>
-            <div class="tz-prof-mid">
-              <span class="tz-prof-name" id="tz-prof-name"></span>
-              <button type="button" class="tz-mini-btn" id="tz-prof-rename">שם אחר</button>
-            </div>
-          </div>
-          <div class="tz-stats" id="tz-stats"></div>
-          <p class="tz-prof-fine tz-outline">השם מופיע בטבלת המובילים. הוא נבחר אקראית, כדי שכולם יישארו אנונימיים.</p>
+          <div class="tz-missions" id="tz-missions"></div>
+          <p class="tz-gift-fine tz-outline">משימות חדשות כל יום בחצות. הפרס נכנס ברגע שמסיימים.</p>
+          <div class="tz-eod" id="tz-eod" hidden><span class="tz-eod-h">התירוץ של היום</span><span class="tz-eod-q" id="tz-eod-q"></span><span class="tz-eod-a" id="tz-eod-a"></span></div>
+          <div class="tz-mode tz-mode-info" id="tz-mode-duel"></div>
+          <button type="button" class="tz-btn tz-btn-plain tz-how-btn" id="tz-how">איך משחקים?</button>
         </div>
       </div>
       <!-- בית -->
@@ -110,24 +106,28 @@
           </section>
         </div>
       </div>
-      <!-- משימות -->
-      <div class="tz-page tz-pg-modes" data-page="modes" role="region" aria-label="משימות">
-        <header class="tz-page-head"><h2 class="tz-outline">משימות</h2></header>
+      <!-- פרופיל -->
+      <div class="tz-page tz-pg-profile" data-page="profile" role="region" aria-label="פרופיל">
+        <header class="tz-page-head"><h2 class="tz-outline">פרופיל</h2></header>
         <div class="tz-page-scroll">
-          <div class="tz-missions" id="tz-missions"></div>
-          <p class="tz-gift-fine tz-outline">משימות חדשות כל יום בחצות. הפרס נכנס ברגע שמסיימים.</p>
-          <div class="tz-eod" id="tz-eod" hidden><span class="tz-eod-h">התירוץ של היום</span><span class="tz-eod-q" id="tz-eod-q"></span><span class="tz-eod-a" id="tz-eod-a"></span></div>
-          <div class="tz-mode tz-mode-info" id="tz-mode-duel"></div>
-          <button type="button" class="tz-btn tz-btn-plain tz-how-btn" id="tz-how">איך משחקים?</button>
+          <div class="tz-box tz-prof-card">
+            <canvas class="tz-prof-pic" id="tz-prof-pic" width="28" height="42"></canvas>
+            <div class="tz-prof-mid">
+              <span class="tz-prof-name" id="tz-prof-name"></span>
+              <button type="button" class="tz-mini-btn" id="tz-prof-rename">שם אחר</button>
+            </div>
+          </div>
+          <div class="tz-stats" id="tz-stats"></div>
+          <p class="tz-prof-fine tz-outline">השם מופיע בטבלת המובילים. הוא נבחר אקראית, כדי שכולם יישארו אנונימיים.</p>
         </div>
       </div>
     </div>
     <nav class="tz-nav" id="tz-nav" aria-label="ניווט">
       <button type="button" class="tz-nav-btn" data-go="board"><i></i><span>מובילים</span></button>
-      <button type="button" class="tz-nav-btn" data-go="profile"><i></i><span>פרופיל</span></button>
+      <button type="button" class="tz-nav-btn" data-go="modes"><i></i><span>משימות</span></button>
       <button type="button" class="tz-nav-btn tz-nav-home" data-go="lobby"><i></i><span>בית</span></button>
       <button type="button" class="tz-nav-btn tz-nav-shop" data-go="shop"><i></i><span>חנות</span></button>
-      <button type="button" class="tz-nav-btn" data-go="modes"><i></i><span>משימות</span></button>
+      <button type="button" class="tz-nav-btn" data-go="profile"><i></i><span>פרופיל</span></button>
     </nav>
   </section>
 

@@ -1,5 +1,5 @@
 import { Add01Icon, ArrowLeft01Icon, ArrowRight01Icon, Copy01Icon, Location01Icon, MoreHorizontalIcon, WhatsappIcon } from '@hugeicons/core-free-icons'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { GlassButton } from '@/components/liquid-glass'
 import { GlassMenu, GlassMenuContent, GlassMenuItem, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
 import { toast } from '@/components/liquid-glass/glass-toast'
@@ -38,34 +38,35 @@ export function Schedule({ day, setDay, focus }: { day: string; setDay: (day: st
         {manager && <GlassButton size="lg" material="tinted" className="bg-green text-white" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={() => edit(null)}>פעילות</GlassButton>}
       </Heading>
 
-      {events.length ? (
-        <ol ref={list} key={day} className="arrive panel relative overflow-hidden py-2">
-          {events.map((e) => {
-            const isNow = current.now?.id === e.id
-            const past = day < today || (day === today && endOf(e) <= clock.minutes)
-            return (
-              <li key={e.id} data-row={e.id}>
-                <button type="button" onClick={() => edit(e)} className={`press grid w-full grid-cols-[52px_minmax(0,1fr)] gap-3 px-4 py-3 text-start ${isNow ? 'bg-tint' : ''}`}>
-                  <span className={`tabular-nums ${past ? 'text-soft' : ''}`}>
-                    <span className="block text-[16px] font-semibold">{e.start}</span>
-                    <span className="block text-[14px] text-soft">{e.end}</span>
-                  </span>
-                  <span className={`min-w-0 border-s-[3px] ps-3 ${isNow ? 'border-green' : past ? 'border-line' : 'border-green/35'}`}>
-                    <span className={`block text-[17px] leading-snug font-semibold break-words ${past ? 'text-soft' : ''}`}>{e.title}</span>
-                    {e.place && <span className="mt-0.5 flex items-center gap-1 text-[14px] text-soft"><Icon icon={Location01Icon} size={14} />{e.place}</span>}
-                    {e.note && <span className="mt-0.5 block text-[14px] break-words whitespace-pre-line text-soft">{e.note}</span>}
-                    {isNow && <span className="mt-1 block text-[14px] font-semibold text-leaf">עכשיו</span>}
-                  </span>
-                </button>
-              </li>
-            )
-          })}
-        </ol>
-      ) : (
-        <Empty title="אין עדיין לוז ליום הזה" body={manager ? (v.events.length ? 'אפשר להוסיף פעילות, או להעתיק את הלוז מיום אחר.' : 'מוסיפים פעילות ראשונה בכפתור למעלה, וכל הצוות רואה אותה מיד.') : 'הממ״ש עוד לא הכניס פעילויות. כשיהיה עדכון תגיע התראה.'}>
-          {manager && v.events.length > 0 && <GlassButton size="lg" material="tinted" className="bg-green text-white" onClick={() => setOpen('copy')}>העתקה מיום אחר</GlassButton>}
-        </Empty>
-      )}
+      <ol ref={list} key={day} className="arrive panel relative overflow-hidden py-2">
+        {events.map((e) => {
+          const isNow = current.now?.id === e.id
+          const past = day < today || (day === today && endOf(e) <= clock.minutes)
+          return (
+            <li key={e.id} data-row={e.id}>
+              <button type="button" onClick={() => edit(e)} className={`press grid w-full grid-cols-[52px_minmax(0,1fr)] gap-3 px-4 py-3 text-start ${isNow ? 'bg-tint' : ''}`}>
+                <span className={`tabular-nums ${past ? 'text-soft' : ''}`}>
+                  <span className="block text-[16px] font-semibold">{e.start}</span>
+                  <span className="block text-[14px] text-soft">{e.end}</span>
+                </span>
+                <span className={`min-w-0 border-s-[3px] ps-3 ${isNow ? 'border-green' : past ? 'border-line' : 'border-green/35'}`}>
+                  <span className={`block text-[17px] leading-snug font-semibold break-words ${past ? 'text-soft' : ''}`}>{e.title}</span>
+                  {e.place && <span className="mt-0.5 flex items-center gap-1 text-[14px] text-soft"><Icon icon={Location01Icon} size={14} />{e.place}</span>}
+                  {e.note && <span className="mt-0.5 block text-[14px] break-words whitespace-pre-line text-soft">{e.note}</span>}
+                  {isNow && <span className="mt-1 block text-[14px] font-semibold text-leaf">עכשיו</span>}
+                </span>
+              </button>
+            </li>
+          )
+        })}
+        {!events.length && (
+          <li data-row="empty">
+            <Empty bare title="אין עדיין לוז ליום הזה" body={manager ? (v.events.length ? 'אפשר להוסיף פעילות, או להעתיק את הלוז מיום אחר.' : 'מוסיפים פעילות ראשונה בכפתור למעלה, וכל הצוות רואה אותה מיד.') : 'הממ״ש עוד לא הכניס פעילויות. כשיהיה עדכון תגיע התראה.'}>
+              {manager && v.events.length > 0 && <GlassButton size="lg" material="tinted" className="bg-green text-white" onClick={() => setOpen('copy')}>העתקה מיום אחר</GlassButton>}
+            </Empty>
+          </li>
+        )}
+      </ol>
 
       {form && <EventForm key={form.key} open={open === 'form'} onClose={() => setOpen(null)} event={form.event} day={day} last={events[events.length - 1]} />}
       {form?.event && (
@@ -111,15 +112,14 @@ const sunday = (date: string) => addDays(date, -new Date(`${date}T12:00:00Z`).ge
 function Days({ day, today, setDay }: { day: string; today: string; setDay: (day: string) => void }) {
   const { v } = useTeam()
   const first = sunday(day)
-  const from = useRef(first)
-  const side = first > from.current ? 'deep' : 'back'
-  useEffect(() => { from.current = first }, [first])
+  const [shown, setShown] = useState<{ first: string; side?: 'deep' | 'back' }>({ first })
+  if (shown.first !== first) setShown({ first, side: first > shown.first ? 'deep' : 'back' })
   const move = (n: number) => setDay(addDays(day, n * 7))
   const arrow = 'press grid h-11 w-8 shrink-0 place-items-center rounded-full text-soft'
   return (
     <nav aria-label="בחירת יום" className="-mx-2 flex items-center">
       <button type="button" aria-label="השבוע הקודם" onClick={() => move(-1)} className={arrow}><Icon icon={ArrowRight01Icon} /></button>
-      <div key={first} data-from={side} className={`${first === from.current ? '' : 'arrive'} grid flex-1 grid-cols-7 gap-1`}>
+      <div key={first} data-from={shown.side} className="arrive grid flex-1 grid-cols-7 gap-1">
         {Array.from({ length: 7 }, (_, i) => addDays(first, i)).map((d) => {
           const on = d === day
           return (
@@ -142,7 +142,7 @@ function EventForm({ open, onClose, event, day, last }: { open: boolean; onClose
   const suggested = last && minutesOf(last.end) > minutesOf(last.start) ? last.end : '08:00'
   const [start, setStart] = useState(event?.start ?? suggested)
   const [end, setEnd] = useState(event?.end ?? timeOf(minutesOf(suggested) + 60))
-  const [confirm, ask] = useConfirm()
+  const ask = useConfirm()
   const moveStart = (next: string) => {
     // The length stays when the start moves.
     if (/^\d\d:\d\d$/.test(next) && /^\d\d:\d\d$/.test(start) && /^\d\d:\d\d$/.test(end)) setEnd(timeOf(minutesOf(next) + (minutesOf(end) - minutesOf(start))))
@@ -176,7 +176,6 @@ function EventForm({ open, onClose, event, day, last }: { open: boolean; onClose
         <TextArea label="הערה" name="note" defaultValue={event?.note} maxLength={500} placeholder="מה להביא, מי אחראי" />
         {event && <button type="button" className="press min-h-11 self-start rounded-full px-3 text-[15px] font-medium text-alarm" onClick={() => { onClose(); ask({ title: `למחוק את "${event.title}"?`, body: 'הפעילות תימחק מהלוז של כל הצוות.', yes: 'מחיקה', run: () => void tryAct('event.delete', { id: event.id }) }) }}>מחיקת הפעילות</button>}
       </Sheet>
-      {confirm}
     </>
   )
 }

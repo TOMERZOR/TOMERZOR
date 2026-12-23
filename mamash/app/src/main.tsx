@@ -13,7 +13,7 @@ import { Schedule } from './schedule'
 import { CourseFields, Settings } from './settings'
 import { Tasks } from './tasks'
 import { forget, messageOf, TeamProvider, useClock, useTeam } from './team'
-import { Chip, dayName, Icon, Input, Logo } from './ui'
+import { Chip, Confirms, dayName, Icon, Input, Logo, Swap } from './ui'
 import './styles.css'
 
 setGlassTempo('quick')
@@ -106,10 +106,10 @@ function App({ onLeave }: { onLeave: () => void }) {
             <Logo className="h-[68px] w-[230px] max-w-full" />
             <h1 className="mt-1 flex items-center gap-2 text-[21px] leading-tight font-bold">ממ״ש קל <span className="brand rounded-full px-3 py-0.5 text-[15px]">צוות 5</span></h1>
           </div>
-          <GlassButton size="lg" className="absolute! end-0 top-0 w-12 !px-0" aria-label={place.tab === 'settings' ? 'סגירת ההגדרות' : 'הגדרות'} icon={<Icon icon={place.tab === 'settings' ? Cancel01Icon : Settings02Icon} />} onClick={() => (place.tab === 'settings' ? leaveDeep() : go({ tab: 'settings', naat: null }))} />
+          <GlassButton size="lg" className="absolute! end-0 top-0 w-12 !px-0" aria-label={place.tab === 'settings' ? 'סגירת ההגדרות' : 'הגדרות'} icon={<span key={place.tab === 'settings' ? 'close' : 'open'} className="swap"><Icon icon={place.tab === 'settings' ? Cancel01Icon : Settings02Icon} /></span>} onClick={() => (place.tab === 'settings' ? leaveDeep() : go({ tab: 'settings', naat: null }))} />
         </div>
         <div className="h-12"><GlassSearch label="חיפוש" placeholder="חיפוש אנשים, לוז ומשימות" layers={layers} limit={6} empty="לא נמצא כלום" className="w-full" onAction={found} /></div>
-        <div className="fold" data-open={!online}><div><p role="status" className="rounded-2xl bg-ink px-4 py-2.5 text-[15px] text-bg">{online ? '' : 'אין חיבור. מוצג המצב האחרון שנשמר בטלפון.'}</p></div></div>
+        <div className="fold" data-open={!online}><div><p role="status" className="rounded-2xl bg-ink px-4 py-2.5 text-[15px] text-bg">אין חיבור. מוצג המצב האחרון שנשמר בטלפון.</p></div></div>
       </header>
 
       <main key={`${place.tab}-${place.naat ?? ''}`} data-from={side} className="arrive flex-1">
@@ -162,7 +162,7 @@ function GateForm({ label, run, children }: { label: string; run: (data: FormDat
     <form onSubmit={submit} className="panel mt-7 flex flex-col gap-4 p-5">
       {children}
       <p role="alert" className="text-[15px] font-medium text-alarm empty:hidden">{error}</p>
-      <GlassButton type="submit" size="lg" material="tinted" disabled={busy} className="w-full bg-green text-white">{busy ? 'רגע…' : label}</GlassButton>
+      <GlassButton type="submit" size="lg" material="tinted" disabled={busy} className="w-full bg-green text-white"><Swap>{busy ? 'רגע…' : label}</Swap></GlassButton>
     </form>
   )
 }
@@ -268,7 +268,7 @@ function Root() {
         {!online && <GlassButton size="lg" material="tinted" className="mt-6 w-full bg-green text-white" onClick={retry}>ניסיון נוסף</GlassButton>}
       </Gate>
     )}>
-      <App onLeave={() => { setJoinKey(null); leave() }} />
+      <Confirms><App onLeave={() => { setJoinKey(null); leave() }} /></Confirms>
     </TeamProvider>
   )
 }

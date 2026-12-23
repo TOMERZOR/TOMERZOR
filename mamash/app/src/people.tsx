@@ -4,7 +4,7 @@ import { GlassButton, GlassSlideToConfirm } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { NAATS, showPhone, type View } from '../../shared/core.ts'
 import { messageOf, useTeam } from './team'
-import { Avatar, Chip, Heading, Icon, Input, Sheet, TextArea, Titles, useConfirm, useFound, useGlide } from './ui'
+import { Avatar, Chip, Fold, Heading, Icon, Input, Sheet, Swap, TextArea, Titles, useConfirm, useFound, useGlide } from './ui'
 
 type Person = View['members'][number]
 const whatsapp = (phone: string, text = '') => `https://wa.me/${phone}${text ? `?text=${encodeURIComponent(text)}` : ''}`
@@ -57,7 +57,7 @@ export function People({ focus }: { focus: string | null }) {
         {manager && <GlassButton size="lg" material="tinted" className="mt-4 w-full bg-tint text-leaf" disabled={v.members.length < 2} onClick={() => setOpen('give')}>העברת התפקיד לממ״ש הבא</GlassButton>}
       </section>
 
-      {rest.length > 0 && (
+      <Fold open={rest.length > 0}>
         <ul ref={list} className="panel relative overflow-hidden py-1">
           {rest.map((m) => (
             <li key={m.id} data-row={m.id} className="flex items-center gap-2 pe-4">
@@ -72,7 +72,7 @@ export function People({ focus }: { focus: string | null }) {
             </li>
           ))}
         </ul>
-      )}
+      </Fold>
       <PersonSheet key={look} id={look} open={open === 'person'} onClose={() => setOpen(null)} />
       <AddPerson open={open === 'add'} onClose={() => setOpen(null)} />
       <Invite open={open === 'invite'} onClose={() => setOpen(null)} />
@@ -85,8 +85,12 @@ function PersonSheet({ id, open, onClose }: { id: string | null; open: boolean; 
   const { v, manager, person, tryAct } = useTeam()
   const [text, setText] = useState('')
   const [part, setPart] = useState<'edit' | 'link' | null>(null)
-  const [confirm, ask] = useConfirm()
-  const p = person(id)
+  const ask = useConfirm()
+  // Removing someone closes the sheet; it still needs their name while it leaves.
+  const [last, setLast] = useState(person(id))
+  const now = person(id)
+  if (now && now !== last) setLast(now)
+  const p = now ?? last
   if (!p) return null
   const me = p.id === v.me
   const canManage = manager && !me && !p.admin
@@ -125,8 +129,7 @@ function PersonSheet({ id, open, onClose }: { id: string | null; open: boolean; 
         )}
       </Sheet>
       <EditPerson person={p} open={part === 'edit'} onClose={() => setPart(null)} />
-      <LinkSheet key={`${p.id}${part}`} person={p} open={part === 'link'} onClose={() => setPart(null)} />
-      {confirm}
+      <LinkSheet person={p} open={part === 'link'} onClose={() => setPart(null)} />
     </>
   )
 }
@@ -145,15 +148,16 @@ function AddPerson({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { act } = useTeam()
   const [added, setAdded] = useState<string | null>(null)
   const { person } = useTeam()
+  const [sending, setSending] = useState(false)
   const p = person(added)
   return (
     <>
       <Sheet open={open} onClose={onClose} title="הוספה לצוות" description="אחרי ההוספה אפשר לשלוח קישור כניסה בווצאפ." saveLabel="הוספה"
-        save={async (f) => { const id = await act('member.add', { name: f.get('name'), phone: f.get('phone') }); if (id) setAdded(id) }}>
+        save={async (f) => { const id = await act('member.add', { name: f.get('name'), phone: f.get('phone') }); if (id) { setAdded(id); setSending(true) } }}>
         <Input label="שם" name="name" required maxLength={40} />
         <Input label="טלפון" name="phone" type="tel" dir="ltr" placeholder="050-1234567" required />
       </Sheet>
-      {p && <LinkSheet key={p.id} person={p} open onClose={() => setAdded(null)} />}
+      {p && <LinkSheet key={p.id} person={p} open={sending} onClose={() => setSending(false)} />}
     </>
   )
 }
@@ -175,7 +179,7 @@ function Invite({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { api } = useTeam()
   const [invite, setInvite] = useState<{ link: string; until: number } | null>(null)
   const [error, setError] = useState('')
-  const [confirm, ask] = useConfirm()
+  const ask = useConfirm()
   useEffect(() => {
     if (!open) return
     let here = true
@@ -196,7 +200,6 @@ function Invite({ open, onClose }: { open: boolean; onClose: () => void }) {
           </>
         ) : <p role="status" className={error ? 'text-alarm' : 'opacity-70'}>{error || 'מכין קישור…'}</p>}
       </Sheet>
-      {confirm}
     </>
   )
 }
@@ -205,6 +208,8 @@ function LinkSheet({ person, open, onClose }: { person: Person; open: boolean; o
   const { api } = useTeam()
   const [link, setLink] = useState('')
   const [busy, setBusy] = useState(false)
+  const [was, setWas] = useState(open)
+  if (was !== open) { setWas(open); if (open) setLink('') } // every opening makes its own link
   const make = async () => {
     setBusy(true)
     try { setLink(await api.link(person.id)) } catch (e) { toast.error(messageOf(e)) } finally { setBusy(false) }
@@ -214,7 +219,7 @@ function LinkSheet({ person, open, onClose }: { person: Person; open: boolean; o
     <Sheet open={open} onClose={onClose} title={`קישור כניסה: ${person.name}`} description="הקישור אישי. מי שפותח אותו נכנס בשם הזה, אז שלחו אותו רק לאדם עצמו.">
       {link ? (
         <SendLink link={link} href={whatsapp(person.phone, text)} />
-      ) : <button type="button" disabled={busy} onClick={make} className="press min-h-12 rounded-full bg-green font-semibold text-white disabled:opacity-60">{busy ? 'רגע…' : 'יצירת קישור'}</button>}
+      ) : <button type="button" disabled={busy} onClick={make} className="press min-h-12 rounded-full bg-green font-semibold text-white disabled:opacity-60"><Swap>{busy ? 'רגע…' : 'יצירת קישור'}</Swap></button>}
     </Sheet>
   )
 }
@@ -230,12 +235,12 @@ function Give({ open, onClose }: { open: boolean; onClose: () => void }) {
         {v.members.filter((m) => m.id !== v.mamash.id).map((m) => <Chip key={m.id} on={to === m.id} onClick={() => setTo(m.id)}>{m.name}{had.has(m.id) && <span className="text-[13px] opacity-65">(כבר היה)</span>}</Chip>)}
       </div>
       {/* The slide runs left to right, as the thumb of a phone's own slide does. */}
-      <div dir="ltr" className="pt-1">
+      <Fold open={!!p}><div dir="ltr" className="h-14 pt-1">
         {p && <GlassSlideToConfirm key={p.id} size="lg" className="w-full" fillClassName="bg-green text-white" pendingLabel="מעביר" successLabel="עבר" errorLabel="לא עבר, נסו שוב"
           onConfirm={async () => { await act('mamash.give', { id: p.id }); setTimeout(() => { onClose(); setTo(null); toast.success(`הממ״ש החדש: ${p.name}`) }, 900) }}>
           {`החליקו להעברה אל ${p.name.split(' ')[0]}`}
         </GlassSlideToConfirm>}
-      </div>
+      </div></Fold>
     </Sheet>
   )
 }

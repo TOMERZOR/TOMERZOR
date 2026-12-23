@@ -104,6 +104,18 @@
 .arrive[data-from='back'] { --x: 22px; --y: 0; }
 @keyframes arrive { from { opacity: 0; translate: var(--x, 0) var(--y, 10px); } }
 
+/* Words, icons and small things that change in place: the new one settles in instead of blinking. */
+.swap { display: inline-flex; align-items: center; gap: inherit; animation: swap 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes swap { from { opacity: 0; scale: 0.8; } }
+/* Only fades: a table with a column that sticks must not move while it does. */
+.fade { animation: fade 0.3s ease-out both; }
+@keyframes fade { from { opacity: 0; } }
+
+/* A closed dialog is gone at once: its still leaves in its place (useLeave in ui.tsx). */
+.sheet[data-ending-style], [style*='--glass-dialog-dim'][data-ending-style] { display: none !important; }
+/* What had already come in does not come in again. */
+[data-leaving] * { animation: none !important; }
+
 /* Opens to the height of what is inside. */
 .fold { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.32s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.22s; }
 .fold > * { min-height: 0; overflow: hidden; visibility: hidden; transition: visibility 0.32s; }
@@ -118,6 +130,6 @@
 .hidden-label label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 @media (prefers-reduced-motion: reduce) {
-  .arrive, .found { animation: none; }
+  .arrive, .found, .swap, .fade { animation: none; }
   .fold, .fold > * { transition: none; }
 }

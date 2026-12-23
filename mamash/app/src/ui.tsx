@@ -1,5 +1,5 @@
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
-import { useId, useLayoutEffect, useRef, useState, type FormEvent, type InputHTMLAttributes, type ReactNode, type RefObject, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import { createContext, useCallback, useContext, useId, useLayoutEffect, useRef, useState, type FormEvent, type InputHTMLAttributes, type ReactNode, type RefObject, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { addDays, naatName, type Id } from '../../shared/core.ts'
 import { messageOf, useTeam } from './team'
@@ -58,8 +58,8 @@ export function Titles({ id }: { id: Id }) {
   if (v.mamash.id !== id && !naats.length) return null
   return (
     <span className="flex flex-wrap gap-1.5">
-      {v.mamash.id === id && <span className="rounded-full bg-green px-2.5 py-0.5 text-[13px] font-semibold text-white">ממ״ש</span>}
-      {naats.map((key) => <span key={key} className="rounded-full bg-tint px-2.5 py-0.5 text-[13px] font-medium text-leaf">{naatName(key)}</span>)}
+      {v.mamash.id === id && <span className="swap rounded-full bg-green px-2.5 py-0.5 text-[13px] font-semibold text-white">ממ״ש</span>}
+      {naats.map((key) => <span key={key} className="swap rounded-full bg-tint px-2.5 py-0.5 text-[13px] font-medium text-leaf">{naatName(key)}</span>)}
     </span>
   )
 }
@@ -68,6 +68,41 @@ export function Titles({ id }: { id: Id }) {
 
 /** A form needs calmer glass than a picture does: more tint, and no sharp page showing through. */
 const PANE = { tint: 0.86, blur: 18, optics: { frostMix: 1 } } as const
+/**
+ * The way out of a dialog. Live glass is drawn again on every step of its own motion, and a phone that is
+ * busy drawing drops the few frames a closing has. So the dialog itself goes at once (`.sheet` in styles.css)
+ * and a still of it, which costs nothing to move, sinks back and fades in its place with the dim behind it.
+ */
+function useLeave(open: boolean, inside: RefObject<HTMLElement | null>) {
+  const was = useRef(open)
+  useLayoutEffect(() => {
+    const closing = was.current && !open
+    was.current = open
+    const pane = inside.current?.closest<HTMLElement>('.sheet')
+    if (!closing || !pane) return
+    const still = pane.cloneNode(true) as HTMLElement
+    const pairs = <T extends Element>(what: string) => { const copies = still.querySelectorAll<T>(what); return [...pane.querySelectorAll<T>(what)].map((from, i) => [from, copies[i]] as const) }
+    for (const [from, to] of pairs<HTMLCanvasElement>('canvas')) if (from.width && from.height) to.getContext('2d')?.drawImage(from, 0, 0)
+    for (const [from, to] of pairs<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('input, textarea, select')) to.value = from.value
+    for (const el of [still, ...still.querySelectorAll('*')]) for (const name of ['id', 'role', 'popover', 'data-ending-style', 'data-starting-style']) el.removeAttribute(name)
+    still.style.transition = 'none'
+    const dim = document.createElement('div')
+    dim.className = 'fixed inset-0 bg-black/30'
+    const layer = document.createElement('div')
+    layer.className = 'fixed inset-0 z-50 pointer-events-none'
+    layer.inert = true
+    layer.dataset.glassSkip = ''
+    layer.dataset.leaving = ''
+    layer.append(dim, still)
+    document.body.append(layer)
+    const timing = { duration: 300, easing: 'cubic-bezier(0.4,0,0.6,1)', fill: 'forwards' } as const
+    dim.animate([{ opacity: 1 }, { opacity: 0 }], timing)
+    const out = still.animate(calm() ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.88) translateY(14px)' }], timing)
+    out.onfinish = out.oncancel = () => layer.remove()
+  }, [open, inside])
+}
+/** Text that changes in place. */
+export const Swap = ({ children }: { children: string }) => <span key={children} className="swap">{children}</span>
 /** On a phone a field that takes the focus by itself opens the keyboard over the form. */
 const touch = matchMedia('(pointer: coarse)').matches
 
@@ -92,7 +127,7 @@ export const Select = ({ label, ...rest }: { label: string } & SelectHTMLAttribu
 )
 
 /** Round choices in a wrapping row. */
-export function Chip({ on, children, ...rest }: { on: boolean; children: ReactNode; onClick: () => void; disabled?: boolean; 'aria-label'?: string }) {
+export function Chip({ on, children, ...rest }: { on: boolean; children: ReactNode; onClick: () => void; disabled?: boolean; 'aria-label'?: string; 'data-row'?: string }) {
   return (
     <button type="button" aria-pressed={on} {...rest} className={`press inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-[15px] font-medium whitespace-nowrap disabled:opacity-40 ${on ? 'bg-green text-white' : 'bg-current/8'}`}>
       {on ? <span className="contents text-white">{children}</span> : children}
@@ -121,9 +156,10 @@ export function Sheet({ open, onClose, title, description, children, save, saveL
   save?: (data: FormData) => Promise<unknown>; saveLabel?: string; footer?: ReactNode
 }) {
   const pane = useRef<HTMLHeadingElement>(null)
+  useLeave(open, pane)
   return (
     <GlassDialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
-      <GlassDialogContent className="font-sans" {...PANE} initialFocus={touch ? () => pane.current : undefined}>
+      <GlassDialogContent className="sheet font-sans" {...PANE} initialFocus={touch ? () => pane.current : undefined}>
         <GlassDialogTitle ref={pane} tabIndex={-1} className="outline-none">{title}</GlassDialogTitle>
         {description && <GlassDialogDescription>{description}</GlassDialogDescription>}
         <SheetForm save={save} saveLabel={saveLabel} footer={footer} onClose={onClose}>{children}</SheetForm>
@@ -141,37 +177,49 @@ function SheetForm({ save, saveLabel, footer, onClose, children }: { save?: (dat
     setBusy(true); setError('')
     try { await save(data); onClose() } catch (err) { setError(messageOf(err)) } finally { setBusy(false) }
   }
+  const grow = useGrow()
   return (
     <form onSubmit={submit} className="flex min-h-0 flex-col">
-      <div className="tidy-scroll -mx-2 flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain px-2 pb-1">{children}</div>
-      <p role="alert" className={`text-[14px] font-medium text-alarm ${error ? 'pt-3' : ''}`}>{error}</p>
+      <div className="tidy-scroll -mx-2 min-h-0 overflow-y-auto overscroll-contain px-2 pb-1"><div ref={grow} className="flex flex-col gap-4">{children}</div></div>
+      <p role="alert" className={`text-[14px] font-medium text-alarm ${error ? 'pt-3' : ''}`}>{error && <Swap>{error}</Swap>}</p>
       {footer ?? (
         <GlassDialogFooter className="px-2 pb-1">
           <GlassDialogClose>{save ? 'ביטול' : 'סגירה'}</GlassDialogClose>
-          {save && <GlassDialogClose type="submit" variant="solid" disabled={busy} className="bg-green! disabled:opacity-60">{busy ? 'רגע…' : saveLabel}</GlassDialogClose>}
+          {save && <GlassDialogClose type="submit" variant="solid" disabled={busy} className="bg-green! disabled:opacity-60"><Swap>{busy ? 'רגע…' : saveLabel}</Swap></GlassDialogClose>}
         </GlassDialogFooter>
       )}
     </form>
   )
 }
 
-/** Asks before what cannot be taken back. */
-export function useConfirm() {
-  const [ask, setAsk] = useState<{ title: string; body: string; yes: string; run: () => void } | null>(null)
+/**
+ * Asks before what cannot be taken back. One dialog for the whole app: the row or table that asked may be
+ * gone by the time it closes, and the dialog must still leave in its own time.
+ */
+type Question = { title: string; body: string; yes: string; run: () => void }
+const Ask = createContext<(q: Question) => void>(() => {})
+export const useConfirm = () => useContext(Ask)
+export function Confirms({ children }: { children: ReactNode }) {
+  const [q, setQ] = useState<Question | null>(null)
   const [open, setOpen] = useState(false)
-  const element = (
-    <GlassDialog alert open={open} onOpenChange={setOpen}>
-      <GlassDialogContent className="font-sans" {...PANE}>
-        <GlassDialogTitle>{ask?.title}</GlassDialogTitle>
-        <GlassDialogDescription>{ask?.body}</GlassDialogDescription>
-        <GlassDialogFooter>
-          <GlassDialogClose>ביטול</GlassDialogClose>
-          <GlassDialogClose variant="destructive" onClick={() => ask?.run()}>{ask?.yes}</GlassDialogClose>
-        </GlassDialogFooter>
-      </GlassDialogContent>
-    </GlassDialog>
+  const pane = useRef<HTMLHeadingElement>(null)
+  useLeave(open, pane)
+  const ask = useCallback((next: Question) => { setQ(next); setOpen(true) }, [])
+  return (
+    <Ask.Provider value={ask}>
+      {children}
+      <GlassDialog alert open={open} onOpenChange={setOpen}>
+        <GlassDialogContent className="sheet font-sans" {...PANE}>
+          <GlassDialogTitle ref={pane}>{q?.title}</GlassDialogTitle>
+          <GlassDialogDescription>{q?.body}</GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose>ביטול</GlassDialogClose>
+            <GlassDialogClose variant="destructive" onClick={() => q?.run()}>{q?.yes}</GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+    </Ask.Provider>
   )
-  return [element, (next: NonNullable<typeof ask>) => { setAsk(next); setOpen(true) }] as const
 }
 
 // ---------- Layout ----------
@@ -187,9 +235,10 @@ export function Heading({ title, detail, children }: { title: string; detail?: R
     </div>
   )
 }
-export function Empty({ title, body, children }: { title: string; body?: string; children?: ReactNode }) {
+/** `bare` when it stands inside a list that is already a panel. */
+export function Empty({ title, body, bare, children }: { title: string; body?: string; bare?: boolean; children?: ReactNode }) {
   return (
-    <div className="panel flex flex-col items-center px-6 py-8 text-center">
+    <div className={`${bare ? '' : 'panel'} flex flex-col items-center px-6 py-8 text-center`}>
       <Logo className="mb-4 h-10 w-[135px]" />
       <p className="text-[18px] font-semibold">{title}</p>
       {body && <p className="mt-1 max-w-72 text-[15px] text-soft">{body}</p>}
@@ -199,28 +248,66 @@ export function Empty({ title, body, children }: { title: string; body?: string;
 }
 export const Fold = ({ open, children }: { open: boolean; children: ReactNode }) => <div className="fold" data-open={open} aria-hidden={!open}><div>{children}</div></div>
 
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+const EASE = 'cubic-bezier(.2,.8,.2,1)'
 /**
- * Rows glide to their new places when a list changes, and new ones fade in.
- * Give the list the ref and each row a `data-row` that names it.
+ * Rows glide to their new places when a list changes, new ones fade in, removed ones fade out where they
+ * stood, and the list itself grows or shrinks to fit. Give the list the ref and `relative`, and each row a
+ * `data-row` that names it.
  */
 export function useGlide<T extends HTMLElement>(): RefObject<T | null> {
   const ref = useRef<T>(null)
-  const last = useRef<Map<string, number> | null>(null)
+  const last = useRef<{ list: T; height: number; rows: Map<string, { row: HTMLElement; top: number; left: number; width: number; height: number }> } | null>(null)
+  const sizing = useRef<Animation | null>(null)
   useLayoutEffect(() => {
     const list = ref.current
     if (!list) { last.current = null; return }
-    const next = new Map<string, number>()
-    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const seen = sizing.current?.playState === 'running' ? list.offsetHeight : 0 // caught halfway through the last change
+    sizing.current?.cancel()
+    const rows: NonNullable<typeof last.current>['rows'] = new Map()
     for (const row of list.querySelectorAll<HTMLElement>('[data-row]')) {
-      const key = row.dataset.row!, top = row.offsetTop
-      next.set(key, top)
-      if (!last.current || calm) continue
-      const was = last.current.get(key)
-      if (was === undefined) row.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' })
-      else if (Math.abs(was - top) > 1) row.animate([{ transform: `translateY(${was - top}px)` }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' })
+      if (row.parentElement === list) rows.set(row.dataset.row!, { row, top: row.offsetTop, left: row.offsetLeft, width: row.offsetWidth, height: row.offsetHeight })
     }
-    last.current = next
+    const before = last.current?.list === list ? last.current : null // another list (another day, another filter) has its own entrance
+    const height = list.offsetHeight
+    last.current = { list, height, rows }
+    if (!before || calm()) return
+    for (const [key, { row, top, left }] of rows) {
+      const was = before.rows.get(key)
+      if (!was) row.animate([{ opacity: 0, scale: 0.96 }, { opacity: 1, scale: 1 }], { duration: 300, easing: 'ease-out' })
+      else if (Math.abs(was.top - top) > 1 || Math.abs(was.left - left) > 1) row.animate([{ transform: `translate(${was.left - left}px, ${was.top - top}px)` }, { transform: 'none' }], { duration: 380, easing: EASE })
+    }
+    for (const [key, was] of before.rows) {
+      if (rows.has(key) || was.row.isConnected) continue
+      const ghost = was.row
+      delete ghost.dataset.row
+      ghost.inert = true
+      Object.assign(ghost.style, { position: 'absolute', top: `${was.top}px`, left: `${was.left}px`, width: `${was.width}px`, height: `${was.height}px`, margin: '0', pointerEvents: 'none' })
+      list.append(ghost)
+      const leave = ghost.animate([{ opacity: 1, scale: 1 }, { opacity: 0, scale: 0.94 }], { duration: 260, easing: 'ease-in-out', fill: 'forwards' })
+      leave.onfinish = leave.oncancel = () => ghost.remove()
+    }
+    const from = seen || before.height
+    if (Math.abs(from - height) > 1) sizing.current = list.animate([{ height: `${from}px` }, { height: `${height}px` }], { duration: 380, easing: EASE })
   })
+  return ref
+}
+/** What is around a block follows smoothly when the block grows or shrinks: a sheet whose link has just arrived. */
+function useGrow() {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const block = ref.current!, frame = block.parentElement!
+    let was = 0, run: Animation | null = null
+    const watch = new ResizeObserver(() => {
+      const height = block.offsetHeight
+      const from = run?.playState === 'running' ? frame.offsetHeight : was
+      const pad = frame.offsetHeight - frame.clientHeight + parseFloat(getComputedStyle(frame).paddingBottom)
+      if (from && Math.abs(from - height - pad) > 1 && !calm()) { run?.cancel(); run = frame.animate([{ height: `${from}px` }, { height: `${height + pad}px` }], { duration: 300, easing: EASE }) }
+      was = height + pad
+    })
+    watch.observe(block)
+    return () => watch.disconnect()
+  }, [])
   return ref
 }
 
@@ -231,7 +318,7 @@ export function useFound(focus: string | null) {
     const id = setTimeout(() => {
       const row = document.querySelector<HTMLElement>(`[data-row="${CSS.escape(focus)}"]`)
       if (!row) return
-      row.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+      row.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' })
       row.classList.remove('found'); void row.offsetWidth; row.classList.add('found')
     }, 60)
     return () => clearTimeout(id)

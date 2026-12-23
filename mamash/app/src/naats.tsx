@@ -5,7 +5,7 @@ import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { NAATS, naatName, runsNaat, weekOf, type NaatKey, type Task, type Tracker } from '../../shared/core.ts'
 import { TaskForm, TaskList } from './tasks'
 import { useClock, useTeam } from './team'
-import { ago, Chip, Empty, Heading, Icon, Input, Sheet, TextArea, useConfirm, useGlide } from './ui'
+import { ago, Chip, Empty, Heading, Icon, Input, Sheet, Swap, TextArea, useConfirm, useGlide } from './ui'
 import { Reach } from './people'
 
 const ICONS: Record<NaatKey, IconSvgElement> = { pt: Dumbbell01Icon, nav: Compass01Icon, range: Target02Icon, infosec: LockIcon, education: BookOpen01Icon, safety: Shield01Icon, logistics: PackageOpenIcon }
@@ -45,7 +45,6 @@ export function NaatSpace({ naat, onBack }: { naat: NaatKey; onBack: () => void 
   const [form, setForm] = useState<{ task: Task | null; key: number } | null>(null)
   const runs = runsNaat(v, v.me, naat)
   const holder = person(v.naats[naat])
-  const space = v.spaces[naat]
   const edit = (task: Task | null) => { setForm({ task, key: Date.now() }); setOpen('task') }
   const add = { tables: ['טבלה חדשה', () => setOpen('table')], tasks: ['משימה חדשה', () => edit(null)], posts: ['עדכון חדש', () => setOpen('post')] } as const
   return (
@@ -56,11 +55,11 @@ export function NaatSpace({ naat, onBack }: { naat: NaatKey; onBack: () => void 
           <span className="grid size-14 shrink-0 place-items-center rounded-[20px] brand"><Icon icon={ICONS[naat]} size={28} /></span>
           <div className="min-w-0 flex-1">
             <h2 className="text-[26px] leading-tight font-bold tracking-tight">{naatName(naat)}</h2>
-            <p className="text-[15px] text-soft">{holder ? holder.id === v.me ? 'באחריותך' : `באחריות ${holder.name}` : 'עוד לא חולק'}</p>
+            <p className="text-[15px] text-soft"><Swap>{holder ? holder.id === v.me ? 'באחריותך' : `באחריות ${holder.name}` : 'עוד לא חולק'}</Swap></p>
           </div>
-          {holder && holder.id !== v.me && <Reach person={holder} />}
+          {holder && holder.id !== v.me && <span key={holder.id} className="swap"><Reach person={holder} /></span>}
         </div>
-        {manager && <button type="button" onClick={() => setOpen('assign')} className="press mt-3 min-h-11 rounded-full bg-tint px-4 text-[15px] font-semibold text-leaf">{holder ? 'החלפת אחראי' : 'בחירת אחראי'}</button>}
+        {manager && <button type="button" onClick={() => setOpen('assign')} className="press mt-3 min-h-11 rounded-full bg-tint px-4 text-[15px] font-semibold text-leaf"><Swap>{holder ? 'החלפת אחראי' : 'בחירת אחראי'}</Swap></button>}
       </div>
 
       <div className="flex items-center justify-between gap-3">
@@ -69,10 +68,8 @@ export function NaatSpace({ naat, onBack }: { naat: NaatKey; onBack: () => void 
       </div>
 
       <div key={tab} className="arrive flex flex-col gap-5">
-        {tab === 'tables' && (space.trackers.length
-          ? space.trackers.map((t) => <Table key={t.id} t={t} naat={naat} runs={runs} />)
-          : <Empty title="אין עדיין טבלת מעקב" body={runs ? 'טבלה עוקבת אחרי כל אנשי הצוות לאורך שבועות הקורס: תוצאות, ציונים, או מי כבר ביצע.' : 'כשתהיה טבלה היא תופיע כאן.'} />)}
-        {tab === 'tasks' && <TaskList inNaat tasks={v.tasks.filter((t) => t.naat === naat)} onOpen={edit} empty={<Empty title="אין משימות פתוחות" body={runs ? 'משימות שתוסיפו כאן יופיעו גם ברשימת המשימות של הצוות.' : undefined} />} />}
+        {tab === 'tables' && <Tables naat={naat} runs={runs} />}
+        {tab === 'tasks' && <TaskList inNaat tasks={v.tasks.filter((t) => t.naat === naat)} onOpen={edit} empty={<Empty bare title="אין משימות פתוחות" body={runs ? 'משימות שתוסיפו כאן יופיעו גם ברשימת המשימות של הצוות.' : undefined} />} />}
         {tab === 'posts' && <Posts naat={naat} runs={runs} />}
       </div>
 
@@ -89,12 +86,23 @@ export function NaatSpace({ naat, onBack }: { naat: NaatKey; onBack: () => void 
   )
 }
 
+function Tables({ naat, runs }: { naat: NaatKey; runs: boolean }) {
+  const { v } = useTeam()
+  const list = useGlide<HTMLDivElement>()
+  const { trackers } = v.spaces[naat]
+  return (
+    <div ref={list} className="relative flex flex-col gap-5">
+      {trackers.map((t) => <Table key={t.id} t={t} naat={naat} runs={runs} />)}
+      {!trackers.length && <div data-row="empty"><Empty title="אין עדיין טבלת מעקב" body={runs ? 'טבלה עוקבת אחרי כל אנשי הצוות לאורך שבועות הקורס: תוצאות, ציונים, או מי כבר ביצע.' : 'כשתהיה טבלה היא תופיע כאן.'} /></div>}
+    </div>
+  )
+}
+
 function Posts({ naat, runs }: { naat: NaatKey; runs: boolean }) {
   const { v, person, tryAct } = useTeam()
-  const [confirm, ask] = useConfirm()
+  const ask = useConfirm()
   const list = useGlide<HTMLUListElement>()
   const posts = v.spaces[naat].posts
-  if (!posts.length) return <Empty title="אין עדיין עדכונים" body={runs ? 'עדכון שתכתבו יגיע כהתראה לכל הצוות.' : undefined} />
   return (
     <>
       <ul ref={list} className="relative flex flex-col gap-3">
@@ -107,8 +115,8 @@ function Posts({ naat, runs }: { naat: NaatKey; runs: boolean }) {
             </div>
           </li>
         ))}
+        {!posts.length && <li data-row="empty"><Empty title="אין עדיין עדכונים" body={runs ? 'עדכון שתכתבו יגיע כהתראה לכל הצוות.' : undefined} /></li>}
       </ul>
-      {confirm}
     </>
   )
 }
@@ -138,12 +146,13 @@ function Table({ t, naat, runs }: { t: Tracker; naat: NaatKey; runs: boolean }) 
   const { date: today } = useClock()
   const [picked, setPicked] = useState(t.metrics[0]!.id)
   const [adding, setAdding] = useState(false)
-  const [confirm, ask] = useConfirm()
+  const ask = useConfirm()
   const metric = t.metrics.find((m) => m.id === picked) ?? t.metrics[0]!
   const week = weekOf(v.team, today)
   const weeks = Array.from({ length: v.team.weeks }, (_, i) => i + 1)
   const values = t.values[metric.id] ?? {}
   const people = [...v.members].sort((a, b) => a.name.localeCompare(b.name, 'he'))
+  const chips = useGlide<HTMLDivElement>()
   const box = useRef<HTMLDivElement>(null)
   // The current week is in view when the table opens.
   useEffect(() => {
@@ -161,17 +170,17 @@ function Table({ t, naat, runs }: { t: Tracker; naat: NaatKey; runs: boolean }) 
   }
   const name = 'sticky start-0 z-10 bg-panel'
   return (
-    <section className="panel overflow-hidden" aria-label={t.title}>
+    <section data-row={t.id} className="panel overflow-hidden" aria-label={t.title}>
       <div className="flex items-center justify-between gap-3 px-4 pt-4">
         <h3 className="text-[20px] font-bold break-words">{t.title}</h3>
         <span className="shrink-0 text-[15px] text-soft">שבוע {week} מתוך {v.team.weeks}</span>
       </div>
-      <div className="tidy-scroll flex gap-2 overflow-x-auto px-4 pt-3 pb-1">
-        {t.metrics.map((m) => <Chip key={m.id} on={m.id === metric.id} onClick={() => setPicked(m.id)}>{m.name}</Chip>)}
-        {runs && <Chip on={false} onClick={() => setAdding(true)} aria-label="הוספת עמודת מעקב"><Icon icon={Add01Icon} size={16} /></Chip>}
+      <div ref={chips} className="tidy-scroll relative flex gap-2 overflow-x-auto px-4 pt-3 pb-1">
+        {t.metrics.map((m) => <Chip key={m.id} data-row={m.id} on={m.id === metric.id} onClick={() => setPicked(m.id)}>{m.name}</Chip>)}
+        {runs && <Chip data-row="add" on={false} onClick={() => setAdding(true)} aria-label="הוספת עמודת מעקב"><Icon icon={Add01Icon} size={16} /></Chip>}
       </div>
       <div ref={box} className="mt-2 overflow-x-auto overscroll-x-contain">
-        <table className="w-full border-separate border-spacing-0 text-[16px]">
+        <table key={metric.id} className="fade w-full border-separate border-spacing-0 text-[16px]">
           <thead>
             <tr className="text-[14px] text-soft">
               <th scope="col" className={`${name} min-w-32 px-4 py-2 text-start font-medium`}>שם</th>
@@ -209,7 +218,6 @@ function Table({ t, naat, runs }: { t: Tracker; naat: NaatKey; runs: boolean }) 
         </div>
       )}
       <Sheet open={adding} onClose={() => setAdding(false)} title={`הוספה ל${t.title}`} saveLabel="הוספה" save={async (f) => { const id = await act('metric.add', { key: naat, id: t.id, name: f.get('name') }); if (id) setPicked(id) }}><Input label="אחרי מה עוקבים" name="name" required maxLength={24} /></Sheet>
-      {confirm}
     </section>
   )
 }
@@ -219,7 +227,7 @@ function Cell({ kind, value, editable, label, save }: { kind: Tracker['kind']; v
   const [draft, setDraft] = useState<string | null>(null)
   const shown = value === undefined ? '' : String(value)
   if (kind === 'check') {
-    const mark = value ? <Icon icon={Tick02Icon} size={22} className="mx-auto text-leaf" /> : null
+    const mark = <Icon icon={Tick02Icon} size={22} className={`mx-auto text-leaf transition-[opacity,scale] duration-200 ${value ? '' : 'scale-50 opacity-0'}`} />
     if (!editable) return <span className="grid h-11 place-items-center">{mark}<span className="sr-only">{value ? 'ביצע' : 'לא ביצע'}</span></span>
     return <button type="button" role="checkbox" aria-checked={!!value} aria-label={label} onClick={() => void save(value ? null : 1)} className={`press mx-auto grid h-11 w-full min-w-12 place-items-center rounded-xl ${value ? 'bg-tint' : 'bg-current/5'}`}>{mark}</button>
   }

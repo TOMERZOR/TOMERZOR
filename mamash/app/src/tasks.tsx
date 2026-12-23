@@ -4,7 +4,7 @@ import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { addDays, canEditTask, canTick, MEDICAL, naatName, type NaatKey, type Task } from '../../shared/core.ts'
 import { useClock, useTeam } from './team'
-import { Avatar, Chip, dayName, Empty, Fold, GREEN, Heading, Icon, Input, PeoplePicker, Select, Sheet, TextArea, useConfirm, useFound, useGlide } from './ui'
+import { Avatar, Chip, dayName, Empty, Fold, GREEN, Heading, Icon, Input, PeoplePicker, Select, Sheet, Swap, TextArea, useConfirm, useFound, useGlide } from './ui'
 
 const order = (a: Task, b: Task) => (a.due ?? '9').localeCompare(b.due ?? '9') || a.at - b.at
 
@@ -13,7 +13,8 @@ export function Tasks({ filter, setFilter, focus }: { filter: string; setFilter:
   const { date: today } = useClock()
   const [form, setForm] = useState<{ task: Task | null; key: number } | null>(null)
   const [open, setOpen] = useState<'task' | 'area' | null>(null)
-  const [confirm, ask] = useConfirm()
+  const ask = useConfirm()
+  const chips = useGlide<HTMLDivElement>()
   const mine = (t: Task) => t.who.includes(v.me) || !t.who.length
   const area = v.areas.find((a) => a.id === filter)
   const shown = v.tasks.filter((t) => (filter === 'mine' ? mine(t) : area ? t.area === area.id : true))
@@ -25,11 +26,11 @@ export function Tasks({ filter, setFilter, focus }: { filter: string; setFilter:
       <Heading title="משימות" detail={openWords(shown.filter((t) => !t.done).length)}>
         {manager && <GlassButton size="lg" material="tinted" className="bg-green text-white" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={() => edit(null)}>משימה</GlassButton>}
       </Heading>
-      <div role="group" aria-label="סינון לפי תחום" className="tidy-scroll -mx-4 flex gap-2 overflow-x-auto px-4 py-1">
+      <div ref={chips} role="group" aria-label="סינון לפי תחום" className="tidy-scroll relative -mx-4 flex gap-2 overflow-x-auto px-4 py-1">
         <Chip on={filter === 'all' || (!area && filter !== 'mine')} onClick={() => setFilter('all')}>הכול</Chip>
         <Chip on={filter === 'mine'} onClick={() => setFilter('mine')}>שלי</Chip>
-        {v.areas.map((a) => <Chip key={a.id} on={filter === a.id} onClick={() => setFilter(a.id)}>{a.name}</Chip>)}
-        {manager && <Chip on={false} onClick={() => setOpen('area')} aria-label="הוספת תחום"><Icon icon={Add01Icon} size={16} />תחום</Chip>}
+        {v.areas.map((a) => <Chip key={a.id} data-row={a.id} on={filter === a.id} onClick={() => setFilter(a.id)}>{a.name}</Chip>)}
+        {manager && <Chip data-row="add" on={false} onClick={() => setOpen('area')} aria-label="הוספת תחום"><Icon icon={Add01Icon} size={16} />תחום</Chip>}
       </div>
 
       <div key={filter} className="arrive flex flex-col gap-5">
@@ -38,11 +39,11 @@ export function Tasks({ filter, setFilter, focus }: { filter: string; setFilter:
           <button type="button" onClick={() => setFilter(MEDICAL)} className="press panel flex min-h-14 items-center gap-3 px-4 py-3 text-start">
             <Icon icon={StethoscopeIcon} className="text-leaf" />
             <span className="flex-1 font-semibold">מסדר חובש</span>
-            <span className="text-[15px] text-soft">{v.medic[today]?.mine ? 'נרשמת להיום' : medic ? `${medic} נרשמו להיום` : 'הרשמה'}</span>
+            <span className="text-[15px] text-soft"><Swap>{v.medic[today]?.mine ? 'נרשמת להיום' : medic ? `${medic} נרשמו להיום` : 'הרשמה'}</Swap></span>
           </button>
         )}
         <TaskList tasks={shown} onOpen={edit} focus={focus}
-          empty={<Empty title="אין משימות פתוחות" body={manager ? 'משימה חדשה תגיע כהתראה למי שתבחרו.' : 'כשתעלה משימה חדשה תגיע אליך התראה.'} />} />
+          empty={<Empty bare title="אין משימות פתוחות" body={manager ? 'משימה חדשה תגיע כהתראה למי שתבחרו.' : 'כשתעלה משימה חדשה תגיע אליך התראה.'} />} />
         {area && manager && area.id !== MEDICAL && (
           <button type="button" className="press min-h-11 self-center rounded-full px-4 text-[15px] font-medium text-alarm"
             onClick={() => ask({ title: `למחוק את התחום "${area.name}"?`, body: 'המשימות שבו יישארו ברשימה "הכול".', yes: 'מחיקה', run: async () => { if (await tryAct('area.delete', { id: area.id })) setFilter('all') } })}>
@@ -53,7 +54,6 @@ export function Tasks({ filter, setFilter, focus }: { filter: string; setFilter:
 
       {form && <TaskForm key={form.key} open={open === 'task'} onClose={() => setOpen(null)} task={form.task} area={area?.id ?? null} />}
       <AreaForm open={open === 'area'} onClose={() => setOpen(null)} onAdded={setFilter} />
-      {confirm}
     </div>
   )
 }
@@ -63,20 +63,23 @@ export function TaskList({ tasks, onOpen, empty, focus = null, inNaat }: { tasks
   const [showDone, setShowDone] = useState(false)
   const open = tasks.filter((t) => !t.done).sort(order)
   const done = tasks.filter((t) => t.done).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0))
-  const list = useGlide<HTMLUListElement>()
+  const list = useGlide<HTMLUListElement>(), finished = useGlide<HTMLUListElement>()
   const unfold = showDone || done.some((t) => t.id === focus)
   useFound(focus)
   return (
     <>
-      {open.length ? <ul ref={list} className="panel relative overflow-hidden py-1">{open.map((t) => <Row key={t.id} t={t} onOpen={onOpen} inNaat={inNaat} />)}</ul> : empty}
-      {done.length > 0 && (
+      <ul ref={list} className="panel relative overflow-hidden py-1">
+        {open.map((t) => <Row key={t.id} t={t} onOpen={onOpen} inNaat={inNaat} />)}
+        {!open.length && <li data-row="empty">{empty}</li>}
+      </ul>
+      <Fold open={done.length > 0}>
         <section>
           <button type="button" aria-expanded={unfold} onClick={() => setShowDone(!unfold)} className="press flex min-h-11 items-center gap-1.5 rounded-full px-2 text-[15px] font-semibold text-soft">
             בוצעו ({done.length})<Icon icon={ArrowDown01Icon} size={18} className={`transition-transform duration-300 ${unfold ? 'rotate-180' : ''}`} />
           </button>
-          <Fold open={unfold}><ul className="panel relative mt-2 overflow-hidden py-1">{done.slice(0, 50).map((t) => <Row key={t.id} t={t} onOpen={onOpen} inNaat={inNaat} />)}</ul></Fold>
+          <Fold open={unfold}><ul ref={finished} className="panel relative mt-2 overflow-hidden py-1">{done.slice(0, 50).map((t) => <Row key={t.id} t={t} onOpen={onOpen} inNaat={inNaat} />)}</ul></Fold>
         </section>
-      )}
+      </Fold>
     </>
   )
 }
@@ -119,7 +122,7 @@ export function TaskForm({ open, onClose, task, area = null, naat = null }: { op
   const { date: today } = useClock()
   const [who, setWho] = useState(task?.who ?? [])
   const [due, setDue] = useState(task?.due ?? '')
-  const [confirm, ask] = useConfirm()
+  const ask = useConfirm()
   const inNaat = task ? task.naat : naat
   if (task && !canEditTask(v, v.me, task)) {
     return (
@@ -152,7 +155,6 @@ export function TaskForm({ open, onClose, task, area = null, naat = null }: { op
         <TextArea label="פרטים" name="note" defaultValue={task?.note} maxLength={1000} placeholder="לא חובה" />
         {task && <button type="button" className="press min-h-11 self-start rounded-full px-3 text-[15px] font-medium text-alarm" onClick={() => { onClose(); ask({ title: 'למחוק את המשימה?', body: task.title, yes: 'מחיקה', run: () => void tryAct('task.delete', { id: task.id }) }) }}>מחיקת המשימה</button>}
       </Sheet>
-      {confirm}
     </>
   )
 }
@@ -169,6 +171,7 @@ function AreaForm({ open, onClose, onAdded }: { open: boolean; onClose: () => vo
 function Medic() {
   const { v, mamash, manager, person, tryAct } = useTeam()
   const { date: today } = useClock()
+  const names = useGlide<HTMLUListElement>()
   const [which, setWhich] = useState<'today' | 'tomorrow'>('today')
   const [busy, setBusy] = useState(false)
   const date = which === 'today' ? today : addDays(today, 1)
@@ -181,15 +184,17 @@ function Medic() {
         <GlassTabs aria-label="לאיזה יום" value={which} onValueChange={setWhich} options={[{ value: 'today', label: 'היום' }, { value: 'tomorrow', label: 'מחר' }]} />
       </div>
       <p className="mt-3 text-[16px]">
-        {day.count === 0 ? 'עוד אין נרשמים' : day.count === 1 ? 'נרשם אחד' : `${day.count} נרשמים`}
+        <Swap>{day.count === 0 ? 'עוד אין נרשמים' : day.count === 1 ? 'נרשם אחד' : `${day.count} נרשמים`}</Swap>
         {day.time && <> · בשעה <span className="font-semibold tabular-nums">{day.time}</span></>}
       </p>
-      <GlassButton size="lg" material="tinted" disabled={busy} onClick={press} className={`mt-4 w-full ${day.mine ? 'bg-tint text-leaf' : 'bg-green text-white'}`}>{day.mine ? 'ביטול ההרשמה שלי' : 'הרשמה למסדר חובש'}</GlassButton>
+      <GlassButton size="lg" material="tinted" disabled={busy} onClick={press} className={`mt-4 w-full ${day.mine ? 'bg-tint text-leaf' : 'bg-green text-white'}`}><Swap>{day.mine ? 'ביטול ההרשמה שלי' : 'הרשמה למסדר חובש'}</Swap></GlassButton>
       <p className="mt-3 text-[14px] text-soft">{mamash ? 'רק אתם, כממ״ש, רואים את השמות. הם נמחקים בסוף היום.' : 'רק הממ״ש רואה מי נרשם. הרשימה נמחקת בסוף היום.'}</p>
-      {mamash && day.who && day.who.length > 0 && (
-        <ul className="mt-4 flex flex-col gap-2 border-t border-line pt-4">
-          {day.who.map((id) => <li key={id} className="arrive flex items-center gap-3"><Avatar name={person(id)?.name ?? ''} size={34} /><span className="font-medium">{person(id)?.name}</span></li>)}
-        </ul>
+      {mamash && (
+        <Fold open={!!day.who?.length}>
+          <ul ref={names} className="relative mt-4 flex flex-col gap-2 border-t border-line pt-4">
+            {day.who?.map((id) => <li key={id} data-row={id} className="flex items-center gap-3"><Avatar name={person(id)?.name ?? ''} size={34} /><span className="font-medium">{person(id)?.name}</span></li>)}
+          </ul>
+        </Fold>
       )}
       {manager && (
         <div className="mt-4 flex items-center justify-between gap-3 border-t border-line pt-4">

@@ -6,7 +6,7 @@ import { showPhone, weekOf } from '../../shared/core.ts'
 import { EditPerson } from './people'
 import { can, current, iPhone, standalone, turnOff, turnOn } from './push'
 import { messageOf, useClock, useTeam } from './team'
-import { Avatar, dayMonth, GREEN, Heading, Input, Sheet, Titles, useConfirm } from './ui'
+import { Avatar, dayMonth, Fold, GREEN, Heading, Input, Sheet, Titles, useConfirm } from './ui'
 
 const Card = ({ title, children }: { title: string; children: ReactNode }) => <section className="panel p-5"><h3 className="text-[19px] font-bold">{title}</h3>{children}</section>
 function Toggle({ label, detail, on, set, disabled }: { label: string; detail?: string; on: boolean; set: (on: boolean) => void; disabled?: boolean }) {
@@ -23,7 +23,7 @@ export function Settings({ onLeave }: { onLeave: () => void }) {
   const { date: today } = useClock()
   const me = person(v.me)!
   const [edit, setEdit] = useState<'me' | 'course' | null>(null)
-  const [confirm, ask] = useConfirm()
+  const ask = useConfirm()
   return (
     <div className="flex flex-col gap-5">
       <Heading title="הגדרות" />
@@ -52,7 +52,6 @@ export function Settings({ onLeave }: { onLeave: () => void }) {
       <Sheet open={edit === 'course'} onClose={() => setEdit(null)} title="תאריכי הקורס" description="לפי התאריכים האלה נספרים השבועות בטבלאות המעקב." save={(f) => act('team.update', { courseStart: f.get('courseStart'), weeks: Number(f.get('weeks')) })}>
         <CourseFields start={v.team.courseStart} weeks={v.team.weeks} />
       </Sheet>
-      {confirm}
     </div>
   )
 }
@@ -85,14 +84,14 @@ function Notifications() {
       {able === 'yes' && (
         <div className="mt-2">
           <Toggle label="התראות בטלפון הזה" on={on} set={flip} disabled={busy} />
-          {on && (
-            <div className="arrive border-t border-line pt-1">
+          <Fold open={on}>
+            <div className="border-t border-line pt-1">
               <Toggle label="שינויים בלוז" on={prefs.schedule} set={(x) => void tryAct('prefs.set', { schedule: x })} />
               <Toggle label="משימות חדשות" on={prefs.tasks} set={(x) => void tryAct('prefs.set', { tasks: x })} />
               <Toggle label="עדכונים מהנע״תים" on={prefs.posts} set={(x) => void tryAct('prefs.set', { posts: x })} />
               <GlassButton size="lg" material="tinted" className="mt-3 w-full bg-tint text-leaf" onClick={test}>שליחת התראה לבדיקה</GlassButton>
             </div>
-          )}
+          </Fold>
         </div>
       )}
     </Card>
@@ -114,7 +113,7 @@ function HomeScreen() {
       {iPhone() && (
         <div className="mt-4 border-t border-line pt-4">
           <p className="text-[15px] text-soft">אם האייקון מבקש להיכנס מחדש, מקלידים בו קוד חד־פעמי:</p>
-          {code ? <p className="arrive mt-2 text-[32px] font-bold tracking-widest tabular-nums"><bdi dir="ltr">{code.slice(0, 3)} {code.slice(3)}</bdi><span className="block text-[14px] font-normal tracking-normal text-soft">בתוקף ל־10 דקות</span></p>
+          {code ? <p className="arrive mt-2 text-[32px] font-bold tracking-widest tabular-nums"><bdi dir="ltr" className="swap">{code.slice(0, 3)} {code.slice(3)}</bdi><span className="block text-[14px] font-normal tracking-normal text-soft">בתוקף ל־10 דקות</span></p>
             : <button type="button" onClick={make} className="press mt-3 min-h-11 rounded-full bg-tint px-4 font-semibold text-leaf">הצגת קוד</button>}
         </div>
       )}

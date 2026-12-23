@@ -1,9 +1,10 @@
-import { Add01Icon, ArrowLeft01Icon, ArrowRight01Icon, Copy01Icon, Location01Icon, MoreHorizontalIcon, WhatsappIcon } from '@hugeicons/core-free-icons'
-import { useState } from 'react'
+import { Add01Icon, Cancel01Icon, ArrowLeft01Icon, ArrowRight01Icon, Copy01Icon, Location01Icon, NoteAddIcon, MoreHorizontalIcon, WhatsappIcon } from '@hugeicons/core-free-icons'
+import { useRef, useState } from 'react'
 import { GlassButton } from '@/components/liquid-glass'
 import { GlassMenu, GlassMenuContent, GlassMenuItem, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { addDays, dayEvents, endOf, minutesOf, nowAndNext, timeOf, type Event } from '../../shared/core.ts'
+import { readDay, type Draft } from '../../shared/read-day.ts'
 import { useClock, useTeam } from './team'
 import { Chip, dayLetter, dayName, Empty, Heading, Icon, Input, longDay, Mark, Sheet, span, TextArea, useConfirm, useFound, useGlide } from './ui'
 
@@ -14,11 +15,13 @@ export function Schedule({ day, setDay, focus }: { day: string; setDay: (day: st
   const events = dayEvents(v.events, day)
   const current = nowAndNext(v.events, today, clock.minutes)
   const [form, setForm] = useState<{ event: Event | null; key: number } | null>(null)
-  const [open, setOpen] = useState<'form' | 'copy' | 'look' | null>(null)
+  const [open, setOpen] = useState<'form' | 'copy' | 'look' | 'day' | null>(null)
+  const [builder, setBuilder] = useState(0)
   const list = useGlide<HTMLOListElement>()
   useFound(focus)
 
   const edit = (event: Event | null) => { setForm({ event, key: Date.now() }); setOpen(manager ? 'form' : 'look') }
+  const startDay = () => { setBuilder((n) => n || 1); setOpen('day') }
   const share = `https://wa.me/?text=${encodeURIComponent(`*לוז צוות 5 · ${longDay(day)}*\n${events.map((e) => `${e.start}–${e.end} ${e.title}${e.place ? ` (${e.place})` : ''}`).join('\n')}`)}`
 
   return (
@@ -26,11 +29,12 @@ export function Schedule({ day, setDay, focus }: { day: string; setDay: (day: st
       <Now current={current} minutes={clock.minutes} today={today} />
       <Days day={day} today={today} setDay={setDay} />
       <Heading title={dayName(day, today)} detail={longDay(day)}>
-        {(events.length > 0 || (manager && v.events.length > 0)) && (
+        {(events.length > 0 || manager) && (
           <GlassMenu>
             <GlassMenuTrigger aria-label="עוד פעולות ללוז" className="w-12 px-0"><Icon icon={MoreHorizontalIcon} /></GlassMenuTrigger>
             <GlassMenuContent align="end">
               {events.length > 0 && <GlassMenuItem onSelect={() => { location.href = share }}><Icon icon={WhatsappIcon} size={18} />שליחת הלוז בווצאפ</GlassMenuItem>}
+              {manager && <GlassMenuItem onSelect={() => startDay()}><Icon icon={NoteAddIcon} size={18} />הוספת לוז שלם</GlassMenuItem>}
               {manager && v.events.length > 0 && <GlassMenuItem onSelect={() => setOpen('copy')}><Icon icon={Copy01Icon} size={18} />העתקת לוז מיום אחר</GlassMenuItem>}
             </GlassMenuContent>
           </GlassMenu>
@@ -61,8 +65,9 @@ export function Schedule({ day, setDay, focus }: { day: string; setDay: (day: st
         })}
         {!events.length && (
           <li data-row="empty">
-            <Empty bare title="אין עדיין לוז ליום הזה" body={manager ? (v.events.length ? 'אפשר להוסיף פעילות, או להעתיק את הלוז מיום אחר.' : 'מוסיפים פעילות ראשונה בכפתור למעלה, וכל הצוות רואה אותה מיד.') : 'הממ״ש עוד לא הכניס פעילויות. כשיהיה עדכון תגיע התראה.'}>
-              {manager && v.events.length > 0 && <GlassButton size="lg" material="tinted" className="bg-green text-white" onClick={() => setOpen('copy')}>העתקה מיום אחר</GlassButton>}
+            <Empty bare title="אין עדיין לוז ליום הזה" body={manager ? 'מכניסים את כל הלוז בבת אחת, ואחר כך אפשר לשנות כל פעילות בנפרד.' : 'הממ״ש עוד לא הכניס פעילויות. כשיהיה עדכון תגיע התראה.'}>
+              {manager && <GlassButton size="lg" material="tinted" className="bg-green text-white" onClick={startDay}>הכנסת כל הלוז</GlassButton>}
+              {manager && v.events.length > 0 && <button type="button" onClick={() => setOpen('copy')} className="press min-h-11 rounded-full px-4 text-[15px] font-medium text-leaf">העתקה מיום אחר</button>}
             </Empty>
           </li>
         )}
@@ -74,6 +79,8 @@ export function Schedule({ day, setDay, focus }: { day: string; setDay: (day: st
           {form.event.note && <p className="text-[16px] whitespace-pre-line">{form.event.note}</p>}
         </Sheet>
       )}
+      {/* What was begun stays when the pane is closed by mistake; it starts afresh once it is saved. */}
+      {builder > 0 && <DayForm key={`${day}-${builder}`} open={open === 'day'} onClose={() => setOpen(null)} onSaved={() => setTimeout(() => setBuilder((n) => n + 1), 400)} day={day} />}
       <CopyDay open={open === 'copy'} onClose={() => setOpen(null)} day={day} />
     </div>
   )
@@ -177,6 +184,80 @@ function EventForm({ open, onClose, event, day, last }: { open: boolean; onClose
         {event && <button type="button" className="press min-h-11 self-start rounded-full px-3 text-[15px] font-medium text-alarm" onClick={() => { onClose(); ask({ title: `למחוק את "${event.title}"?`, body: 'הפעילות תימחק מהלוז של כל הצוות.', yes: 'מחיקה', run: () => void tryAct('event.delete', { id: event.id }) }) }}>מחיקת הפעילות</button>}
       </Sheet>
     </>
+  )
+}
+
+type Line = Draft & { id: number; pasted?: boolean }
+/** The whole day at once: pasted from a message, or written line after line. Every line can be put right before it is saved. */
+function DayForm({ open, onClose, onSaved, day }: { open: boolean; onClose: () => void; onSaved: () => void; day: string }) {
+  const { act, v } = useTeam()
+  const { date: today } = useClock()
+  const count = dayEvents(v.events, day).length
+  const next = useRef(1)
+  const line = (from: Partial<Line>): Line => ({ start: '06:00', end: '07:00', title: '', place: '', note: '', ...from, id: next.current++ })
+  const [way, setWay] = useState<'paste' | 'write'>('paste')
+  const [text, setText] = useState('')
+  const [said, setSaid] = useState('')
+  const [lines, setLines] = useState<Line[]>(() => [line({})])
+  const list = useGlide<HTMLOListElement>()
+  const set = (id: number, change: Partial<Draft>) => setLines((all) => all.map((l) => (l.id === id ? { ...l, ...change } : l)))
+  const moveStart = (l: Line, start: string) => {
+    const whole = [start, l.start, l.end].every((t) => /^\d\d:\d\d$/.test(t))
+    set(l.id, { start, ...(whole && { end: timeOf(minutesOf(start) + minutesOf(l.end) - minutesOf(l.start)) }) })
+  }
+  /** A new line picks up where the one before it ends. */
+  const addAfter = (l?: Line) => {
+    const from = l && /^\d\d:\d\d$/.test(l.end) ? l.end : '06:00'
+    const added = line({ start: from, end: timeOf(minutesOf(from) + 60) })
+    setLines((all) => { const at = l ? all.findIndex((x) => x.id === l.id) + 1 : all.length; return [...all.slice(0, at), added, ...all.slice(at)] })
+    requestAnimationFrame(() => document.getElementById(`line-${added.id}`)?.focus())
+  }
+  const read = (from: string) => {
+    const { list: found, more } = readDay(from)
+    if (!found.length) return setSaid('לא נמצאו שעות בטקסט. כל פעילות צריכה שורה עם שעה, למשל: 08:00 שיעור ניווט')
+    // Pasting again replaces what was pasted before, never what was written by hand.
+    setLines([...lines.filter((l) => !l.pasted && l.title.trim()), ...found.map((l) => line({ ...l, pasted: true }))]); setWay('write')
+    setSaid(`${found.length === 1 ? 'נמצאה פעילות אחת' : `נמצאו ${found.length} פעילויות`}. כדאי לעבור עליהן לפני ההוספה.${more ? ' בטקסט יש יותר מיום אחד, ונלקח רק הראשון.' : ''}`)
+  }
+  const filled = lines.filter((l) => l.title.trim())
+  return (
+    <Sheet open={open} onClose={onClose} title={`הלוז של ${dayName(day, today)}`} description={count ? `ביום הזה כבר יש ${count} פעילויות. מה שיתווסף כאן מצטרף אליהן.` : longDay(day)}
+      saveLabel={filled.length > 1 ? `הוספת ${filled.length} פעילויות` : 'הוספה ללוז'}
+      save={way === 'write' ? async () => { await act('event.addDay', { date: day, list: filled.map(({ start, end, title, place, note }) => ({ start, end, title, place, note })) }); toast.success('הלוז נוסף'); onSaved() } : undefined}>
+      <div role="group" aria-label="איך מכניסים" className="flex gap-2">
+        <Chip on={way === 'paste'} onClick={() => { setWay('paste'); setSaid('') }}>הדבקת לוז כתוב</Chip>
+        <Chip on={way === 'write'} onClick={() => { setWay('write'); setSaid('') }}>כתיבה</Chip>
+      </div>
+      {said && <p role="status" key={said} className="arrive px-1 text-[15px] font-medium">{said}</p>}
+      {way === 'paste' ? (
+        <div key="paste" className="arrive flex flex-col gap-3">
+          <TextArea label="מדביקים כאן את הלוז, כל פעילות בשורה" rows={7} value={text} placeholder={'05:30-06:00 השכמה\n06:00-07:00 אימון בוקר (מגרש)\n07:15 ארוחת בוקר'}
+            onChange={(e) => { setText(e.target.value); setSaid('') }} />
+          <button type="button" disabled={!text.trim()} onClick={() => read(text)} className="press min-h-12 rounded-full bg-green font-semibold text-white disabled:opacity-40">המשך לבדיקה</button>
+        </div>
+      ) : (
+        <div key="write" className="arrive flex flex-col gap-3">
+          <ol ref={list} className="relative flex flex-col gap-3">
+            {lines.map((l, i) => (
+              <li key={l.id} data-row={l.id} className="rounded-[20px] bg-current/6 p-2.5">
+                <div className="flex items-center gap-2">
+                  <input id={`line-${l.id}`} aria-label={`פעילות ${i + 1}`} value={l.title} maxLength={80} placeholder="מה עושים" enterKeyHint="next" className="field min-w-0 flex-1"
+                    onChange={(e) => set(l.id, { title: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); addAfter(l) } }} />
+                  <button type="button" aria-label={`הסרת ${l.title || `פעילות ${i + 1}`}`} onClick={() => setLines((all) => all.filter((x) => x.id !== l.id))} className="press grid size-11 shrink-0 place-items-center rounded-full opacity-60"><Icon icon={Cancel01Icon} size={18} /></button>
+                </div>
+                <div className="mt-2 flex items-center gap-2 text-[14px]">
+                  <input type="time" required aria-label={`התחלה של פעילות ${i + 1}`} value={l.start} onChange={(e) => moveStart(l, e.target.value)} className="field min-w-0 flex-1 px-3!" />
+                  <span className="opacity-70">עד</span>
+                  <input type="time" required aria-label={`סיום של פעילות ${i + 1}`} value={l.end} onChange={(e) => set(l.id, { end: e.target.value })} className="field min-w-0 flex-1 px-3!" />
+                </div>
+                {(l.place || l.note) && <p className="mt-2 px-1 text-[14px] break-words whitespace-pre-line opacity-70">{[l.place, l.note].filter(Boolean).join('\n')}</p>}
+              </li>
+            ))}
+          </ol>
+          <button type="button" onClick={() => addAfter(lines[lines.length - 1])} className="press flex min-h-12 items-center justify-center gap-2 rounded-full bg-current/8 font-semibold"><Icon icon={Add01Icon} size={18} />עוד פעילות</button>
+        </div>
+      )}
+    </Sheet>
   )
 }
 

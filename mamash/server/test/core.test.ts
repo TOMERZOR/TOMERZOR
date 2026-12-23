@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readDay } from '../../shared/read-day.ts'
 import { act, clock, create, freeNaats, join, nowAndNext, phone, schedulePush, showPhone, view, weekOf, addDays, type Action, type State } from '../../shared/core.ts'
 
 let n = 0
@@ -218,4 +219,26 @@ test('one נע״ת for each person', () => {
   // Someone who had two from before keeps only the one given now.
   next = run({ ...next, naats: { ...next.naats, pt: b, safety: b } }, a, 'naat.assign', { key: 'range', id: b }).state
   assert.deepEqual([next.naats.pt, next.naats.safety, next.naats.range], [null, null, b])
+})
+
+test('a whole day at once: all or nothing, one notice', () => {
+  const { s, a, b } = team()
+  const L = (start: string, end: string, title: string) => ({ start, end, title })
+  const r = run(s, a, 'event.addDay', { date: '2026-12-24', list: [L('06:00', '07:00', 'אימון'), { ...L('07:15', '08:00', 'ארוחה'), place: 'חדר אוכל' }] })
+  assert.deepEqual(r.state.events.map((e) => [e.date, e.start, e.title, e.place]), [['2026-12-24', '06:00', 'אימון', ''], ['2026-12-24', '07:15', 'ארוחה', 'חדר אוכל']])
+  assert.deepEqual(r.schedule, ['2026-12-24'])
+  fails(() => run(s, b, 'event.addDay', { date: '2026-12-24', list: [L('06:00', '07:00', 'אימון')] }), 403)
+  for (const list of [[], null, [null], [L('06:00', '07:00', 'אימון'), L('6', '07:00', 'x')], [L('06:00', '07:00', ' ')], Array(61).fill(L('06:00', '07:00', 'x'))]) fails(() => run(s, a, 'event.addDay', { date: '2026-12-24', list }), 400)
+})
+
+test('reading a pasted schedule', () => {
+  const short = (t: string) => readDay(t).list.map((e) => `${e.start}-${e.end} ${e.title}${e.place && ` @${e.place}`}${e.note && ` #${e.note}`}`)
+  // What the app itself sends to WhatsApp comes back as it was.
+  assert.deepEqual(short('*לוז צוות 5 · יום רביעי, 23 בדצמבר*\n05:30–06:00 השכמה (מגורים)\n22:30–05:30 שינה'), ['05:30-06:00 השכמה @מגורים', '22:30-05:30 שינה'])
+  assert.deepEqual(short('לוז ליום 23.12.26\n• 5:30 השכמה\n0600-0700 אימון 100 מתח\n- 07.15 עד 08.00: ארוחת בוקר\nלהביא מים\n1. שיעור ניווט 08:30 - 10:00\nבשעה 10:15 תרגול'),
+    ['05:30-06:00 השכמה', '06:00-07:00 אימון 100 מתח', '07:15-08:00 ארוחת בוקר #להביא מים', '08:30-10:00 שיעור ניווט', '10:15-11:15 תרגול'])
+  assert.deepEqual(short('05:30\t06:00\tהשכמה\tמגורים\n06:00\n07:00\nאימון בוקר\n\u200f08:00-07:15 ארוחה'), ['05:30-06:00 השכמה @מגורים', '06:00-07:00 אימון בוקר', '07:15-08:00 ארוחה'])
+  const two = readDay('23.12 יום רביעי\n08:00 שיעור\nיום חמישי 24.12\n09:00 מטווח')
+  assert.deepEqual([two.list.map((e) => e.title), two.more], [['שיעור'], true])
+  for (const t of ['', 'אין פה כלום', '23/12/2026', '052-1234567']) assert.deepEqual(readDay(t).list, [])
 })

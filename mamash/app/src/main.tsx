@@ -276,7 +276,8 @@ function Root() {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <Root />
-    <GlassToaster tint={0.88} blur={18} optics={{ frostMix: 1 }} side="top" align="center" title="התראות" labels={{ less: 'סגירה', clear: 'ניקוי' }} />
+    {/* No gather: it redraws the page as a bent picture, and there Hebrew lines with numbers come out scrambled. */}
+    <GlassToaster gather={false} tint={0.88} blur={18} optics={{ frostMix: 1 }} side="top" align="center" title="התראות" labels={{ less: 'סגירה', clear: 'ניקוי' }} />
   </StrictMode>,
 )
 if (import.meta.env.PROD && !DEMO && 'serviceWorker' in navigator) void navigator.serviceWorker.register('./sw.js').catch(() => {})

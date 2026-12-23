@@ -233,9 +233,10 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
   const event = (id: unknown) => s.events.find((e) => e.id === id) ?? no('הפעילות כבר לא קיימת בלוז', 404)
   const full = (list: unknown[], key: keyof typeof LIMITS) => { if (list.length >= LIMITS[key]) no('הגעתם למספר המרבי') }
 
-  const eventFields = () => ({
-    date: date(a.date), start: time(a.start), end: time(a.end), title: text(a.title, 80, 'שם לפעילות'), place: text(a.place, 60), note: text(a.note, 500),
+  const eventOf = (x: Record<string, unknown>, day: unknown) => ({
+    date: date(day), start: time(x.start), end: time(x.end), title: text(x.title, 80, 'שם לפעילות'), place: text(x.place, 60), note: text(x.note, 500),
   })
+  const eventFields = () => eventOf(a, a.date)
   const taskFields = () => {
     const area = a.area ? (s.areas.find((x) => x.id === a.area)?.id ?? no('התחום לא קיים', 404)) : null
     const who = Array.isArray(a.who) ? [...new Set(a.who.map((id) => member(id).id))] : []
@@ -253,6 +254,17 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       manager(); full(s.events, 'events')
       const e = { id: ctx.id(), ...eventFields() }
       s.events.push(e); out.schedule.push(e.date); out.id = e.id
+      break
+    }
+    case 'event.addDay': {
+      // A whole day at once: all of it or, when one line is wrong, nothing.
+      manager()
+      const list = Array.isArray(a.list) ? a.list : []
+      if (!list.length) no('עוד לא נוספה אף פעילות')
+      if (list.length > 60) no('אפשר להוסיף עד 60 פעילויות בבת אחת')
+      if (s.events.length + list.length > LIMITS.events) no('הגעתם למספר המרבי')
+      for (const x of list) s.events.push({ id: ctx.id(), ...eventOf(x && typeof x === 'object' ? x : {}, a.date) })
+      out.schedule.push(date(a.date))
       break
     }
     case 'event.update': {

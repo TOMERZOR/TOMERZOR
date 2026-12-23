@@ -1,6 +1,6 @@
 // Opens the app without internet and shows the notifications the server sends. The build fills in
 // the version and the list of files (vite.config.ts).
-const CACHE = 'mamash-3624e5207c'
+const CACHE = 'mamash-ac76eba9f1'
 const FILES = ["./","logo.svg","icon-192.png","assets/index-CKYOeQTA.js","assets/runtime-Cz-ipKBY.js","assets/sheet-presentation-4acfetNL.js","assets/index-DMAwD0QK.css","assets/rubik-hebrew-wght-normal-BIkpbuMU.woff2","assets/rubik-latin-wght-normal-CnQIisVs.woff2"]
 
 self.addEventListener('install', (e) => {

@@ -13,7 +13,7 @@
 | Folder | What |
 | --- | --- |
 | `app/` | React 19, Vite, Tailwind 4 and [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) (MIT, copied unchanged into `app/src/components/liquid-glass`) |
-| `app/logo.mjs` | Draws the emblem and the icons. The font is Rubik (SIL OFL, `rubik-OFL.txt`) |
+| `app/logo.mjs` | Draws the team's emblem and the app's own icon. The font is Rubik (SIL OFL, `rubik-OFL.txt`) |
 | `shared/core.ts` | Every rule: who may do what, what each person may see, who is notified. Used by the server and by the demo |
 | `server/` | A Cloudflare Worker with one SQLite Durable Object, a WebSocket for live updates and Web Push |
 | `index.html`, `assets/`, `sw.js`, … | The built app that GitHub Pages serves. Do not edit; run the build |

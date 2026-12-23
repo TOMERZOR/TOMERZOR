@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 // Playwright is only needed to redraw the icons; it is not a dependency of the app.
 const { chromium } = createRequire(process.env.PLAYWRIGHT_FROM ?? import.meta.url)('playwright')
@@ -16,14 +16,13 @@ const half = `<path d="${wing}" fill="url(#w)" stroke="#111411" stroke-width="10
 const core = (ink = '#111411', face = '#fbf9f6') => `<path d="${shield}" fill="${face}" stroke="${ink}" stroke-width="12.5" stroke-linejoin="miter"/><path d="${eye}" fill="${face}" stroke="${ink}" stroke-width="10" stroke-linejoin="miter"/><ellipse cx="610.5" cy="160" rx="25" ry="37" fill="#2a8f41" stroke="${ink}" stroke-width="9"/><ellipse cx="610.5" cy="160" rx="7" ry="23" fill="${ink}"/>`
 const letters = `<g fill="#2a8f41" stroke="#111411" stroke-width="2.6" stroke-linejoin="round">${[L1, L2, R1, R2].map((d) => `<path d="${d}"/>`).join('')}</g>`
 const full = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="104 16 1013 300"><defs>${defs}</defs>${half}<g transform="matrix(-1 0 0 1 1221 0)">${half}</g>${core()}${letters}</svg>`
-// The icon is the team's whole emblem as it is on the door, with the team's name under it.
-const bold = (x) => x.replaceAll('stroke-width="10"', 'stroke-width="15"').replaceAll('stroke-width="12.5"', 'stroke-width="17"')
-const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs>${defs}</defs><rect width="512" height="512" fill="#ece8e3"/><path d="M0 0H128L0 74Z M512 0H384L512 74Z M0 512V424L112 512Z M512 512V424L400 512Z" fill="#2a8f41"/><g transform="translate(256 208) scale(.475) translate(-610.5 -166)">${bold(`${half}<g transform="matrix(-1 0 0 1 1221 0)">${half}</g>${core()}`)}${letters}</g><text x="256" y="424" text-anchor="middle" direction="rtl" font-family="Wordmark0, Wordmark1" font-weight="900" font-size="122" fill="#111411">צוות 5</text></svg>`
-// WORDMARK_FONTS: the font's Hebrew and Latin (digits) files, separated by a comma.
-const faces = process.env.WORDMARK_FONTS.split(',').map((f, i) => `@font-face{font-family:Wordmark${i};src:url(data:font/woff2;base64,${readFileSync(f).toString('base64')});font-weight:100 900}`).join('')
+// The icon is the app's own and not the team's: a tick whose long arm is a feather, light ("קל") and done.
+const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="a" x1="60" y1="0" x2="452" y2="512" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffa23f"/><stop offset="1" stop-color="#ee3f2b"/></linearGradient>
+<mask id="m" maskUnits="userSpaceOnUse" x="-200" y="-400" width="400" height="500"><rect x="-200" y="-400" width="400" height="500" fill="#fff"/><g fill="none" stroke="#000" stroke-width="13" stroke-linecap="round"><path d="M-1 -84C-3 -140 -1 -186 9 -250"/><path d="M-1 -104L84 -164M1 -168L-84 -228"/></g></mask></defs>
+<rect width="512" height="512" fill="url(#a)"/><g transform="translate(-4 8)"><path d="M120 266L208 362" stroke="#fff" stroke-width="50" stroke-linecap="round"/><g transform="translate(208 362) rotate(40)"><path d="M0 0V-22" stroke="#fff" stroke-width="50" stroke-linecap="round"/><path d="M-25 -4C-78 -84 -76 -204 16 -338C82 -250 90 -104 25 -4Z" fill="#fff" stroke="#fff" stroke-width="8" stroke-linejoin="round" mask="url(#m)"/></g></g></svg>`
 const out = process.argv[2] ?? 'public'
 writeFileSync(`${out}/logo.svg`, full)
 const b = await chromium.launch(); const p = await b.newPage()
-const shot = async (svg, w, h, file, bg = 'transparent') => { await p.setViewportSize({ width: w, height: h }); await p.setContent(`<style>${faces}</style><body style="margin:0;background:${bg}">${svg.replace('<svg', `<svg width="${w}" height="${h}"`)}`); await p.evaluate(() => Promise.all([document.fonts.load('900 20px Wordmark0', 'צוות'), document.fonts.load('900 20px Wordmark1', '5')])); await p.screenshot({ path: file, omitBackground: true }) }
+const shot = async (svg, w, h, file, bg = 'transparent') => { await p.setViewportSize({ width: w, height: h }); await p.setContent(`<body style="margin:0;background:${bg}">${svg.replace('<svg', `<svg width="${w}" height="${h}"`)}`); await p.screenshot({ path: file, omitBackground: true }) }
 for (const s of [180, 192, 512]) await shot(icon, s, s, `${out}/${s === 180 ? 'apple-touch-icon' : `icon-${s}`}.png`)
 await b.close()

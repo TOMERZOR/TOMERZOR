@@ -187,7 +187,7 @@ function Medic() {
         <Swap>{day.count === 0 ? 'עוד אין נרשמים' : day.count === 1 ? 'נרשם אחד' : `${day.count} נרשמים`}</Swap>
         {day.time && <> · בשעה <span className="font-semibold tabular-nums">{day.time}</span></>}
       </p>
-      <GlassButton size="lg" material="tinted" disabled={busy} onClick={press} className={`mt-4 w-full ${day.mine ? 'bg-tint text-leaf' : 'bg-green text-white'}`}><Swap>{day.mine ? 'ביטול ההרשמה שלי' : 'הרשמה למסדר חובש'}</Swap></GlassButton>
+      <GlassButton size="lg" material="tinted" disabled={busy} onClick={press} className={`mt-4 w-full ${day.mine ? 'bg-[#b3261e] text-white' : 'bg-green text-white'}`}><Swap>{day.mine ? 'ביטול ההרשמה שלי' : 'הרשמה למסדר חובש'}</Swap></GlassButton>
       <p className="mt-3 text-[14px] text-soft">{mamash ? 'רק אתם, כממ״ש, רואים את השמות. הם נמחקים בסוף היום.' : 'רק הממ״ש רואה מי נרשם. הרשימה נמחקת בסוף היום.'}</p>
       {mamash && (
         <Fold open={!!day.who?.length}>

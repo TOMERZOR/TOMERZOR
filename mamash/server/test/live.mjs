@@ -52,6 +52,15 @@ const badClosed = new Promise((r) => { bad.onclose = (e) => r(e.code) })
 bad.send('{"token":"nope"}')
 assert.equal(await badClosed, 4001)
 
+// clearing the schedule and taking it back, in the largest parts the app sends
+const long = Array.from({ length: 40 }, (_, i) => ({ date: today, start: '10:00', end: '11:00', title: 'א'.repeat(80), place: 'ב'.repeat(60), note: `${i}`.padEnd(500, 'ג') }))
+const before = (await call('/state', { token: admin })).view.events
+await act(admin, 'event.restore', { list: long })
+assert.equal((await call('/state', { token: admin })).view.events.length, before.length + 40)
+await act(admin, 'event.clear')
+assert.equal((await call('/state', { token: admin })).view.events.length, 0)
+if (before.length) await act(admin, 'event.restore', { list: before })
+
 // medic privacy through the real API
 await act(b, 'medic.join', { date: today })
 assert.deepEqual((await call('/state', { token: admin })).view.medic[today].who, [bId])

@@ -73,6 +73,19 @@ test('now and next, across midnight too', () => {
   assert.deepEqual(((r) => [r.now?.id, r.left])(nowAndNext(list, '2026-12-22', 1410)), ['23:00', 90])
 })
 
+test('clearing the schedule: a day, all of it, and back', () => {
+  const { s: start, a, c } = team()
+  const other = { ...E1, date: '2026-12-25', title: 'ניווט' }
+  let s = run(run(run(start, a, 'event.add', E1).state, a, 'event.add', { ...E1, start: '11:00', end: '12:00' }).state, a, 'event.add', other).state
+  const one = run(s, a, 'event.clear', { date: E1.date })
+  assert.deepEqual(one.state.events.map((e) => e.title), ['ניווט']); assert.deepEqual(one.schedule, [E1.date])
+  const all = run(s, a, 'event.clear')
+  assert.equal(all.state.events.length, 0); assert.deepEqual(all.schedule, [E1.date, other.date])
+  fails(() => run(s, c, 'event.clear'), 403); fails(() => run(all.state, a, 'event.clear'), 400); fails(() => run(s, a, 'event.clear', { date: 'x' }), 400); fails(() => run(s, a, 'event.clear', { date: null }), 400)
+  const back = run(all.state, a, 'event.restore', { list: s.events }).state.events
+  assert.deepEqual(back.map(({ id, ...e }) => e), s.events.map(({ id, ...e }) => e))
+  fails(() => run(s, c, 'event.restore', { list: s.events }), 403); fails(() => run(s, a, 'event.restore', { list: [null] }), 400)
+})
 test('times: a run is minutes and seconds, and choosing never changes what is written', () => {
   const { s: start, a, c } = team()
   let s = run(start, a, 'metric.add', { key: 'pt', id: start.spaces.pt.trackers[0]!.id, name: 'ריצת 3 קילומטר' }).state

@@ -290,6 +290,27 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       s.events = s.events.filter((x) => x !== e); out.schedule.push(e.date)
       break
     }
+    case 'event.clear': {
+      // One day, or with no day the whole schedule.
+      manager()
+      const day = a.date === undefined ? null : date(a.date)
+      const gone = s.events.filter((e) => !day || e.date === day)
+      if (!gone.length) no('הלוז כבר ריק')
+      s.events = s.events.filter((e) => !gone.includes(e))
+      for (const d of new Set(gone.map((e) => e.date))) out.schedule.push(d)
+      break
+    }
+    case 'event.restore': {
+      // Takes a clearing back: every event returns to its own day.
+      manager()
+      const list = Array.isArray(a.list) ? a.list : []
+      if (!list.length) no('אין מה להחזיר')
+      if (s.events.length + list.length > LIMITS.events) no('הגעתם למספר המרבי')
+      const back = list.map((x) => ({ id: ctx.id(), ...eventOf(x && typeof x === 'object' ? x : {}, x?.date) }))
+      s.events.push(...back)
+      for (const d of new Set(back.map((e) => e.date))) out.schedule.push(d)
+      break
+    }
     case 'event.shift': {
       // Moves one event and everything after it that day.
       manager()

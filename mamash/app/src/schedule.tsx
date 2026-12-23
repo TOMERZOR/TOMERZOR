@@ -1,4 +1,4 @@
-import { Add01Icon, Cancel01Icon, ArrowLeft01Icon, ArrowRight01Icon, Copy01Icon, Location01Icon, NoteAddIcon, MoreHorizontalIcon, WhatsappIcon } from '@hugeicons/core-free-icons'
+import { Add01Icon, Cancel01Icon, ArrowLeft01Icon, ArrowRight01Icon, Copy01Icon, Delete02Icon, Location01Icon, NoteAddIcon, MoreHorizontalIcon, WhatsappIcon } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState } from 'react'
 import { GlassButton } from '@/components/liquid-glass'
 import { GlassMenu, GlassMenuContent, GlassMenuItem, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
@@ -10,7 +10,8 @@ import { useClock, useTeam } from './team'
 import { Chip, dayLetter, dayName, Empty, Heading, Icon, Input, longDay, Mark, Sheet, span, TextArea, useConfirm, useFound, useGlide } from './ui'
 
 export function Schedule({ day, setDay, focus }: { day: string; setDay: (day: string) => void; focus: string | null }) {
-  const { v, manager } = useTeam()
+  const { v, manager, tryAct } = useTeam()
+  const ask = useConfirm()
   const clock = useClock()
   const today = clock.date
   const events = dayEvents(v.events, day)
@@ -23,6 +24,22 @@ export function Schedule({ day, setDay, focus }: { day: string; setDay: (day: st
 
   const edit = (event: Event | null) => { setForm({ event, key: Date.now() }); setOpen(manager ? 'form' : 'look') }
   const startDay = () => { setBuilder((n) => n || 1); setOpen('day') }
+  /** One day, or everything. What was there can be put back from the toast. */
+  const clear = (date?: string) => {
+    const gone = date ? events : v.events
+    const days = new Set(gone.map((e) => e.date)).size
+    const restore = async () => {
+      // In parts: one message to the server has a limit.
+      for (let i = 0; i < gone.length; i += 40) if (!(await tryAct('event.restore', { list: gone.slice(i, i + 40).map(({ id: _, ...e }) => e) }))) return
+      toast.success('הלוז חזר')
+    }
+    const count = gone.length === 1 ? 'פעילות אחת תימחק' : `${gone.length} פעילויות יימחקו`
+    ask({
+      title: date ? `למחוק את הלוז של ${longDay(date)}?` : 'למחוק את כל הלוז?', yes: 'מחיקה',
+      body: `${count}${date || days === 1 ? '' : `, מ־${days} ימים, כולל ימים שעברו`}. זה יימחק אצל כל הצוות.`,
+      run: async () => { if (await tryAct('event.clear', { date })) toast.success(date ? 'הלוז של היום הזה נמחק' : 'כל הלוז נמחק', { action: { label: 'ביטול', onAction: () => void restore() } }) },
+    })
+  }
   const share = `https://wa.me/?text=${encodeURIComponent(`*לוז צוות 5 · ${longDay(day)}*\n${events.map((e) => `${e.start}–${e.end} ${e.title}${e.place ? ` (${e.place})` : ''}`).join('\n')}`)}`
 
   return (
@@ -37,6 +54,8 @@ export function Schedule({ day, setDay, focus }: { day: string; setDay: (day: st
               {events.length > 0 && <GlassMenuItem onSelect={() => { location.href = share }}><Icon icon={WhatsappIcon} size={18} />שליחת הלוז בווצאפ</GlassMenuItem>}
               {manager && <GlassMenuItem onSelect={() => startDay()}><Icon icon={NoteAddIcon} size={18} />הוספת לוז שלם</GlassMenuItem>}
               {manager && v.events.length > 0 && <GlassMenuItem onSelect={() => setOpen('copy')}><Icon icon={Copy01Icon} size={18} />העתקת לוז מיום אחר</GlassMenuItem>}
+              {manager && events.length > 0 && <GlassMenuItem destructive onSelect={() => clear(day)}><Icon icon={Delete02Icon} size={18} />מחיקת הלוז של היום הזה</GlassMenuItem>}
+              {manager && v.events.length > 0 && <GlassMenuItem destructive onSelect={() => clear()}><Icon icon={Delete02Icon} size={18} />מחיקת כל הלוז, כל הימים</GlassMenuItem>}
             </GlassMenuContent>
           </GlassMenu>
         )}

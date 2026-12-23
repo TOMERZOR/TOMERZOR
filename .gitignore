@@ -56,3 +56,10 @@ hekerut/site/public/
 hekerut/server/node_modules/
 hekerut/server/.wrangler/
 hekerut/site/.wrangler/
+
+# ממ״ש קל
+mamash/app/node_modules/
+mamash/app/dist-demo/
+mamash/server/node_modules/
+mamash/server/.wrangler/
+mamash/server/.dev.vars

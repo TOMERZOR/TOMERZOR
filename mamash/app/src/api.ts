@@ -1,0 +1,142 @@
+import { act as run, addDays, AppError, clock, create, view as viewOf, type Action, type Id, type State, type View } from '../../shared/core.ts'
+
+export type Reply = { view: View | null; id?: Id }
+export type Backend = {
+  demo: boolean
+  /** Names whose view this is, for the copy kept on the phone. */
+  key: string
+  load(): Promise<View>
+  act(a: Action): Promise<Reply>
+  link(id: Id): Promise<string>
+  pairCode(): Promise<string>
+  pushKey(): Promise<string>
+  push(path: 'on' | 'off' | 'test', body: object): Promise<void>
+  /** Calls back on every change made elsewhere. Returns how to stop. */
+  watch(changed: () => void): () => void
+}
+
+const API: string = import.meta.env.VITE_API ?? 'https://mamash-api.moffy-app.workers.dev'
+export const DEMO = import.meta.env.MODE === 'demo' || new URLSearchParams(location.search).has('demo')
+
+export class Offline extends Error {}
+export class Refused extends Error {
+  status: number
+  constructor(message: string, status: number) { super(message); this.status = status }
+}
+
+async function call(path: string, token?: string, body?: object) {
+  let res: Response
+  try {
+    res = await fetch(API + path, {
+      method: body ? 'POST' : 'GET',
+      headers: { ...(body && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) },
+      body: body && JSON.stringify(body),
+      signal: AbortSignal.timeout(15000),
+    })
+  } catch { throw new Offline('אין חיבור לשרת. בדקו את האינטרנט ונסו שוב') }
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Refused(data.error ?? 'משהו השתבש. נסו שוב', res.status)
+  return data
+}
+
+export const setup = async (body: object): Promise<string> => (await call('/setup', undefined, body)).token
+export const pair = async (code: string): Promise<string> => (await call('/pair', undefined, { code })).token
+export const personalLink = (token: string) => `${location.origin}${location.pathname}#k=${token}`
+
+export function server(token: string): Backend {
+  return {
+    demo: false,
+    key: token,
+    load: async () => (await call('/state', token)).view,
+    act: (a) => call('/act', token, a),
+    link: async (id) => personalLink((await call('/link', token, { id })).token),
+    pairCode: async () => (await call('/pair/new', token, {})).code,
+    pushKey: async () => (await call('/push/key', token)).key,
+    push: async (path, body) => { await call(`/push/${path}`, token, body) },
+    watch(changed) {
+      let ws: WebSocket | null = null, stopped = false, wait = 1000, retry = 0, beat = 0, ready = false
+      const open = () => {
+        if (stopped || document.hidden || (ws && ws.readyState <= 1)) return
+        const socket = (ws = new WebSocket(`${API.replace(/^http/, 'ws')}/ws`))
+        socket.onopen = () => socket.send(JSON.stringify({ token }))
+        socket.onmessage = (e) => {
+          if (e.data === '{"t":"ready"}') {
+            wait = 1000
+            if (ready) changed() // back after a break: something may have been missed
+            ready = true
+          } else if (e.data !== 'pong') changed()
+        }
+        socket.onclose = (e) => {
+          if (ws === socket) ws = null
+          if (e.code === 4001) return changed() // access was taken away; loading will say so
+          clearTimeout(retry)
+          retry = window.setTimeout(open, wait)
+          wait = Math.min(wait * 2, 30000)
+        }
+      }
+      const seen = () => { if (!document.hidden) { changed(); wait = 1000; open() } }
+      const online = () => { changed(); wait = 1000; open() }
+      document.addEventListener('visibilitychange', seen)
+      window.addEventListener('online', online)
+      beat = window.setInterval(() => { if (ws?.readyState === 1) ws.send('ping') }, 45000)
+      open()
+      return () => {
+        stopped = true
+        clearInterval(beat); clearTimeout(retry)
+        document.removeEventListener('visibilitychange', seen)
+        window.removeEventListener('online', online)
+        ws?.close()
+      }
+    },
+  }
+}
+
+// ---------- The demo: the same rules, in the browser, with made-up people ----------
+
+export function demo(): Backend {
+  let n = 0
+  const now = () => Date.now()
+  const ctx = () => ({ now: now(), id: () => `d${++n}` })
+  const { date: today } = clock(now())
+  let s: State = create({ name: 'נועם אלון', phone: '0500000001', courseStart: addDays(today, -21 - new Date(`${today}T12:00:00Z`).getUTCDay()), weeks: 14 }, ctx())
+  const me = s.members[0].id
+  const go = (type: string, rest: object = {}, who = me) => { const r = run(s, who, { type, ...rest }, ctx()); s = r.state; return r.id! }
+  const p = ['איתי לוי', 'עומר כהן', 'דניאל פרץ', 'רועי ביטון', 'יונתן מזרחי', 'גיא שלום', 'עידו ברק', 'אורי נחום'].map((name, i) => go('member.add', { name, phone: `050000000${i + 2}` }))
+  const naats = [['pt', p[0]], ['nav', p[1]], ['range', p[2]], ['infosec', p[3]], ['education', p[4]], ['safety', p[5]], ['logistics', p[6]]] as const
+  for (const [key, id] of naats) go('naat.assign', { key, id })
+  const days: [string, string, string, string, string][] = [
+    ['05:30', '06:00', 'השכמה וסידור חדרים', 'מגורים', ''], ['06:00', '07:00', 'אימון בוקר', 'מגרש', 'להביא מים'], ['07:15', '08:00', 'ארוחת בוקר', 'חדר אוכל', ''],
+    ['08:00', '08:20', 'מסדר בוקר', 'רחבה', ''], ['08:30', '10:00', 'שיעור: תכנון ניווט', 'כיתה 2', 'עט, מפה ומחברת'], ['10:15', '12:15', 'תרגול העברת שיעור', 'כיתה 2', ''],
+    ['12:30', '13:30', 'ארוחת צהריים', 'חדר אוכל', ''], ['13:45', '15:45', 'הכנה למטווח', 'רחבה', ''], ['16:00', '17:30', 'אימון כוח', 'מתחם מתח', ''],
+    ['18:30', '19:15', 'ארוחת ערב', 'חדר אוכל', ''], ['19:30', '20:30', 'סיכום יום', 'כיתה 2', ''], ['20:30', '22:00', 'שעת ט״ש', '', ''], ['22:30', '05:30', 'שינה', 'מגורים', ''],
+  ]
+  for (const d of [-1, 0, 1, 2]) for (const [start, end, title, place, note] of d === 2 ? days.slice(0, 7) : days) go('event.add', { date: addDays(today, d), start, end, title, place, note })
+  go('task.add', { title: 'להזמין אוטובוס לניווט', area: 'logistics', who: [p[6]], due: today })
+  go('task.add', { title: 'לאסוף טפסים למרפאה', area: 'medical', who: [me], due: addDays(today, 1) })
+  go('task.add', { title: 'להכין מצגת על ערכי צה״ל', area: 'education', who: [p[4], p[7]], due: addDays(today, 3), note: 'עד 10 דקות, כולל דיון' })
+  go('task.add', { title: 'ניקיון כיתה 2', area: 'general', who: [], due: today })
+  go('task.add', { title: 'ספירת ציוד מתח', naat: 'pt', who: [p[0]] })
+  go('task.tick', { id: go('task.add', { title: 'לעדכן את רשימת הטלפונים', area: 'general', who: [me], due: addDays(today, -1) }), done: true })
+  for (const id of [p[2], p[5]]) go('medic.join', { date: today }, id)
+  go('medic.time', { date: today, time: '07:30' })
+  const pt = s.spaces.pt.trackers[0]
+  s.members.forEach((m, i) => pt.metrics.forEach((metric, j) => [1, 2, 3].forEach((week) => {
+    if ((i + week) % 7) go('tracker.set', { key: 'pt', id: pt.id, metric: metric.id, member: m.id, week, value: [8, 14, 22][j] + ((i * 5) % 9) + week * (1 + (i % 2)) })
+  })))
+  go('post.add', { key: 'pt', text: 'מחר ריצת נפחים. לבוא עם נעלי ספורט ושני ליטר מים.' }, p[0])
+  go('post.add', { key: 'nav', text: 'המפות לניווט מחכות אצלי בחדר, לאסוף עד הערב.' }, p[1])
+  const wait = () => new Promise((r) => setTimeout(r, 120))
+  const nope = () => { throw new Refused('בהדגמה אין שרת, ולכן זה לא פעיל כאן', 400) }
+  return {
+    demo: true,
+    key: 'demo',
+    load: async () => viewOf(s, me, now()),
+    act: async (a) => {
+      await wait()
+      try { const id = go(a.type, a); return { view: viewOf(s, me, now()), id } } catch (e) { throw e instanceof AppError ? new Refused(e.message, e.status) : e }
+    },
+    link: async () => `${location.origin}${location.pathname}#k=demo`,
+    pairCode: async () => nope(), pushKey: async () => nope(), push: async () => nope(),
+    watch: () => () => {},
+  }
+}

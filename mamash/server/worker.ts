@@ -1,0 +1,287 @@
+// ממ״ש קל: the team's server (Cloudflare Worker). One Durable Object holds the whole team, so every
+// change happens in order, reaches the open phones over a WebSocket and goes out as a Web Push.
+//
+// Everybody has a personal link. Only the SHA-256 of a link's key is stored.
+//
+//   GET  /health
+//   POST /setup       { key, name, phone, courseStart, weeks } -> { token }   once, with the setup key
+//   POST /pair        { code } -> { token }       the one-time code that moves a person to their Home Screen app
+//   GET  /ws          WebSocket; the first message is { token }, then { t: 'changed' } on every change
+//  with Authorization: Bearer <token>:
+//   GET  /state       what this person may see
+//   POST /act         { type, ... } -> { view, id }       see shared/core.ts
+//   POST /link        { id } -> { token }         a new personal link for someone (ממ״ש, administrator)
+//   POST /pair/new    -> { code }
+//   GET  /push/key    POST /push/on { subscription }    POST /push/off { endpoint }    POST /push/test
+
+import { act, AppError, clock, create, isManager, schedulePush, view, wants, type Action, type Push, type State } from '../shared/core.ts'
+import { encryptPayload, vapidHeader, newVapidKeys, cleanSubscription, type Subscription, type VapidKeys } from './push.ts'
+
+type Env = { TEAM: DurableObjectNamespace; SETUP_HASH: string }
+type Jobs = { flushAt?: number; dates?: string[]; by?: string[]; purgeAt?: number }
+type SavedSub = { m: string; sub: Subscription }
+
+const MAX_BODY = 32 * 1024
+const QUIET = 40_000 // a burst of schedule edits becomes one notification this long after the last one
+const PAIR_MS = 10 * 60_000
+const PAIR_TRIES = 20
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Access-Control-Max-Age': '86400',
+}
+const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
+
+const b64u = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+const random = (n: number) => b64u(crypto.getRandomValues(new Uint8Array(n)))
+const hash = async (s: string) => b64u(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))))
+const newId = () => random(9)
+
+export class Team {
+  ctx: DurableObjectState
+  env: Env
+  storage: DurableObjectStorage
+  state: State | null = null
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    this.ctx = ctx
+    this.env = env
+    this.storage = ctx.storage
+    ctx.blockConcurrencyWhile(async () => {
+      // One key per part: a value has a size limit, and most changes touch one part.
+      const parts = await this.storage.list({ prefix: 's:' })
+      if (parts.size) this.state = Object.fromEntries([...parts].map(([k, v]) => [k.slice(2), v])) as State
+    })
+  }
+
+  async save(next: State) {
+    const before = this.state
+    const changed: Record<string, unknown> = {}
+    for (const key of Object.keys(next) as (keyof State)[]) {
+      if (!before || JSON.stringify(before[key]) !== JSON.stringify(next[key])) changed[`s:${key}`] = next[key]
+    }
+    if (Object.keys(changed).length) await this.storage.put(changed)
+    this.state = next
+  }
+
+  async issue(member: string) {
+    const token = random(24)
+    await this.storage.put(`tok:${await hash(token)}`, member)
+    return token
+  }
+  async who(token: string | null | undefined) {
+    if (!token || token.length > 100) return null
+    const id = await this.storage.get<string>(`tok:${await hash(token)}`)
+    return id && this.state?.members.some((m) => m.id === id) ? id : null
+  }
+  async revoke(member: string) {
+    const gone: string[] = []
+    for (const [k, v] of await this.storage.list<string>({ prefix: 'tok:' })) if (v === member) gone.push(k)
+    for (const [k, v] of await this.storage.list<SavedSub>({ prefix: 'sub:' })) if (v.m === member) gone.push(k)
+    for (const k of gone) await this.storage.delete(k)
+    for (const ws of this.ctx.getWebSockets()) if ((ws.deserializeAttachment() as { me?: string } | null)?.me === member) ws.close(4001, 'revoked')
+  }
+
+  // ---------- requests ----------
+
+  async fetch(request: Request) {
+    try {
+      return await this.route(request)
+    } catch (e) {
+      if (e instanceof AppError) return json({ error: e.message }, e.status)
+      console.error(e)
+      return json({ error: 'משהו השתבש בשרת. נסו שוב' }, 500)
+    }
+  }
+
+  async route(request: Request): Promise<Response> {
+    const { pathname: path } = new URL(request.url)
+    if (path === '/ws') return this.connect(request)
+
+    let body: Record<string, unknown> = {}
+    if (request.method === 'POST') {
+      const raw = await request.text()
+      if (raw.length > MAX_BODY) throw new AppError('הבקשה גדולה מדי', 413)
+      try { body = raw ? JSON.parse(raw) : {} } catch { throw new AppError('בקשה לא תקינה') }
+      if (!body || typeof body !== 'object' || Array.isArray(body)) throw new AppError('בקשה לא תקינה')
+    }
+    const now = Date.now()
+
+    if (path === '/setup' && request.method === 'POST') {
+      if (!this.env.SETUP_HASH || (await hash(String(body.key ?? ''))) !== this.env.SETUP_HASH) throw new AppError('קישור ההקמה לא תקין', 403)
+      if (this.state) throw new AppError('הצוות כבר הוקם. היכנסו עם הקישור האישי', 409)
+      await this.save(create(body as never, { now, id: newId }))
+      return json({ token: await this.issue(this.state!.mamash.id) })
+    }
+    if (path === '/pair' && request.method === 'POST') return this.pair(String(body.code ?? ''), now)
+
+    const me = await this.who(request.headers.get('Authorization')?.replace(/^Bearer /, ''))
+    if (!me || !this.state) throw new AppError('הקישור לא בתוקף. בקשו מהממ״ש קישור חדש', 401)
+
+    if (request.method === 'GET') {
+      if (path === '/state') return json({ view: view(this.state, me, now) })
+      if (path === '/push/key') return json({ key: (await this.vapid()).publicKey })
+      throw new AppError('לא נמצא', 404)
+    }
+    switch (path) {
+      case '/act': {
+        const r = act(this.state, me, body as Action, { now, id: newId })
+        await this.save(r.state)
+        for (const id of r.revoke) await this.revoke(id)
+        if (r.schedule.length || Object.keys(r.state.medic).length) await this.plan(r.schedule, me, now)
+        this.changed()
+        if (r.push.length) this.ctx.waitUntil(this.send(r.push))
+        // Someone can take away their own access.
+        return json({ view: this.state.members.some((m) => m.id === me) ? view(this.state, me, now) : null, id: r.id })
+      }
+      case '/link': {
+        const target = this.state.members.find((m) => m.id === body.id)
+        if (!target) throw new AppError('האדם לא נמצא בצוות', 404)
+        if (!isManager(this.state, me) || (target.admin && target.id !== me)) throw new AppError('אין לך הרשאה לפעולה הזאת', 403)
+        return json({ token: await this.issue(target.id) })
+      }
+      case '/pair/new': {
+        const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, '0')
+        await this.storage.put(`pair:${code}`, { m: me, until: now + PAIR_MS })
+        return json({ code })
+      }
+      case '/push/on': {
+        const sub = cleanSubscription(body.subscription)
+        if (!sub) throw new AppError('הטלפון לא תומך בהתראות', 400)
+        await this.storage.put(`sub:${await hash(sub.endpoint)}`, { m: me, sub } satisfies SavedSub)
+        return json({ ok: true })
+      }
+      case '/push/off': {
+        await this.storage.delete(`sub:${await hash(String(body.endpoint ?? ''))}`)
+        return json({ ok: true })
+      }
+      case '/push/test': {
+        const sent = await this.send([{ to: [me], kind: 'always', title: 'ממ״ש קל', body: 'ככה ייראו ההתראות. הכול עובד', go: 'schedule', tag: 'test' }])
+        if (!sent) throw new AppError('ההתראה לא נשלחה. כבו והפעילו שוב את ההתראות', 502)
+        return json({ ok: true })
+      }
+    }
+    throw new AppError('לא נמצא', 404)
+  }
+
+  /** Codes are short, so wrong guesses are counted and pairing pauses after a few. */
+  async pair(code: string, now: number) {
+    const tries = (await this.storage.get<{ n: number; until: number }>('pairTries')) ?? { n: 0, until: 0 }
+    if (tries.until < now) { tries.n = 0; tries.until = now + PAIR_MS }
+    if (tries.n >= PAIR_TRIES) throw new AppError('יותר מדי ניסיונות. נסו שוב בעוד כמה דקות', 429)
+    const key = `pair:${code.replace(/\D/g, '')}`
+    const saved = await this.storage.get<{ m: string; until: number }>(key)
+    if (!saved || saved.until < now || !this.state?.members.some((m) => m.id === saved.m)) {
+      tries.n++
+      await this.storage.put('pairTries', tries)
+      throw new AppError('הקוד לא נכון או שפג תוקפו', 403)
+    }
+    await this.storage.delete(key)
+    return json({ token: await this.issue(saved.m) })
+  }
+
+  // ---------- live updates ----------
+
+  connect(request: Request) {
+    if (request.headers.get('Upgrade') !== 'websocket') return json({ error: 'websocket only' }, 426)
+    const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket]
+    // Accepted without a name: nothing is sent to it until its first message proves who it is.
+    this.ctx.acceptWebSocket(server)
+    return new Response(null, { status: 101, webSocket: client })
+  }
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
+    if (message === 'ping') return ws.send('pong')
+    let token: unknown
+    try { token = JSON.parse(String(message)).token } catch { /* closed below */ }
+    const me = await this.who(typeof token === 'string' ? token : null)
+    if (!me) return ws.close(4001, 'unknown')
+    ws.serializeAttachment({ me })
+    ws.send('{"t":"ready"}')
+  }
+  webSocketClose(ws: WebSocket, code: number) { try { ws.close(code === 1005 || code === 1006 ? 1000 : code) } catch { /* already closed */ } }
+  changed() {
+    for (const ws of this.ctx.getWebSockets()) {
+      const me = (ws.deserializeAttachment() as { me?: string } | null)?.me
+      if (!me) continue
+      try {
+        if (this.state!.members.some((m) => m.id === me)) ws.send('{"t":"changed"}')
+        else ws.close(4001, 'revoked')
+      } catch { /* a closing socket */ }
+    }
+  }
+
+  // ---------- later: schedule news, and forgetting old medic lists ----------
+
+  async plan(dates: string[], by: string, now: number) {
+    const jobs = (await this.storage.get<Jobs>('jobs')) ?? {}
+    if (dates.length) {
+      jobs.dates = [...new Set([...(jobs.dates ?? []), ...dates])]
+      jobs.by = [...new Set([...(jobs.by ?? []), by])]
+      jobs.flushAt = now + QUIET
+    }
+    if (Object.keys(this.state!.medic).length) jobs.purgeAt ??= now + (1445 - clock(now).minutes) * 60_000
+    await this.storage.put('jobs', jobs)
+    const at = Math.min(jobs.flushAt ?? Infinity, jobs.purgeAt ?? Infinity)
+    if (at < Infinity) await this.storage.setAlarm(at)
+  }
+  async alarm() {
+    if (!this.state) return
+    const now = Date.now() + 500 // an alarm may run a moment early
+    const jobs = (await this.storage.get<Jobs>('jobs')) ?? {}
+    let push: Push | null = null
+    if (jobs.flushAt && jobs.flushAt <= now) {
+      push = schedulePush(this.state, jobs.dates ?? [], jobs.by ?? [], now)
+      delete jobs.flushAt; delete jobs.dates; delete jobs.by
+    }
+    if (jobs.purgeAt && jobs.purgeAt <= now) {
+      const { date: today } = clock(now)
+      const medic = Object.fromEntries(Object.entries(this.state.medic).filter(([day]) => day >= today))
+      await this.save({ ...this.state, medic })
+      for (const [k, v] of await this.storage.list<{ until: number }>({ prefix: 'pair:' })) if (v.until < now) await this.storage.delete(k)
+      delete jobs.purgeAt
+      if (Object.keys(medic).length) jobs.purgeAt = now + (1445 - clock(now).minutes) * 60_000
+    }
+    await this.storage.put('jobs', jobs)
+    const at = Math.min(jobs.flushAt ?? Infinity, jobs.purgeAt ?? Infinity)
+    if (at < Infinity) await this.storage.setAlarm(at)
+    if (push) await this.send([push])
+  }
+
+  // ---------- notifications ----------
+
+  async vapid() {
+    let keys = await this.storage.get<VapidKeys>('vapid')
+    if (!keys) await this.storage.put('vapid', (keys = await newVapidKeys()))
+    return keys
+  }
+  /** Sends to every phone of everyone named who wants this kind. Returns how many were taken. */
+  async send(list: Push[]) {
+    const subs = [...(await this.storage.list<SavedSub>({ prefix: 'sub:' }))]
+    if (!subs.length) return 0
+    const keys = await this.vapid()
+    let sent = 0
+    await Promise.all(list.flatMap((p) => subs.filter(([, s]) => p.to.includes(s.m) && wants(this.state!, s.m, p.kind)).map(async ([key, s]) => {
+      try {
+        const res = await fetch(s.sub.endpoint, {
+          method: 'POST',
+          headers: { Authorization: await vapidHeader(s.sub.endpoint, keys), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '43200', Urgency: 'high' },
+          body: await encryptPayload(s.sub, JSON.stringify({ title: p.title, body: p.body, go: p.go, tag: p.tag })),
+        })
+        if (res.ok) sent++
+        else if (res.status === 404 || res.status === 410) await this.storage.delete(key) // the app was removed from that phone
+        else console.error('push', res.status, await res.text())
+      } catch (e) { console.error('push', e) }
+    })))
+    return sent
+  }
+}
+
+export default {
+  async fetch(request: Request, env: Env) {
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
+    const { pathname } = new URL(request.url)
+    if (pathname === '/health') return json({ ok: true, service: 'mamash-api' })
+    return env.TEAM.get(env.TEAM.idFromName('team-5')).fetch(request)
+  },
+}

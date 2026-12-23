@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <title>ממ״ש קל</title>
+    <meta name="description" content="הלוז, המשימות והאנשים של צוות 5" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="robots" content="noindex" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#ece8e3" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0f120f" media="(prefers-color-scheme: dark)" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="ממ״ש קל" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="icon" href="./icon-192.png" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <script>
+      // The theme before the first paint, and iPhone's own manifest: a Home Screen app there starts
+      // with nothing saved, so its icon has to keep the personal link it was added from.
+      const dark = matchMedia('(prefers-color-scheme: dark)')
+      const theme = () => { document.documentElement.dataset.theme = dark.matches ? 'dark' : 'light' }
+      theme(); dark.addEventListener('change', theme)
+      if (/iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) document.querySelector('link[rel=manifest]')?.setAttribute('href', './manifest-ios.webmanifest')
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

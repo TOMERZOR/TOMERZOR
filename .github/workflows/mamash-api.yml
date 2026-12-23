@@ -1,0 +1,74 @@
+# Deploys the ממ״ש קל server (mamash/server/) to Cloudflare Workers.
+# The team's schedule, tasks and phone numbers live only there, in a Durable Object, never in this
+# repository. Needs the repository secret CLOUDFLARE_API_TOKEN ("Edit Cloudflare Workers" template),
+# and CLOUDFLARE_ACCOUNT_ID only if the token reaches several accounts.
+# Until the token exists, the workflow skips itself instead of failing.
+name: Deploy ממ״ש קל server
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/playwright-mcp-add-8e6qct]
+    paths: ["mamash/server/**", "mamash/shared/**", ".github/workflows/mamash-api.yml"]
+
+concurrency:
+  group: mamash-api
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Check secrets
+        id: secrets
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::notice::CLOUDFLARE_API_TOKEN is not set; skipping the deploy."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.ready == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          node-version: 22
+
+      - name: Test
+        if: steps.secrets.outputs.ready == 'true'
+        working-directory: mamash/server
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+      - name: Deploy
+        if: steps.secrets.outputs.ready == 'true'
+        id: deploy
+        working-directory: mamash/server
+        run: |
+          npx wrangler deploy | tee deploy.log
+          url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -n 1)
+          if [ -z "$url" ]; then echo "::error::Could not find the workers.dev address in the deploy output"; exit 1; fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Check the server answers, at the address the app uses
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          SERVER_URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          grep -q "$SERVER_URL" mamash/app/src/api.ts || { echo "::error::The app points at another address than $SERVER_URL"; exit 1; }
+          for i in 1 2 3 4 5 6; do
+            if curl -fsS "$SERVER_URL/health" | tee health.json | grep -q '"service":"mamash-api"'; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::The server did not answer /health"; cat health.json; exit 1

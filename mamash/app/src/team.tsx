@@ -1,0 +1,103 @@
+// What every screen shares: the team as this person sees it, and how to change it.
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { toast } from '@/components/liquid-glass/glass-toast'
+import { clock, isMamash, isManager, NAATS, type Id, type NaatKey, type View } from '../../shared/core.ts'
+import { Offline, Refused, type Backend } from './api'
+
+type Team = {
+  v: View
+  api: Backend
+  online: boolean
+  manager: boolean
+  mamash: boolean
+  person(id: Id | null): View['members'][number] | undefined
+  naatsOf(id: Id): NaatKey[]
+  /** Runs an action. Throws with a message to show. */
+  act(type: string, rest?: object): Promise<Id | undefined>
+  /** The same, for presses with nowhere to show an error: it says it in a toast. */
+  tryAct(type: string, rest?: object): Promise<boolean>
+}
+const Context = createContext<Team | null>(null)
+export const useTeam = () => useContext(Context)!
+
+const CACHE = 'mamash.view'
+export const forget = () => { try { localStorage.removeItem(CACHE); localStorage.removeItem('mamash.token') } catch { /* private mode */ } }
+/** The last view this phone saw, only if it belongs to the same link. */
+const cached = (key: string): View | null => { try { const c = JSON.parse(localStorage.getItem(CACHE) ?? 'null'); return c?.key === key ? c.view : null } catch { return null } }
+
+export const messageOf = (e: unknown) => (e instanceof Error && e.message ? e.message : 'משהו השתבש. נסו שוב')
+
+export function TeamProvider({ api, onRefused, waiting, children }: { api: Backend; onRefused: (message: string) => void; waiting: (online: boolean, retry: () => void) => ReactNode; children: ReactNode }) {
+  const [v, setV] = useState<View | null>(() => (api.demo ? null : cached(api.key)))
+  const [online, setOnline] = useState(true)
+  const order = useRef({ asked: 0, shown: 0 })
+
+  const show = useCallback((next: View, ticket: number) => {
+    // An older answer that arrives late never replaces a newer one.
+    if (ticket < order.current.shown) return
+    order.current.shown = ticket
+    setV(next); setOnline(true)
+    if (!api.demo) try { localStorage.setItem('mamash.token', api.key); localStorage.setItem(CACHE, JSON.stringify({ key: api.key, view: next })) } catch { /* full or private */ }
+  }, [api])
+
+  const refresh = useCallback(async () => {
+    const ticket = ++order.current.asked
+    try { show(await api.load(), ticket) } catch (e) {
+      if (e instanceof Refused && e.status === 401) onRefused(e.message)
+      else setOnline(false)
+    }
+  }, [api, show, onRefused])
+
+  useEffect(() => {
+    void refresh()
+    const stop = api.watch(() => void refresh())
+    const heard = (e: MessageEvent) => { if (e.data?.type === 'changed') void refresh() }
+    navigator.serviceWorker?.addEventListener('message', heard)
+    return () => { stop(); navigator.serviceWorker?.removeEventListener('message', heard) }
+  }, [api, refresh])
+  // Without a connection, keep trying quietly.
+  useEffect(() => {
+    if (online) return
+    const id = setInterval(() => void refresh(), 10000)
+    return () => clearInterval(id)
+  }, [online, refresh])
+
+  const act = useCallback(async (type: string, rest: object = {}) => {
+    const ticket = ++order.current.asked
+    try {
+      const r = await api.act({ ...rest, type })
+      if (r.view) show(r.view, ticket)
+      return r.id
+    } catch (e) {
+      if (e instanceof Offline) setOnline(false)
+      if (e instanceof Refused && e.status === 401) onRefused(e.message)
+      throw e
+    }
+  }, [api, show, onRefused])
+  const tryAct = useCallback(async (type: string, rest?: object) => {
+    try { await act(type, rest); return true } catch (e) { toast.error(messageOf(e)); return false }
+  }, [act])
+
+  const value = useMemo<Team | null>(() => v && {
+    v, api, online, act, tryAct,
+    manager: isManager(v, v.me), mamash: isMamash(v, v.me),
+    person: (id) => v.members.find((m) => m.id === id),
+    naatsOf: (id) => NAATS.filter((n) => v.naats[n.key] === id).map((n) => n.key),
+  }, [v, api, online, act, tryAct])
+  if (!value) return waiting(online, () => void refresh())
+  return <Context.Provider value={value}>{children}</Context.Provider>
+}
+
+/** The clock in Israel, moving on at every full minute. */
+export function useClock() {
+  const [now, setNow] = useState(() => clock(Date.now()))
+  useEffect(() => {
+    let id = 0
+    const tick = () => { setNow((old) => { const next = clock(Date.now()); return next.minutes === old.minutes && next.date === old.date ? old : next }); id = window.setTimeout(tick, 60050 - (Date.now() % 60000)) }
+    const seen = () => { if (!document.hidden) { clearTimeout(id); tick() } }
+    tick()
+    document.addEventListener('visibilitychange', seen)
+    return () => { clearTimeout(id); document.removeEventListener('visibilitychange', seen) }
+  }, [])
+  return now
+}

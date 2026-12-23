@@ -1,0 +1,195 @@
+import { Add01Icon, ArrowLeft01Icon, Call02Icon, WhatsappIcon } from '@hugeicons/core-free-icons'
+import { useState } from 'react'
+import { GlassButton, GlassSlideToConfirm } from '@/components/liquid-glass'
+import { toast } from '@/components/liquid-glass/glass-toast'
+import { NAATS, showPhone, type View } from '../../shared/core.ts'
+import { useTeam } from './team'
+import { Avatar, Chip, Heading, Icon, Input, Sheet, TextArea, Titles, useConfirm, useFound, useGlide } from './ui'
+
+type Person = View['members'][number]
+const whatsapp = (phone: string, text = '') => `https://wa.me/${phone}${text ? `?text=${encodeURIComponent(text)}` : ''}`
+
+/** Two round buttons: one press opens the chat, one press calls. */
+export function Reach({ person, size = 'size-11' }: { person: Person; size?: string }) {
+  return (
+    <span className="flex shrink-0 gap-2">
+      <a href={whatsapp(person.phone)} target="_blank" rel="noreferrer" aria-label={`הודעה בווצאפ אל ${person.name}`} className={`press grid ${size} place-items-center rounded-full bg-green text-white`}><Icon icon={WhatsappIcon} size={22} /></a>
+      <a href={`tel:+${person.phone}`} aria-label={`שיחה אל ${person.name}`} className={`press grid ${size} place-items-center rounded-full bg-tint text-leaf`}><Icon icon={Call02Icon} size={21} /></a>
+    </span>
+  )
+}
+
+export function People({ focus }: { focus: string | null }) {
+  const { v, manager, person } = useTeam()
+  const [look, setLook] = useState<string | null>(null)
+  const [open, setOpen] = useState<'person' | 'add' | 'give' | null>(null)
+  const boss = person(v.mamash.id)!
+  const rest = v.members.filter((m) => m.id !== boss.id).sort((a, b) => a.name.localeCompare(b.name, 'he'))
+  const list = useGlide<HTMLUListElement>()
+  useFound(focus)
+  const show = (id: string) => { setLook(id); setOpen('person') }
+  const since = new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'long' }).format(v.mamash.since)
+  return (
+    <div className="flex flex-col gap-5">
+      <Heading title="צוות 5" detail={v.members.length === 1 ? 'אדם אחד' : `${v.members.length} אנשים`}>
+        {manager && <GlassButton size="lg" material="tinted" className="bg-green text-white" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={() => setOpen('add')}>אדם</GlassButton>}
+      </Heading>
+
+      <section key={boss.id} data-row={boss.id} aria-label="הממ״ש הנוכחי" className="arrive panel p-5">
+        <div className="flex items-center gap-4">
+          <button type="button" onClick={() => show(boss.id)} className="press flex min-w-0 flex-1 items-center gap-4 rounded-2xl text-start">
+            <Avatar name={boss.name} size={64} strong />
+            <span className="min-w-0">
+              <span className="block text-[22px] leading-tight font-bold break-words">{boss.name}</span>
+              <span className="mt-1.5 block"><Titles id={boss.id} /></span>
+              <span className="mt-1 block text-[14px] text-soft">מאז {since}</span>
+            </span>
+          </button>
+          {boss.id !== v.me && <Reach person={boss} />}
+        </div>
+        {manager && <GlassButton size="lg" material="tinted" className="mt-4 w-full bg-tint text-leaf" disabled={v.members.length < 2} onClick={() => setOpen('give')}>העברת התפקיד לממ״ש הבא</GlassButton>}
+      </section>
+
+      {rest.length > 0 && (
+        <ul ref={list} className="panel relative overflow-hidden py-1">
+          {rest.map((m) => (
+            <li key={m.id} data-row={m.id} className="flex items-center gap-2 pe-4">
+              <button type="button" onClick={() => show(m.id)} className="press flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2.5 ps-4 text-start">
+                <Avatar name={m.name} />
+                <span className="min-w-0">
+                  <span className="block text-[17px] leading-snug font-semibold break-words">{m.name}{m.id === v.me && <span className="font-normal text-soft"> (אני)</span>}</span>
+                  <Titles id={m.id} />
+                </span>
+              </button>
+              {m.id !== v.me && <Reach person={m} />}
+            </li>
+          ))}
+        </ul>
+      )}
+      <PersonSheet key={look} id={look} open={open === 'person'} onClose={() => setOpen(null)} />
+      <AddPerson open={open === 'add'} onClose={() => setOpen(null)} />
+      <Give open={open === 'give'} onClose={() => setOpen(null)} />
+    </div>
+  )
+}
+
+function PersonSheet({ id, open, onClose }: { id: string | null; open: boolean; onClose: () => void }) {
+  const { v, manager, person, tryAct } = useTeam()
+  const [text, setText] = useState('')
+  const [part, setPart] = useState<'edit' | 'link' | null>(null)
+  const [confirm, ask] = useConfirm()
+  const p = person(id)
+  if (!p) return null
+  const me = p.id === v.me
+  const canManage = manager && !me && !p.admin
+  const row = 'press flex min-h-12 w-full items-center justify-between gap-3 text-start text-[16px] font-medium'
+  return (
+    <>
+      <Sheet open={open} onClose={onClose} title={p.name}>
+        <div className="flex flex-col gap-1.5"><Titles id={p.id} /><p className="text-[16px]"><bdi dir="ltr" className="tabular-nums">{showPhone(p.phone)}</bdi></p></div>
+        {!me && (
+          <>
+            <TextArea label="הודעה מהירה" value={text} onChange={(e) => setText(e.target.value)} placeholder="אפשר גם להשאיר ריק ולפתוח את הצ׳אט" />
+            <div className="flex gap-2.5">
+              <a href={whatsapp(p.phone, text)} target="_blank" rel="noreferrer" className="press flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-green font-semibold text-white"><Icon icon={WhatsappIcon} />ווצאפ</a>
+              <a href={`tel:+${p.phone}`} className="press flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-current/8 font-semibold"><Icon icon={Call02Icon} />שיחה</a>
+            </div>
+          </>
+        )}
+        {manager && (
+          <fieldset className="border-t border-current/12 pt-3">
+            <legend className="float-start mb-2 px-1 text-[14px] font-medium">נע״ת</legend>
+            <div className="clear-both flex flex-wrap gap-2">
+              {NAATS.map((n) => {
+                const holder = v.naats[n.key]
+                return <Chip key={n.key} on={holder === p.id} onClick={() => void tryAct('naat.assign', { key: n.key, id: holder === p.id ? null : p.id })}>{n.name}{holder && holder !== p.id && <span className="text-[13px] opacity-65">({person(holder)?.name})</span>}</Chip>
+              })}
+            </div>
+          </fieldset>
+        )}
+        {(me || canManage) && (
+          <div className="border-t border-current/12 pt-1">
+            <button type="button" className={row} onClick={() => { onClose(); setPart('edit') }}>עריכת שם וטלפון<Icon icon={ArrowLeft01Icon} /></button>
+            {canManage && <button type="button" className={row} onClick={() => { onClose(); setPart('link') }}>שליחת קישור כניסה<Icon icon={ArrowLeft01Icon} /></button>}
+            {canManage && <button type="button" className={`${row} text-alarm`} onClick={() => { onClose(); ask({ title: `לנתק את ${p.name} מהאפליקציה?`, body: 'כל הקישורים והטלפונים המחוברים בשם הזה יפסיקו לעבוד. אפשר לשלוח קישור חדש אחר כך.', yes: 'ניתוק', run: async () => { if (await tryAct('member.revoke', { id: p.id })) toast.success('הגישה נותקה') } }) }}>ניתוק מכשירים</button>}
+            {canManage && v.mamash.id !== p.id && <button type="button" className={`${row} text-alarm`} onClick={() => { onClose(); ask({ title: `להסיר את ${p.name} מהצוות?`, body: 'גם התוצאות בטבלאות המעקב יימחקו. משימות פתוחות יעברו לממ״ש.', yes: 'הסרה', run: () => void tryAct('member.remove', { id: p.id }) }) }}>הסרה מהצוות</button>}
+          </div>
+        )}
+      </Sheet>
+      <EditPerson person={p} open={part === 'edit'} onClose={() => setPart(null)} />
+      <LinkSheet key={`${p.id}${part}`} person={p} open={part === 'link'} onClose={() => setPart(null)} />
+      {confirm}
+    </>
+  )
+}
+
+export function EditPerson({ person, open, onClose }: { person: Person; open: boolean; onClose: () => void }) {
+  const { act } = useTeam()
+  return (
+    <Sheet open={open} onClose={onClose} title="עריכת שם וטלפון" save={(f) => act('member.update', { id: person.id, name: f.get('name'), phone: f.get('phone') })}>
+      <Input label="שם" name="name" defaultValue={person.name} required maxLength={40} />
+      <Input label="טלפון" name="phone" type="tel" dir="ltr" defaultValue={showPhone(person.phone)} required />
+    </Sheet>
+  )
+}
+
+function AddPerson({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { act } = useTeam()
+  const [added, setAdded] = useState<string | null>(null)
+  const { person } = useTeam()
+  const p = person(added)
+  return (
+    <>
+      <Sheet open={open} onClose={onClose} title="הוספה לצוות" description="אחרי ההוספה אפשר לשלוח קישור כניסה בווצאפ." saveLabel="הוספה"
+        save={async (f) => { const id = await act('member.add', { name: f.get('name'), phone: f.get('phone') }); if (id) setAdded(id) }}>
+        <Input label="שם" name="name" required maxLength={40} />
+        <Input label="טלפון" name="phone" type="tel" dir="ltr" placeholder="050-1234567" required />
+      </Sheet>
+      {p && <LinkSheet key={p.id} person={p} open onClose={() => setAdded(null)} />}
+    </>
+  )
+}
+
+function LinkSheet({ person, open, onClose }: { person: Person; open: boolean; onClose: () => void }) {
+  const { api } = useTeam()
+  const [link, setLink] = useState('')
+  const [busy, setBusy] = useState(false)
+  const make = async () => {
+    setBusy(true)
+    try { setLink(await api.link(person.id)) } catch (e) { toast.error((e as Error).message) } finally { setBusy(false) }
+  }
+  const copy = async () => { try { await navigator.clipboard.writeText(link); toast.success('הקישור הועתק') } catch { toast.error('ההעתקה לא הצליחה. אפשר ללחוץ לחיצה ארוכה על הקישור') } }
+  const text = `היי ${person.name.split(' ')[0]}, זה הקישור האישי שלך לממ״ש קל, הלוז והמשימות של צוות 5:\n${link}\n\nהקישור פותח את האפליקציה בשם שלך, אז לא להעביר אותו.`
+  return (
+    <Sheet open={open} onClose={onClose} title={`קישור כניסה: ${person.name}`} description="הקישור אישי. מי שפותח אותו נכנס בשם הזה, אז שלחו אותו רק לאדם עצמו.">
+      {link ? (
+        <div className="arrive flex flex-col gap-3">
+          <p dir="ltr" className="rounded-2xl bg-current/8 px-4 py-3 text-left text-[14px] break-all select-all">{link}</p>
+          <a href={whatsapp(person.phone, text)} target="_blank" rel="noreferrer" className="press flex min-h-12 items-center justify-center gap-2 rounded-full bg-green font-semibold text-white"><Icon icon={WhatsappIcon} />שליחה בווצאפ</a>
+          <button type="button" onClick={copy} className="press min-h-12 rounded-full bg-current/8 font-semibold">העתקת הקישור</button>
+        </div>
+      ) : <button type="button" disabled={busy} onClick={make} className="press min-h-12 rounded-full bg-green font-semibold text-white disabled:opacity-60">{busy ? 'רגע…' : 'יצירת קישור'}</button>}
+    </Sheet>
+  )
+}
+
+function Give({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { v, act, person } = useTeam()
+  const [to, setTo] = useState<string | null>(null)
+  const p = to === v.mamash.id ? undefined : person(to)
+  const had = new Set(v.history.map((h) => h.id))
+  return (
+    <Sheet open={open} onClose={() => { onClose(); setTo(null) }} title="מי הממ״ש הבא?" description={v.mamash.id === v.me ? 'אחרי ההעברה הלוז והמשימות יהיו בניהול הממ״ש החדש. כל הצוות יקבל התראה.' : 'כל הצוות יקבל התראה.'}>
+      <div className="flex flex-wrap gap-2">
+        {v.members.filter((m) => m.id !== v.mamash.id).map((m) => <Chip key={m.id} on={to === m.id} onClick={() => setTo(m.id)}>{m.name}{had.has(m.id) && <span className="text-[13px] opacity-65">(כבר היה)</span>}</Chip>)}
+      </div>
+      {/* The slide runs left to right, as the thumb of a phone's own slide does. */}
+      <div dir="ltr" className="pt-1">
+        {p && <GlassSlideToConfirm key={p.id} size="lg" className="w-full" fillClassName="bg-green text-white" pendingLabel="מעביר" successLabel="עבר" errorLabel="לא עבר, נסו שוב"
+          onConfirm={async () => { await act('mamash.give', { id: p.id }); setTimeout(() => { onClose(); setTo(null); toast.success(`הממ״ש החדש: ${p.name}`) }, 900) }}>
+          {`החליקו להעברה אל ${p.name.split(' ')[0]}`}
+        </GlassSlideToConfirm>}
+      </div>
+    </Sheet>
+  )
+}

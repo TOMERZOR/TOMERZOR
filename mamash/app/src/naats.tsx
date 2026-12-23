@@ -1,0 +1,247 @@
+import { Add01Icon, ArrowLeft01Icon, ArrowRight01Icon, BookOpen01Icon, Compass01Icon, Dumbbell01Icon, LockIcon, PackageOpenIcon, Shield01Icon, Target02Icon, Tick02Icon } from '@hugeicons/core-free-icons'
+import type { IconSvgElement } from '@hugeicons/react'
+import { useEffect, useRef, useState } from 'react'
+import { GlassButton, GlassTabs } from '@/components/liquid-glass'
+import { NAATS, naatName, runsNaat, weekOf, type NaatKey, type Task, type Tracker } from '../../shared/core.ts'
+import { TaskForm, TaskList } from './tasks'
+import { useClock, useTeam } from './team'
+import { ago, Chip, Empty, Heading, Icon, Input, Sheet, TextArea, useConfirm, useGlide } from './ui'
+import { Reach } from './people'
+
+const ICONS: Record<NaatKey, IconSvgElement> = { pt: Dumbbell01Icon, nav: Compass01Icon, range: Target02Icon, infosec: LockIcon, education: BookOpen01Icon, safety: Shield01Icon, logistics: PackageOpenIcon }
+
+export function Naats({ onOpen }: { onOpen: (key: NaatKey) => void }) {
+  const { v, person } = useTeam()
+  const mine = NAATS.filter((n) => v.naats[n.key] === v.me)
+  return (
+    <div className="flex flex-col gap-5">
+      <Heading title="נע״תים" detail={mine.length ? `באחריותך: ${mine.map((n) => n.name).join(', ')}` : 'לכל נע״ת יש כאן מקום משלו'} />
+      <ul className="panel overflow-hidden py-1">
+        {[...mine, ...NAATS.filter((n) => !mine.includes(n))].map((n) => {
+          const holder = person(v.naats[n.key]), open = v.tasks.filter((t) => t.naat === n.key && !t.done).length
+          return (
+            <li key={n.key}>
+              <button type="button" onClick={() => onOpen(n.key)} className="press flex min-h-[72px] w-full items-center gap-4 px-4 py-3 text-start">
+                <span className={`grid size-12 shrink-0 place-items-center rounded-2xl ${holder?.id === v.me ? 'brand' : 'bg-tint text-leaf'}`}><Icon icon={ICONS[n.key]} size={24} /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[17px] font-semibold">{naatName(n.key)}</span>
+                  <span className="block text-[15px] text-soft">{holder ? holder.id === v.me ? 'שלך' : holder.name : 'עוד לא חולק'}{open > 0 && ` · ${open === 1 ? 'משימה פתוחה' : `${open} משימות פתוחות`}`}</span>
+                </span>
+                <Icon icon={ArrowLeft01Icon} className="text-soft" />
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
+type Tab = 'tables' | 'tasks' | 'posts'
+export function NaatSpace({ naat, onBack }: { naat: NaatKey; onBack: () => void }) {
+  const { v, manager, person, tryAct } = useTeam()
+  const [tab, setTab] = useState<Tab>('tables')
+  const [open, setOpen] = useState<'table' | 'post' | 'task' | 'assign' | null>(null)
+  const [form, setForm] = useState<{ task: Task | null; key: number } | null>(null)
+  const runs = runsNaat(v, v.me, naat)
+  const holder = person(v.naats[naat])
+  const space = v.spaces[naat]
+  const edit = (task: Task | null) => { setForm({ task, key: Date.now() }); setOpen('task') }
+  const add = { tables: ['טבלה חדשה', () => setOpen('table')], tasks: ['משימה חדשה', () => edit(null)], posts: ['עדכון חדש', () => setOpen('post')] } as const
+  return (
+    <div className="flex flex-col gap-5">
+      <div>
+        <button type="button" onClick={onBack} className="press -ms-2 flex min-h-11 items-center gap-1 rounded-full pe-3 ps-1 text-[16px] font-medium text-leaf"><Icon icon={ArrowRight01Icon} />כל הנע״תים</button>
+        <div className="mt-1 flex items-center gap-4">
+          <span className="grid size-14 shrink-0 place-items-center rounded-[20px] brand"><Icon icon={ICONS[naat]} size={28} /></span>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-[26px] leading-tight font-bold tracking-tight">{naatName(naat)}</h2>
+            <p className="text-[15px] text-soft">{holder ? holder.id === v.me ? 'באחריותך' : `באחריות ${holder.name}` : 'עוד לא חולק'}</p>
+          </div>
+          {holder && holder.id !== v.me && <Reach person={holder} />}
+        </div>
+        {manager && <button type="button" onClick={() => setOpen('assign')} className="press mt-3 min-h-11 rounded-full bg-tint px-4 text-[15px] font-semibold text-leaf">{holder ? 'החלפת אחראי' : 'בחירת אחראי'}</button>}
+      </div>
+
+      <div className="flex items-center justify-between gap-3">
+        <GlassTabs size="lg" aria-label="מה להציג" value={tab} onValueChange={setTab} options={[{ value: 'tables', label: 'מעקב' }, { value: 'tasks', label: 'משימות' }, { value: 'posts', label: 'עדכונים' }]} />
+        {runs && <GlassButton size="lg" material="tinted" className="w-12 bg-green !px-0 text-white" aria-label={add[tab][0]} icon={<Icon icon={Add01Icon} />} onClick={add[tab][1]} />}
+      </div>
+
+      <div key={tab} className="arrive flex flex-col gap-5">
+        {tab === 'tables' && (space.trackers.length
+          ? space.trackers.map((t) => <Table key={t.id} t={t} naat={naat} runs={runs} />)
+          : <Empty title="אין עדיין טבלת מעקב" body={runs ? 'טבלה עוקבת אחרי כל אנשי הצוות לאורך שבועות הקורס: תוצאות, ציונים, או מי כבר ביצע.' : 'כשתהיה טבלה היא תופיע כאן.'} />)}
+        {tab === 'tasks' && <TaskList inNaat tasks={v.tasks.filter((t) => t.naat === naat)} onOpen={edit} empty={<Empty title="אין משימות פתוחות" body={runs ? 'משימות שתוסיפו כאן יופיעו גם ברשימת המשימות של הצוות.' : undefined} />} />}
+        {tab === 'posts' && <Posts naat={naat} runs={runs} />}
+      </div>
+
+      <NewTable open={open === 'table'} onClose={() => setOpen(null)} naat={naat} />
+      <NewPost open={open === 'post'} onClose={() => setOpen(null)} naat={naat} />
+      {form && <TaskForm key={form.key} open={open === 'task'} onClose={() => setOpen(null)} task={form.task} naat={naat} />}
+      <Sheet open={open === 'assign'} onClose={() => setOpen(null)} title={`מי ${naatName(naat)}?`}>
+        <div className="flex flex-wrap gap-2">
+          {v.members.map((m) => <Chip key={m.id} on={holder?.id === m.id} onClick={() => { setOpen(null); void tryAct('naat.assign', { key: naat, id: m.id }) }}>{m.name}</Chip>)}
+          {holder && <Chip on={false} onClick={() => { setOpen(null); void tryAct('naat.assign', { key: naat, id: null }) }}>בלי אחראי</Chip>}
+        </div>
+      </Sheet>
+    </div>
+  )
+}
+
+function Posts({ naat, runs }: { naat: NaatKey; runs: boolean }) {
+  const { v, person, tryAct } = useTeam()
+  const [confirm, ask] = useConfirm()
+  const list = useGlide<HTMLUListElement>()
+  const posts = v.spaces[naat].posts
+  if (!posts.length) return <Empty title="אין עדיין עדכונים" body={runs ? 'עדכון שתכתבו יגיע כהתראה לכל הצוות.' : undefined} />
+  return (
+    <>
+      <ul ref={list} className="relative flex flex-col gap-3">
+        {posts.map((p) => (
+          <li key={p.id} data-row={p.id} className="panel p-4">
+            <p className="text-[16px] break-words whitespace-pre-line">{p.text}</p>
+            <div className="mt-2 flex items-center justify-between gap-3 text-[14px] text-soft">
+              <span>{person(p.by)?.name ?? 'מי שעזב את הצוות'} · {ago(p.at)}</span>
+              {runs && <button type="button" onClick={() => ask({ title: 'למחוק את העדכון?', body: p.text.slice(0, 120), yes: 'מחיקה', run: () => void tryAct('post.delete', { key: naat, id: p.id }) })} className="press min-h-11 rounded-full px-2 font-medium text-alarm">מחיקה</button>}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {confirm}
+    </>
+  )
+}
+function NewPost({ open, onClose, naat }: { open: boolean; onClose: () => void; naat: NaatKey }) {
+  const { act } = useTeam()
+  return <Sheet open={open} onClose={onClose} title="עדכון חדש" description="יגיע כהתראה לכל הצוות." saveLabel="פרסום" save={(f) => act('post.add', { key: naat, text: f.get('text') })}><TextArea label="מה חדש" name="text" rows={4} required maxLength={1000} /></Sheet>
+}
+
+function NewTable({ open, onClose, naat }: { open: boolean; onClose: () => void; naat: NaatKey }) {
+  const { act } = useTeam()
+  const [kind, setKind] = useState<'number' | 'check'>('number')
+  return (
+    <Sheet open={open} onClose={onClose} title="טבלת מעקב חדשה" saveLabel="יצירה" save={(f) => act('tracker.add', { key: naat, title: f.get('title'), kind, metrics: String(f.get('metrics')).split(/[,\n]/).map((x) => x.trim()) })}>
+      <Input label="שם הטבלה" name="title" required maxLength={40} placeholder="למשל: ריצות" />
+      <fieldset>
+        <legend className="mb-1.5 px-1 text-[14px] font-medium">מה רושמים לכל אחד בכל שבוע</legend>
+        <div className="flex flex-wrap gap-2"><Chip on={kind === 'number'} onClick={() => setKind('number')}>מספר</Chip><Chip on={kind === 'check'} onClick={() => setKind('check')}>ביצע או לא</Chip></div>
+      </fieldset>
+      <Input label="אחרי מה עוקבים" name="metrics" required placeholder="מתח, מקבילים, טראפ בר" hint="כמה דברים? הפרידו בפסיקים." />
+    </Sheet>
+  )
+}
+
+/** People down, weeks across, one measure at a time. */
+function Table({ t, naat, runs }: { t: Tracker; naat: NaatKey; runs: boolean }) {
+  const { v, act, tryAct } = useTeam()
+  const { date: today } = useClock()
+  const [picked, setPicked] = useState(t.metrics[0]!.id)
+  const [adding, setAdding] = useState(false)
+  const [confirm, ask] = useConfirm()
+  const metric = t.metrics.find((m) => m.id === picked) ?? t.metrics[0]!
+  const week = weekOf(v.team, today)
+  const weeks = Array.from({ length: v.team.weeks }, (_, i) => i + 1)
+  const values = t.values[metric.id] ?? {}
+  const people = [...v.members].sort((a, b) => a.name.localeCompare(b.name, 'he'))
+  const box = useRef<HTMLDivElement>(null)
+  // The current week is in view when the table opens.
+  useEffect(() => {
+    const head = box.current?.querySelector<HTMLElement>('[data-now]')
+    if (head && box.current) box.current.scrollLeft += head.getBoundingClientRect().left - box.current.getBoundingClientRect().left - box.current.clientWidth * 0.3
+  }, [])
+  const summary = (w: number) => {
+    const list = people.map((p) => values[p.id]?.[w]).filter((x): x is number => x !== undefined)
+    if (!list.length) return ''
+    return t.kind === 'check' ? `${list.length}/${people.length}` : String(Math.round((list.reduce((a, b) => a + b, 0) / list.length) * 10) / 10)
+  }
+  const change = (id: string) => {
+    const row = Object.entries(values[id] ?? {}).sort((a, b) => Number(a[0]) - Number(b[0]))
+    return row.length > 1 ? Math.round((row[row.length - 1]![1] - row[0]![1]) * 100) / 100 : null
+  }
+  const name = 'sticky start-0 z-10 bg-panel'
+  return (
+    <section className="panel overflow-hidden" aria-label={t.title}>
+      <div className="flex items-center justify-between gap-3 px-4 pt-4">
+        <h3 className="text-[20px] font-bold break-words">{t.title}</h3>
+        <span className="shrink-0 text-[15px] text-soft">שבוע {week} מתוך {v.team.weeks}</span>
+      </div>
+      <div className="tidy-scroll flex gap-2 overflow-x-auto px-4 pt-3 pb-1">
+        {t.metrics.map((m) => <Chip key={m.id} on={m.id === metric.id} onClick={() => setPicked(m.id)}>{m.name}</Chip>)}
+        {runs && <Chip on={false} onClick={() => setAdding(true)} aria-label="הוספת עמודת מעקב"><Icon icon={Add01Icon} size={16} /></Chip>}
+      </div>
+      <div ref={box} className="mt-2 overflow-x-auto overscroll-x-contain">
+        <table className="w-full border-separate border-spacing-0 text-[16px]">
+          <thead>
+            <tr className="text-[14px] text-soft">
+              <th scope="col" className={`${name} min-w-32 px-4 py-2 text-start font-medium`}>שם</th>
+              {t.kind === 'number' && <th scope="col" className="min-w-16 px-1 py-2 font-medium">שיפור</th>}
+              {weeks.map((w) => <th key={w} scope="col" data-now={w === week || undefined} className={`min-w-14 px-1 py-2 font-medium ${w === week ? 'text-leaf' : ''}`}>ש׳ {w}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {people.map((p) => {
+              const diff = change(p.id)
+              return (
+                <tr key={p.id}>
+                  <th scope="row" className={`${name} max-w-36 border-t border-line px-4 py-1 text-start font-medium`}><span className="line-clamp-2 break-words">{p.name}</span></th>
+                  {t.kind === 'number' && <td className="border-t border-line text-center font-semibold tabular-nums"><bdi dir="ltr" className={diff && diff > 0 ? 'text-leaf' : 'text-soft'}>{diff === null ? '' : diff > 0 ? `+${diff}` : diff < 0 ? `−${-diff}` : '0'}</bdi></td>}
+                  {weeks.map((w) => (
+                    <td key={w} className={`border-t border-line p-0.5 text-center tabular-nums ${w === week ? 'bg-tint/60' : ''}`}>
+                      <Cell kind={t.kind} value={values[p.id]?.[w]} editable={runs} label={`${p.name}, ${metric.name}, שבוע ${w}`} save={(value) => tryAct('tracker.set', { key: naat, id: t.id, metric: metric.id, member: p.id, week: w, value })} />
+                    </td>
+                  ))}
+                </tr>
+              )
+            })}
+            <tr className="font-semibold text-leaf">
+              <th scope="row" className={`${name} border-t border-line px-4 py-3 text-start font-semibold`}>{t.kind === 'check' ? 'ביצעו' : 'ממוצע'}</th>
+              {t.kind === 'number' && <td className="border-t border-line" />}
+              {weeks.map((w) => <td key={w} className="border-t border-line text-center tabular-nums"><bdi dir="ltr">{summary(w)}</bdi></td>)}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      {runs && (
+        <div className="flex flex-wrap gap-x-2 border-t border-line px-2 py-1 text-[15px] font-medium text-alarm">
+          {t.metrics.length > 1 && <button type="button" className="press min-h-11 rounded-full px-3" onClick={() => ask({ title: `למחוק את "${metric.name}"?`, body: 'כל התוצאות שנרשמו בעמודה הזאת יימחקו.', yes: 'מחיקה', run: () => void tryAct('metric.delete', { key: naat, id: t.id, metric: metric.id }) })}>מחיקת {metric.name}</button>}
+          <button type="button" className="press min-h-11 rounded-full px-3" onClick={() => ask({ title: `למחוק את הטבלה "${t.title}"?`, body: 'כל התוצאות שבה יימחקו.', yes: 'מחיקה', run: () => void tryAct('tracker.delete', { key: naat, id: t.id }) })}>מחיקת הטבלה</button>
+        </div>
+      )}
+      <Sheet open={adding} onClose={() => setAdding(false)} title={`הוספה ל${t.title}`} saveLabel="הוספה" save={async (f) => { const id = await act('metric.add', { key: naat, id: t.id, name: f.get('name') }); if (id) setPicked(id) }}><Input label="אחרי מה עוקבים" name="name" required maxLength={24} /></Sheet>
+      {confirm}
+    </section>
+  )
+}
+
+function Cell({ kind, value, editable, label, save }: { kind: Tracker['kind']; value: number | undefined; editable: boolean; label: string; save: (value: number | null) => Promise<boolean> }) {
+  // What is typed stays on screen until the server has answered; if it refuses, the old value returns.
+  const [draft, setDraft] = useState<string | null>(null)
+  const shown = value === undefined ? '' : String(value)
+  if (kind === 'check') {
+    const mark = value ? <Icon icon={Tick02Icon} size={22} className="mx-auto text-leaf" /> : null
+    if (!editable) return <span className="grid h-11 place-items-center">{mark}<span className="sr-only">{value ? 'ביצע' : 'לא ביצע'}</span></span>
+    return <button type="button" role="checkbox" aria-checked={!!value} aria-label={label} onClick={() => void save(value ? null : 1)} className={`press mx-auto grid h-11 w-full min-w-12 place-items-center rounded-xl ${value ? 'bg-tint' : 'bg-current/5'}`}>{mark}</button>
+  }
+  if (!editable) return <span className="grid h-11 place-items-center">{shown}</span>
+  const commit = async () => {
+    if (draft === null) return
+    const text = draft.trim().replace(',', '.')
+    if (text !== shown) await save(text === '' ? null : Number(text))
+    setDraft(null)
+  }
+  return (
+    <input aria-label={label} inputMode="decimal" enterKeyHint="next" value={draft ?? shown}
+      onChange={(e) => setDraft(e.target.value.replace(/[^\d.,]/g, '').slice(0, 7))}
+      onFocus={(e) => e.target.select()} onBlur={() => void commit()}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') { setDraft(null); return }
+        if (e.key !== 'Enter') return
+        // Enter goes down the week, person by person.
+        const cell = e.currentTarget.closest('td')!, row = cell.parentElement as HTMLTableRowElement
+        const below = (row.nextElementSibling as HTMLTableRowElement | null)?.cells[cell.cellIndex]?.querySelector('input')
+        if (below) below.focus(); else e.currentTarget.blur()
+      }}
+      className="h-11 w-full min-w-12 rounded-xl bg-current/5 text-center outline-none focus:bg-panel focus:outline-2 focus:outline-green" />
+  )
+}

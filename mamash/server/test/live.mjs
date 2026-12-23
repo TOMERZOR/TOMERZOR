@@ -1,0 +1,65 @@
+// End to end against a running worker: `npx wrangler dev --port 8799 --var SETUP_HASH:<hash of "test-key">`, then `node test/live.mjs`.
+import assert from 'node:assert/strict'
+const B = process.env.API ?? 'http://127.0.0.1:8799'
+const call = async (path, { token, body } = {}) => {
+  const r = await fetch(B + path, { method: body ? 'POST' : 'GET', headers: { ...(token && { Authorization: `Bearer ${token}` }) }, body: body && JSON.stringify(body) })
+  return { status: r.status, ...(await r.json()) }
+}
+const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date())
+assert.equal((await call('/health')).service, 'mamash-api')
+assert.equal((await call('/state')).status, 401)
+const who = { name: 'מנהל', phone: '0500000001', courseStart: today, weeks: 14 }
+assert.equal((await call('/setup', { body: { ...who, key: 'wrong' } })).status, 403)
+const admin = (await call('/setup', { body: { ...who, key: 'test-key' } })).token
+assert.ok(admin)
+assert.equal((await call('/setup', { body: { ...who, key: 'test-key' } })).status, 409)
+const act = (token, type, rest) => call('/act', { token, body: { type, ...rest } })
+const bId = (await act(admin, 'member.add', { name: 'בית', phone: '0500000002' })).id
+const b = (await call('/link', { token: admin, body: { id: bId } })).token
+assert.equal((await call('/link', { token: b, body: { id: bId } })).status, 403)
+
+// live updates
+const heard = []
+const ws = new WebSocket(B.replace('http', 'ws') + '/ws')
+const closed = new Promise((r) => { ws.onclose = (e) => r(e.code) })
+await new Promise((r) => { ws.onopen = r })
+ws.onmessage = (e) => heard.push(e.data)
+ws.send(JSON.stringify({ token: b }))
+const until = async (f) => { for (let i = 0; i < 60; i++) { if (f()) return; await new Promise((r) => setTimeout(r, 50)) } assert.fail('timed out') }
+await until(() => heard.includes('{"t":"ready"}'))
+const ev = await act(admin, 'event.add', { date: today, start: '10:00', end: '11:00', title: 'שיעור' })
+assert.equal(ev.status, 200)
+await until(() => heard.includes('{"t":"changed"}'))
+assert.equal((await call('/state', { token: b })).view.events[0].title, 'שיעור')
+assert.equal((await act(b, 'event.delete', { id: ev.id })).status, 403)
+const bad = new WebSocket(B.replace('http', 'ws') + '/ws')
+await new Promise((r) => { bad.onopen = r })
+const badClosed = new Promise((r) => { bad.onclose = (e) => r(e.code) })
+bad.send('{"token":"nope"}')
+assert.equal(await badClosed, 4001)
+
+// medic privacy through the real API
+await act(b, 'medic.join', { date: today })
+assert.deepEqual((await call('/state', { token: admin })).view.medic[today].who, [bId])
+await act(admin, 'mamash.give', { id: bId })
+assert.equal((await call('/state', { token: admin })).view.medic[today].who, undefined)
+
+// pairing: works once
+const { code } = await call('/pair/new', { token: b, body: {} })
+const paired = (await call('/pair', { body: { code } })).token
+assert.equal((await call('/state', { token: paired })).view.me, bId)
+assert.equal((await call('/pair', { body: { code } })).status, 403)
+for (let i = 0; i < 25; i++) await call('/pair', { body: { code: '000000' } })
+assert.equal((await call('/pair', { body: { code: '000000' } })).status, 429)
+
+assert.ok((await call('/push/key', { token: b })).key.length > 80)
+assert.equal((await call('/push/on', { token: b, body: { subscription: { endpoint: 'https://evil.com', keys: {} } } })).status, 400)
+assert.equal((await call('/act', { token: b, body: [1] })).status, 400)
+
+// taking access away closes everything
+await act(b, 'mamash.give', { id: (await call('/state', { token: admin })).view.me })
+await act(admin, 'member.revoke', { id: bId })
+assert.equal(await closed, 4001)
+assert.equal((await call('/state', { token: b })).status, 401)
+assert.equal((await call('/state', { token: paired })).status, 401)
+console.log('live server: all good')

@@ -1,0 +1,495 @@
+// The rules of ממ״ש קל: what the team's state looks like, who may change what, what each person
+// may see and who gets told. No I/O here: the server (server/worker.ts) runs it for real, and the
+// app runs the same code in the browser for its demo.
+
+export type Id = string
+export type NaatKey = 'pt' | 'nav' | 'range' | 'infosec' | 'education' | 'safety' | 'logistics'
+export type Prefs = { schedule: boolean; tasks: boolean; posts: boolean }
+
+export type Member = { id: Id; name: string; phone: string; admin?: boolean; prefs: Prefs }
+export type Area = { id: Id; name: string }
+export type Event = { id: Id; date: string; start: string; end: string; title: string; place: string; note: string }
+export type Task = {
+  id: Id; title: string; note: string; area: Id | null; naat: NaatKey | null; who: Id[]
+  due: string | null; done: boolean; doneBy: Id | null; doneAt: number | null; by: Id; at: number
+}
+export type Metric = { id: Id; name: string }
+/** values[metric][member][week] */
+export type Values = Record<Id, Record<Id, Record<string, number>>>
+export type Tracker = { id: Id; title: string; kind: 'number' | 'check'; metrics: Metric[]; values: Values }
+export type Post = { id: Id; text: string; by: Id; at: number }
+export type Space = { trackers: Tracker[]; posts: Post[] }
+export type MedicDay = { time: string; who: Id[] }
+
+export type State = {
+  v: 1
+  team: { name: string; courseStart: string; weeks: number }
+  members: Member[]
+  mamash: { id: Id; since: number }
+  history: { id: Id; from: number; to: number }[]
+  naats: Record<NaatKey, Id | null>
+  areas: Area[]
+  events: Event[]
+  tasks: Task[]
+  medic: Record<string, MedicDay>
+  spaces: Record<NaatKey, Space>
+}
+
+/** What one person sees. Names in the medic list reach only the ממ״ש. */
+export type View = Omit<State, 'medic' | 'members'> & {
+  me: Id
+  today: string
+  members: (Omit<Member, 'prefs'> & { prefs?: Prefs })[]
+  medic: Record<string, { time: string; count: number; mine: boolean; who?: Id[] }>
+}
+
+export type Push = { to: Id[]; kind: keyof Prefs | 'always'; title: string; body: string; go: string; tag: string }
+export type Ctx = { now: number; id: () => Id }
+export type Result = { state: State; push: Push[]; schedule: string[]; revoke: Id[]; id?: Id }
+
+export const NAATS: { key: NaatKey; name: string }[] = [
+  { key: 'pt', name: 'א״ג' },
+  { key: 'nav', name: 'ניווטים' },
+  { key: 'range', name: 'רובאות' },
+  { key: 'infosec', name: 'אבטחת מידע' },
+  { key: 'education', name: 'חינוך ופיקוד' },
+  { key: 'safety', name: 'בטיחות' },
+  { key: 'logistics', name: 'לוגיסטיקה' },
+]
+export const naatName = (key: NaatKey) => `נע״ת ${NAATS.find((n) => n.key === key)!.name}`
+export const MEDICAL = 'medical'
+export const TZ = 'Asia/Jerusalem'
+
+export class AppError extends Error {
+  status: number
+  constructor(message: string, status = 400) {
+    super(message)
+    this.status = status
+  }
+}
+const no = (message: string, status = 400): never => { throw new AppError(message, status) }
+const denied = () => no('אין לך הרשאה לפעולה הזאת', 403)
+
+// ---------- Dates ----------
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+/** Date and minutes since midnight on the wall clock in Israel. */
+export function clock(ms: number) {
+  const p: Record<string, string> = {}
+  for (const part of new Intl.DateTimeFormat('en-US', {
+    timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+  }).formatToParts(new Date(ms))) p[part.type] = part.value
+  return { date: `${p.year}-${p.month}-${p.day}`, minutes: Number(p.hour) * 60 + Number(p.minute) }
+}
+export function addDays(date: string, n: number) {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number]
+  const t = new Date(Date.UTC(y, m - 1, d + n))
+  return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`
+}
+export const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000)
+export const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
+export const timeOf = (minutes: number) => { const m = ((minutes % 1440) + 1440) % 1440; return `${pad(Math.floor(m / 60))}:${pad(m % 60)}` }
+/** The course week a date falls in, from 1; kept inside the course. */
+export function weekOf(team: State['team'], date: string) {
+  return Math.min(team.weeks, Math.max(1, Math.floor(daysBetween(team.courseStart, date) / 7) + 1))
+}
+
+// ---------- Reading the schedule ----------
+
+export const byStart = (a: Event, b: Event) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end) || a.id.localeCompare(b.id)
+export const dayEvents = (events: Event[], date: string) => events.filter((e) => e.date === date).sort(byStart)
+/** Minutes from the event's own midnight; an end at or before the start is on the next day. */
+export const endOf = (e: Event) => { const s = minutesOf(e.start), t = minutesOf(e.end); return t <= s ? t + 1440 : t }
+
+export function nowAndNext(events: Event[], date: string, minutes: number) {
+  const late = dayEvents(events, addDays(date, -1)).filter((e) => endOf(e) - 1440 > minutes)
+  const today = dayEvents(events, date)
+  const running = today.filter((e) => minutesOf(e.start) <= minutes && endOf(e) > minutes)
+  const now = running[running.length - 1] ?? late[late.length - 1] ?? null
+  const next = today.find((e) => minutesOf(e.start) > minutes) ?? null
+  const left = now ? endOf(now) - (now.date === date ? 0 : 1440) - minutes : 0
+  return { now, next, left, until: next ? minutesOf(next.start) - minutes : 0 }
+}
+
+// ---------- Who may do what ----------
+
+type Reads = Pick<State, 'mamash' | 'naats'> & { members: { id: Id; admin?: boolean }[] }
+export const isMamash = (s: Reads, id: Id) => s.mamash.id === id
+/** The ממ״ש, and the permanent administrator who can fix things. */
+export const isManager = (s: Reads, id: Id) => isMamash(s, id) || !!s.members.find((m) => m.id === id)?.admin
+export const runsNaat = (s: Reads, id: Id, key: NaatKey) => s.naats[key] === id || isManager(s, id)
+export const canEditTask = (s: Reads, id: Id, t: { naat: NaatKey | null }) => isManager(s, id) || (!!t.naat && s.naats[t.naat] === id)
+export const canTick = (s: Reads, id: Id, t: Pick<Task, 'naat' | 'who'>) => canEditTask(s, id, t) || t.who.length === 0 || t.who.includes(id)
+
+// ---------- Cleaning input ----------
+
+function text(value: unknown, max: number, what?: string) {
+  const s = String(value ?? '').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim()
+  if (!s && what) no(`חסר ${what}`)
+  if (s.length > max) no(`הטקסט ארוך מדי (עד ${max} תווים)`)
+  return s
+}
+function isDate(value: unknown): value is string {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && addDays(value, 0) === value
+}
+const date = (value: unknown) => (isDate(value) ? value : no('התאריך לא תקין'))
+const time = (value: unknown) => (typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : no('השעה לא תקינה'))
+
+/** An Israeli mobile or any international number, as WhatsApp wants it: digits with the country code. */
+export function phone(value: unknown) {
+  let d = String(value ?? '').replace(/[^\d+]/g, '')
+  if (d.startsWith('+')) d = d.slice(1)
+  else if (d.startsWith('00')) d = d.slice(2)
+  else if (d.startsWith('0')) d = `972${d.slice(1)}`
+  d = d.replace(/\D/g, '').replace(/^9720/, '972')
+  if (d.startsWith('972') ? !/^9725\d{8}$/.test(d) : !/^\d{8,15}$/.test(d)) no('מספר הטלפון לא תקין. לדוגמה: 050-1234567')
+  return d
+}
+export const showPhone = (d: string) => (/^9725\d{8}$/.test(d) ? `0${d.slice(3, 5)}-${d.slice(5, 8)}-${d.slice(8)}` : `+${d}`)
+
+const PREFS: Prefs = { schedule: true, tasks: true, posts: true }
+
+// ---------- State ----------
+
+export function create(input: { name: unknown; phone: unknown; courseStart: unknown; weeks: unknown }, ctx: Ctx): State {
+  const me = ctx.id()
+  const space = (): Space => ({ trackers: [], posts: [] })
+  const spaces = Object.fromEntries(NAATS.map((n) => [n.key, space()])) as State['spaces']
+  spaces.pt.trackers.push({
+    id: ctx.id(), title: 'כוח', kind: 'number', values: {},
+    metrics: ['מתח', 'מקבילים', 'טראפ בר'].map((name) => ({ id: ctx.id(), name })),
+  })
+  return {
+    v: 1,
+    team: { name: 'צוות 5', courseStart: date(input.courseStart), weeks: weeks(input.weeks) },
+    members: [{ id: me, name: text(input.name, 40, 'שם'), phone: phone(input.phone), admin: true, prefs: { ...PREFS } }],
+    mamash: { id: me, since: ctx.now },
+    history: [],
+    naats: Object.fromEntries(NAATS.map((n) => [n.key, null])) as State['naats'],
+    areas: [
+      { id: MEDICAL, name: 'רפואה' },
+      { id: 'logistics', name: 'לוגיסטיקה' },
+      { id: 'education', name: 'חינוך ופיקוד' },
+      { id: 'general', name: 'מטלות' },
+    ],
+    events: [], tasks: [], medic: {}, spaces,
+  }
+}
+function weeks(value: unknown) {
+  const n = Number(value)
+  return Number.isInteger(n) && n >= 1 && n <= 52 ? n : no('מספר השבועות צריך להיות בין 1 ל־52')
+}
+
+export function view(s: State, me: Id, now: number): View {
+  const { date: today } = clock(now)
+  const medic: View['medic'] = {}
+  for (const [day, m] of Object.entries(s.medic)) {
+    if (day < today) continue
+    medic[day] = { time: m.time, count: m.who.length, mine: m.who.includes(me), ...(isMamash(s, me) && { who: m.who }) }
+  }
+  return { ...s, me, today, medic, members: s.members.map(({ prefs, ...m }) => (m.id === me ? { ...m, prefs } : m)) }
+}
+
+export type Action = { type: string; [key: string]: unknown }
+const LIMITS = { members: 60, events: 4000, tasks: 1500, areas: 20, trackers: 12, metrics: 12, posts: 100 }
+
+/** Runs one action for one person. Returns a new state; the one passed in is never changed. */
+export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
+  const s: State = structuredClone(before)
+  const out: Result = { state: s, push: [], schedule: [], revoke: [] }
+  const actor = s.members.find((m) => m.id === me) ?? no('הגישה שלך בוטלה', 401)
+  const { date: today } = clock(ctx.now)
+  for (const day of Object.keys(s.medic)) if (day < today) delete s.medic[day]
+
+  const manager = () => { if (!isManager(s, me)) denied() }
+  const member = (id: unknown) => s.members.find((m) => m.id === id) ?? no('האדם לא נמצא בצוות', 404)
+  const everyone = () => s.members.map((m) => m.id).filter((id) => id !== me)
+  const naatKey = (key: unknown) => NAATS.find((n) => n.key === key)?.key ?? no('הנע״ת לא קיים', 404)
+  const space = (key: unknown) => { const k = naatKey(key); if (!runsNaat(s, me, k)) denied(); return s.spaces[k] }
+  const tracker = (key: unknown, id: unknown) => space(key).trackers.find((t) => t.id === id) ?? no('הטבלה לא נמצאה', 404)
+  const task = (id: unknown) => s.tasks.find((t) => t.id === id) ?? no('המשימה כבר לא קיימת', 404)
+  const event = (id: unknown) => s.events.find((e) => e.id === id) ?? no('הפעילות כבר לא קיימת בלוז', 404)
+  const full = (list: unknown[], key: keyof typeof LIMITS) => { if (list.length >= LIMITS[key]) no('הגעתם למספר המרבי') }
+
+  const eventFields = () => ({
+    date: date(a.date), start: time(a.start), end: time(a.end), title: text(a.title, 80, 'שם לפעילות'), place: text(a.place, 60), note: text(a.note, 500),
+  })
+  const taskFields = () => {
+    const area = a.area ? (s.areas.find((x) => x.id === a.area)?.id ?? no('התחום לא קיים', 404)) : null
+    const who = Array.isArray(a.who) ? [...new Set(a.who.map((id) => member(id).id))] : []
+    return { title: text(a.title, 120, 'שם למשימה'), note: text(a.note, 1000), area, naat: a.naat ? naatKey(a.naat) : null, who, due: a.due ? date(a.due) : null }
+  }
+  const dueText = (t: Task) => (t.due ? ` · עד ${t.due === today ? 'היום' : t.due === addDays(today, 1) ? 'מחר' : `${Number(t.due.slice(8))}.${Number(t.due.slice(5, 7))}`}` : '')
+  const tellTask = (t: Task, to: Id[]) => {
+    const list = to.filter((id) => id !== me)
+    if (list.length) out.push.push({ to: list, kind: 'tasks', title: 'משימה חדשה', body: t.title + dueText(t), go: 'tasks', tag: `task-${t.id}` })
+  }
+
+  switch (a.type) {
+    // ----- schedule -----
+    case 'event.add': {
+      manager(); full(s.events, 'events')
+      const e = { id: ctx.id(), ...eventFields() }
+      s.events.push(e); out.schedule.push(e.date); out.id = e.id
+      break
+    }
+    case 'event.update': {
+      manager()
+      const e = event(a.id)
+      out.schedule.push(e.date)
+      Object.assign(e, eventFields()); out.schedule.push(e.date)
+      break
+    }
+    case 'event.delete': {
+      manager()
+      const e = event(a.id)
+      s.events = s.events.filter((x) => x !== e); out.schedule.push(e.date)
+      break
+    }
+    case 'event.shift': {
+      // Moves one event and everything after it that day.
+      manager()
+      const from = event(a.id)
+      const by = Number(a.minutes)
+      if (!Number.isInteger(by) || by === 0 || Math.abs(by) > 720) no('מספר הדקות לא תקין')
+      const list = dayEvents(s.events, from.date).filter((e) => e.start >= from.start)
+      if (list.some((e) => minutesOf(e.start) + by >= 1440)) no('חלק מהלוז יעבור את חצות. אפשר לדחות בפחות דקות')
+      if (list.some((e) => minutesOf(e.start) + by < 0)) no('חלק מהלוז יתחיל לפני חצות. אפשר להקדים בפחות דקות')
+      for (const e of list) { e.end = timeOf(minutesOf(e.end) + by); e.start = timeOf(minutesOf(e.start) + by) }
+      out.schedule.push(from.date)
+      break
+    }
+    case 'event.copy': {
+      manager()
+      const to = date(a.to), list = dayEvents(s.events, date(a.from))
+      if (a.from === a.to) no('בחרו יום אחר')
+      if (!list.length) no('אין מה להעתיק: היום שבחרתם ריק')
+      if (s.events.length + list.length > LIMITS.events) no('הגעתם למספר המרבי')
+      for (const e of list) s.events.push({ ...e, id: ctx.id(), date: to })
+      out.schedule.push(to)
+      break
+    }
+
+    // ----- tasks -----
+    case 'task.add': {
+      full(s.tasks, 'tasks')
+      const t: Task = { id: ctx.id(), ...taskFields(), done: false, doneBy: null, doneAt: null, by: me, at: ctx.now }
+      if (!canEditTask(s, me, t)) denied()
+      s.tasks.push(t); out.id = t.id
+      tellTask(t, t.who.length ? t.who : everyone())
+      break
+    }
+    case 'task.update': {
+      const t = task(a.id)
+      if (!canEditTask(s, me, t)) denied()
+      const had = new Set(t.who), open = had.size === 0
+      const next = taskFields()
+      if (!canEditTask(s, me, next)) denied()
+      Object.assign(t, next)
+      if (!t.done && !open) tellTask(t, t.who.filter((id) => !had.has(id)))
+      break
+    }
+    case 'task.tick': {
+      const t = task(a.id)
+      if (!canTick(s, me, t)) denied()
+      t.done = a.done === true
+      t.doneBy = t.done ? me : null
+      t.doneAt = t.done ? ctx.now : null
+      break
+    }
+    case 'task.delete': {
+      const t = task(a.id)
+      if (!canEditTask(s, me, t)) denied()
+      s.tasks = s.tasks.filter((x) => x !== t)
+      break
+    }
+    case 'area.add': {
+      manager(); full(s.areas, 'areas')
+      const name = text(a.name, 30, 'שם לתחום')
+      if (s.areas.some((x) => x.name === name)) no('כבר יש תחום בשם הזה')
+      const area = { id: ctx.id(), name }
+      s.areas.push(area); out.id = area.id
+      break
+    }
+    case 'area.delete': {
+      manager()
+      if (a.id === MEDICAL) no('אי אפשר למחוק את תחום הרפואה: מסדר החובש נמצא בו')
+      if (!s.areas.some((x) => x.id === a.id)) no('התחום לא קיים', 404)
+      s.areas = s.areas.filter((x) => x.id !== a.id)
+      for (const t of s.tasks) if (t.area === a.id) t.area = null
+      break
+    }
+
+    // ----- medic parade -----
+    case 'medic.join':
+    case 'medic.leave': {
+      const day = date(a.date)
+      if (day < today || day > addDays(today, 7)) no('אפשר להירשם מהיום ועד שבוע קדימה')
+      const m = (s.medic[day] ??= { time: '', who: [] })
+      const had = m.who.includes(me)
+      m.who = m.who.filter((id) => id !== me)
+      if (a.type === 'medic.join') {
+        m.who.push(me)
+        // No name in the notification: it shows on a locked phone.
+        if (!had && s.mamash.id !== me) out.push.push({ to: [s.mamash.id], kind: 'always', title: 'מסדר חובש', body: m.who.length === 1 ? 'יש נרשם אחד' : `יש ${m.who.length} נרשמים`, go: 'medic', tag: `medic-${day}` })
+      }
+      break
+    }
+    case 'medic.time': {
+      manager()
+      const day = date(a.date)
+      if (day < today) no('היום הזה כבר עבר')
+      ;(s.medic[day] ??= { time: '', who: [] }).time = a.time ? time(a.time) : ''
+      break
+    }
+
+    // ----- people -----
+    case 'member.add': {
+      manager(); full(s.members, 'members')
+      const m: Member = { id: ctx.id(), name: text(a.name, 40, 'שם'), phone: phone(a.phone), prefs: { ...PREFS } }
+      if (s.members.some((x) => x.phone === m.phone)) no('כבר יש בצוות אדם עם המספר הזה')
+      s.members.push(m); out.id = m.id
+      break
+    }
+    case 'member.update': {
+      const m = member(a.id)
+      if (m.id !== me) { manager(); if (m.admin) denied() }
+      const next = phone(a.phone)
+      if (s.members.some((x) => x !== m && x.phone === next)) no('כבר יש בצוות אדם עם המספר הזה')
+      m.name = text(a.name, 40, 'שם'); m.phone = next
+      break
+    }
+    case 'member.remove': {
+      manager()
+      const m = member(a.id)
+      if (m.admin) no('אי אפשר להסיר את מנהל האפליקציה')
+      if (isMamash(s, m.id)) no('קודם מעבירים את תפקיד הממ״ש לאדם אחר')
+      s.members = s.members.filter((x) => x !== m)
+      for (const n of NAATS) if (s.naats[n.key] === m.id) s.naats[n.key] = null
+      // A task that was only theirs goes back to the ממ״ש instead of opening to everyone.
+      for (const t of s.tasks) if (t.who.includes(m.id)) { t.who = t.who.filter((id) => id !== m.id); if (!t.who.length) t.who = [s.mamash.id] }
+      for (const d of Object.values(s.medic)) d.who = d.who.filter((id) => id !== m.id)
+      for (const n of NAATS) for (const t of s.spaces[n.key].trackers) for (const v of Object.values(t.values)) delete v[m.id]
+      out.revoke.push(m.id)
+      break
+    }
+    case 'member.revoke': {
+      manager()
+      const m = member(a.id)
+      if (m.admin) denied()
+      out.revoke.push(m.id)
+      break
+    }
+    case 'prefs.set': {
+      for (const key of ['schedule', 'tasks', 'posts'] as const) if (typeof a[key] === 'boolean') actor.prefs[key] = a[key] as boolean
+      break
+    }
+    case 'mamash.give': {
+      manager()
+      const m = member(a.id)
+      if (isMamash(s, m.id)) no(`${m.name} כבר הממ״ש`)
+      s.history.push({ id: s.mamash.id, from: s.mamash.since, to: ctx.now })
+      s.mamash = { id: m.id, since: ctx.now }
+      out.push.push({ to: s.members.map((x) => x.id).filter((id) => id !== me && id !== m.id), kind: 'always', title: 'ממ״ש חדש לצוות', body: `הממ״ש מעכשיו: ${m.name}`, go: 'team', tag: 'mamash' })
+      if (m.id !== me) out.push.push({ to: [m.id], kind: 'always', title: 'התפקיד אצלך', body: 'מעכשיו הלוז והמשימות של הצוות בניהולך', go: 'schedule', tag: 'mamash' })
+      break
+    }
+    case 'naat.assign': {
+      manager()
+      const key = naatKey(a.key), id = a.id ? member(a.id).id : null
+      if (s.naats[key] === id) break
+      s.naats[key] = id
+      if (id && id !== me) out.push.push({ to: [id], kind: 'always', title: 'נע״ת חדש אצלך', body: naatName(key), go: `naat-${key}`, tag: `naat-${key}` })
+      break
+    }
+    case 'team.update': {
+      manager()
+      s.team.courseStart = date(a.courseStart); s.team.weeks = weeks(a.weeks)
+      break
+    }
+
+    // ----- a נע״ת's own place -----
+    case 'post.add': {
+      const list = space(a.key).posts, key = naatKey(a.key)
+      const p: Post = { id: ctx.id(), text: text(a.text, 1000, 'טקסט'), by: me, at: ctx.now }
+      list.unshift(p); list.splice(LIMITS.posts); out.id = p.id
+      out.push.push({ to: everyone(), kind: 'posts', title: naatName(key), body: p.text.length > 140 ? `${p.text.slice(0, 139)}…` : p.text, go: `naat-${key}`, tag: `post-${p.id}` })
+      break
+    }
+    case 'post.delete': {
+      const sp = space(a.key)
+      if (!sp.posts.some((p) => p.id === a.id)) no('העדכון כבר לא קיים', 404)
+      sp.posts = sp.posts.filter((p) => p.id !== a.id)
+      break
+    }
+    case 'tracker.add': {
+      const list = space(a.key).trackers
+      full(list, 'trackers')
+      const names = (Array.isArray(a.metrics) ? a.metrics : []).map((n) => text(n, 24)).filter(Boolean)
+      if (!names.length) no('צריך לפחות עמודת מעקב אחת')
+      if (names.length > LIMITS.metrics) no(`אפשר עד ${LIMITS.metrics} עמודות`)
+      if (new Set(names).size !== names.length) no('יש שתי עמודות באותו שם')
+      const t: Tracker = { id: ctx.id(), title: text(a.title, 40, 'שם לטבלה'), kind: a.kind === 'check' ? 'check' : 'number', metrics: names.map((name) => ({ id: ctx.id(), name })), values: {} }
+      list.push(t); out.id = t.id
+      break
+    }
+    case 'tracker.delete': {
+      const t = tracker(a.key, a.id), sp = space(a.key)
+      sp.trackers = sp.trackers.filter((x) => x !== t)
+      break
+    }
+    case 'metric.add': {
+      const t = tracker(a.key, a.id)
+      full(t.metrics, 'metrics')
+      const name = text(a.name, 24, 'שם')
+      if (t.metrics.some((m) => m.name === name)) no('כבר יש עמודה בשם הזה')
+      const m = { id: ctx.id(), name }
+      t.metrics.push(m); out.id = m.id
+      break
+    }
+    case 'metric.delete': {
+      const t = tracker(a.key, a.id)
+      if (t.metrics.length === 1) no('זו העמודה האחרונה. אפשר למחוק את כל הטבלה')
+      t.metrics = t.metrics.filter((m) => m.id !== a.metric)
+      delete t.values[String(a.metric)]
+      break
+    }
+    case 'tracker.set': {
+      const t = tracker(a.key, a.id)
+      const metric = t.metrics.find((m) => m.id === a.metric)?.id ?? no('העמודה לא נמצאה', 404)
+      const who = member(a.member).id, week = Number(a.week)
+      if (!Number.isInteger(week) || week < 1 || week > s.team.weeks) no('השבוע לא תקין')
+      const row = ((t.values[metric] ??= {})[who] ??= {})
+      if (a.value === null || a.value === undefined || a.value === '') delete row[week]
+      else {
+        const n = Number(a.value)
+        if (!Number.isFinite(n) || n < 0 || n > 99999) no('הערך לא תקין')
+        row[week] = t.kind === 'check' ? (n ? 1 : 0) : Math.round(n * 100) / 100
+        if (t.kind === 'check' && !row[week]) delete row[week]
+      }
+      break
+    }
+    default: no('פעולה לא מוכרת')
+  }
+  return out
+}
+
+/** One notification for a burst of schedule edits. Null when only past days changed. */
+export function schedulePush(s: State, dates: string[], by: Id[], now: number): Push | null {
+  const { date: today, minutes } = clock(now)
+  const days = [...new Set(dates)].filter((d) => d >= today).sort()
+  if (!days.length) return null
+  const names = days.map((d) => (d === today ? 'היום' : d === addDays(today, 1) ? 'מחר' : `${Number(d.slice(8))}.${Number(d.slice(5, 7))}`))
+  let body = `השתנה הלוז של ${names.slice(0, 3).join(', ')}`
+  if (days[0] === today) {
+    const { next } = nowAndNext(s.events, today, minutes)
+    if (next) body += `\nהבא בתור: ${next.start} ${next.title}`
+  }
+  // Alone, an editor needs no news of their own edit; two editors do of each other's.
+  const skip = by.length === 1 ? by[0] : null
+  const to = s.members.map((m) => m.id).filter((id) => id !== skip)
+  return to.length ? { to, kind: 'schedule', title: 'הלוז עודכן', body, go: `schedule-${days[0]}`, tag: 'schedule' } : null
+}
+
+export const wants = (s: State, id: Id, kind: Push['kind']) => kind === 'always' || !!s.members.find((m) => m.id === id)?.prefs[kind]

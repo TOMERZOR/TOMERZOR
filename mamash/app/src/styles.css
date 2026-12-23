@@ -1,0 +1,123 @@
+@import 'tailwindcss';
+
+/* Rubik (SIL Open Font License) travels with the app: the same letters on every phone, and offline. */
+@font-face {
+  font-family: 'Rubik'; font-weight: 300 900; font-style: normal; font-display: swap;
+  src: url('@fontsource-variable/rubik/files/rubik-hebrew-wght-normal.woff2') format('woff2');
+  unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F;
+}
+@font-face {
+  font-family: 'Rubik'; font-weight: 300 900; font-style: normal; font-display: swap;
+  src: url('@fontsource-variable/rubik/files/rubik-latin-wght-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-200B, U+2011-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+@theme inline {
+  --font-sans: 'Rubik', -apple-system, system-ui, sans-serif;
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-green: var(--green);
+  --color-leaf: var(--leaf);
+  --color-tint: var(--tint);
+  --color-alarm: var(--alarm);
+}
+:root {
+  color-scheme: light;
+  --bg: #ece8e3;
+  --panel: #fbf9f6;
+  --ink: #141713;
+  --soft: #5d6259;
+  --line: rgb(20 23 19 / 0.1);
+  --green: #1f7f38;
+  --leaf: #1a6e30;
+  --tint: #dcebdd;
+  --alarm: #b3261e;
+  --ray: #2a8f41;
+  --edge: #111411;
+  --glass-surface: var(--panel);
+}
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0f120f;
+  --panel: #1a1e1a;
+  --ink: #f2f4ef;
+  --soft: #a4aba0;
+  --line: rgb(255 255 255 / 0.11);
+  --green: #23843c;
+  --leaf: #6fd088;
+  --tint: #1d3423;
+  --alarm: #ff8a80;
+  --ray: #1b5a2b;
+  --edge: #35a04d;
+}
+
+@layer base {
+  html { background: var(--bg); -webkit-text-size-adjust: 100%; }
+  body { min-height: 100dvh; color: var(--ink); font-family: var(--font-sans); font-size: 16px; line-height: 1.45; -webkit-font-smoothing: antialiased; overflow-x: clip; }
+  button, a, summary, label { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+  input, textarea, select { font-size: 16px; }
+  h1, h2, h3 { text-wrap: balance; }
+}
+
+@utility field {
+  width: 100%;
+  min-height: 48px;
+  padding: 11px 16px;
+  border-radius: 16px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  outline: none;
+  appearance: none;
+  text-align: start;
+  &::placeholder { color: inherit; opacity: 0.5; }
+  &:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
+}
+/* Every plain thing that is pressed gives a little. */
+@utility press {
+  transition: scale 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.2s, color 0.2s, opacity 0.2s;
+  &:active:not(:disabled) { scale: 0.97; }
+}
+/* The team's own surface: the black-to-green of the painted wings, with their heavy black line. */
+@utility brand {
+  background: linear-gradient(200deg, #0b120c 0%, #12401c 30%, #1f7f38 100%);
+  box-shadow: inset 0 0 0 var(--edge-width, 3px) var(--edge);
+  color: #fff;
+}
+@utility panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+}
+
+/* On the dark page the emblem's black line would sink: a thin light one goes around it. */
+[data-theme='dark'] .emblem { --o: #ece8e3; filter: drop-shadow(1px 0 0 var(--o)) drop-shadow(-1px 0 0 var(--o)) drop-shadow(0 1px 0 var(--o)) drop-shadow(0 -1px 0 var(--o)); }
+[data-theme='dark'] { --edge-width: 2px; }
+
+/* The page of a tab arrives; what is in it is already in place. */
+.arrive { animation: arrive 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.arrive[data-from='deep'] { --x: -22px; --y: 0; }
+.arrive[data-from='back'] { --x: 22px; --y: 0; }
+@keyframes arrive { from { opacity: 0; translate: var(--x, 0) var(--y, 10px); } }
+
+/* Opens to the height of what is inside. */
+.fold { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.32s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.22s; }
+.fold > * { min-height: 0; overflow: hidden; visibility: hidden; transition: visibility 0.32s; }
+.fold[data-open='true'] { grid-template-rows: 1fr; opacity: 1; }
+.fold[data-open='true'] > * { visibility: visible; }
+
+.found { animation: found 1.8s ease-out; }
+@keyframes found { 0%, 45% { background-color: var(--tint); } }
+
+.tidy-scroll { scrollbar-width: none; }
+.tidy-scroll::-webkit-scrollbar { display: none; }
+.hidden-label label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+@media (prefers-reduced-motion: reduce) {
+  .arrive, .found { animation: none; }
+  .fold, .fold > * { transition: none; }
+}

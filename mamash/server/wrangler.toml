@@ -1,0 +1,16 @@
+# ממ״ש קל server. Deploy with .github/workflows/mamash-api.yml or `npx wrangler deploy` from here.
+name = "mamash-api"
+main = "worker.ts"
+compatibility_date = "2026-10-01"
+
+[vars]
+# SHA-256 of the key in the one-time setup link. The key itself is not in this repository.
+SETUP_HASH = "W99dCK1SfPeP4vWZnOKeTO1xmCYI65-sq1DjBhmpZqw"
+
+[[durable_objects.bindings]]
+name = "TEAM"
+class_name = "Team"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Team"]

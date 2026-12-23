@@ -194,21 +194,21 @@ export function view(s: State, me: Id, now: number): View {
 /** What the sign-up page may know before anyone has signed up: which נע״תים are still free. No names. */
 export const freeNaats = (s: State) => NAATS.filter((n) => !s.naats[n.key]).map((n) => n.key)
 
-/** Someone signs up by the team's link: their name, phone and the נע״תים that are theirs. */
-export function join(before: State, input: { name: unknown; phone: unknown; naats?: unknown }, ctx: Ctx): Result {
+/** Someone signs up by the team's link: their name, phone and the one נע״ת that is theirs, if any. */
+export function join(before: State, input: { name: unknown; phone: unknown; naat?: unknown }, ctx: Ctx): Result {
   const s: State = structuredClone(before)
   if (s.members.length >= LIMITS.members) no('הצוות מלא. דברו עם הממ״ש')
   const m: Member = { id: ctx.id(), name: text(input.name, 40, 'שם'), phone: phone(input.phone), prefs: { ...PREFS } }
   // Never lets the link's holder in as someone who is already there.
   if (s.members.some((x) => x.phone === m.phone)) no('המספר הזה כבר רשום בצוות. בקשו מהממ״ש קישור אישי', 409)
-  const keys = [...new Set(Array.isArray(input.naats) ? input.naats : [])].map((key) => NAATS.find((n) => n.key === key)?.key ?? no('הנע״ת לא קיים', 404))
-  for (const key of keys) {
+  const key = input.naat ? (NAATS.find((n) => n.key === input.naat)?.key ?? no('הנע״ת לא קיים', 404)) : null
+  if (key) {
     if (s.naats[key]) no(`${naatName(key)} כבר תפוס. אפשר לבחור אחר, או לדבר עם הממ״ש`, 409)
     s.naats[key] = m.id
   }
   s.members.push(m)
   const leaders = [...new Set([s.mamash.id, ...s.members.filter((x) => x.admin).map((x) => x.id)])]
-  const push: Push[] = [{ to: leaders, kind: 'always', title: 'הצטרפות לצוות', body: [m.name, ...keys.map(naatName)].join(' · '), go: 'team', tag: `join-${m.id}` }]
+  const push: Push[] = [{ to: leaders, kind: 'always', title: 'הצטרפות לצוות', body: key ? `${m.name} · ${naatName(key)}` : m.name, go: 'team', tag: `join-${m.id}` }]
   return { state: s, push, schedule: [], revoke: [], id: m.id }
 }
 
@@ -420,6 +420,8 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       manager()
       const key = naatKey(a.key), id = a.id ? member(a.id).id : null
       if (s.naats[key] === id) break
+      // One נע״ת for each person: a new one takes the place of the one they had.
+      if (id) for (const n of NAATS) if (s.naats[n.key] === id) s.naats[n.key] = null
       s.naats[key] = id
       if (id && id !== me) out.push.push({ to: [id], kind: 'always', title: 'נע״ת חדש אצלך', body: naatName(key), go: `naat-${key}`, tag: `naat-${key}` })
       break

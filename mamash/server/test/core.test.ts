@@ -196,14 +196,26 @@ test('signing up by the team link', () => {
   const { s, admin, a, b } = team()
   const taken = run(s, a, 'naat.assign', { key: 'pt', id: b }).state
   assert.ok(!freeNaats(taken).includes('pt') && freeNaats(taken).includes('nav'))
-  const r = join(taken, { name: ' דנה ', phone: '050-9999999', naats: ['nav', 'safety', 'nav'] }, ctx())
+  const r = join(taken, { name: ' דנה ', phone: '050-9999999', naat: 'nav' }, ctx())
   assert.equal(r.state.members.at(-1)!.name, 'דנה')
   assert.equal(r.state.members.at(-1)!.admin, undefined)
-  assert.deepEqual([r.state.naats.nav, r.state.naats.safety], [r.id, r.id])
+  assert.deepEqual([r.state.naats.nav, r.state.naats.safety], [r.id, null])
   assert.deepEqual(new Set(r.push[0]!.to), new Set([a, admin]))
   assert.equal(join(taken, { name: 'נועה', phone: '0509999998' }, ctx()).push[0]!.body, 'נועה')
   fails(() => join(taken, { name: 'מתחזה', phone: '0500000001' }, ctx()), 409)
-  fails(() => join(taken, { name: 'רוני', phone: '0509999997', naats: ['pt'] }, ctx()), 409)
+  fails(() => join(taken, { name: 'רוני', phone: '0509999997', naat: 'pt' }, ctx()), 409)
   fails(() => join(taken, { name: '', phone: '0509999997' }, ctx()), 400)
-  fails(() => join(taken, { name: 'רוני', phone: '0509999997', naats: ['x'] }, ctx()), 404)
+  fails(() => join(taken, { name: 'רוני', phone: '0509999997', naat: 'x' }, ctx()), 404)
+})
+
+test('one נע״ת for each person', () => {
+  const { s, a, b, c } = team()
+  let next = run(s, a, 'naat.assign', { key: 'pt', id: b }).state
+  next = run(next, a, 'naat.assign', { key: 'nav', id: b }).state
+  assert.deepEqual([next.naats.pt, next.naats.nav], [null, b])
+  next = run(next, a, 'naat.assign', { key: 'nav', id: c }).state
+  assert.deepEqual(Object.values(next.naats).filter(Boolean), [c])
+  // Someone who had two from before keeps only the one given now.
+  next = run({ ...next, naats: { ...next.naats, pt: b, safety: b } }, a, 'naat.assign', { key: 'range', id: b }).state
+  assert.deepEqual([next.naats.pt, next.naats.safety, next.naats.range], [null, null, b])
 })

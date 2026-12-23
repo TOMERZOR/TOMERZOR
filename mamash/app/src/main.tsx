@@ -182,11 +182,11 @@ function Enter({ message, onToken }: { message: string; onToken: (token: string)
 /** Signing up by the link the ממ״ש sent to the whole team. */
 function Join({ joinKey, onToken, onClosed }: { joinKey: string; onToken: (token: string) => void; onClosed: (why: string) => void }) {
   const [free, setFree] = useState<NaatKey[] | null>(null)
-  const [mine, setMine] = useState<NaatKey[]>([])
+  const [mine, setMine] = useState<NaatKey | null>(null)
   const [problem, setProblem] = useState('')
   const look = useCallback(async () => {
     setProblem('')
-    try { const next = await joinInfo(joinKey); setFree(next); setMine((old) => old.filter((k) => next.includes(k))) } catch (e) { if (e instanceof Refused) onClosed(e.message); else setProblem(messageOf(e)) }
+    try { const next = await joinInfo(joinKey); setFree(next); setMine((old) => (old && next.includes(old) ? old : null)) } catch (e) { if (e instanceof Refused) onClosed(e.message); else setProblem(messageOf(e)) }
   }, [joinKey, onClosed])
   useEffect(() => { void look() }, [look])
   if (!free) {
@@ -199,7 +199,7 @@ function Join({ joinKey, onToken, onClosed }: { joinKey: string; onToken: (token
   return (
     <Gate title="הרשמה לצוות" body="ממלאים פעם אחת, ורואים את הלוז, המשימות והצוות.">
       <GateForm label="הרשמה" run={async (f) => {
-        try { onToken(await join({ key: joinKey, name: f.get('name'), phone: f.get('phone'), naats: mine })) }
+        try { onToken(await join({ key: joinKey, name: f.get('name'), phone: f.get('phone'), naat: mine })) }
         catch (e) { if (e instanceof Refused) void look(); throw e } // someone may have just taken that נע״ת
       }}>
         <Input label="שם מלא" name="name" required maxLength={40} autoComplete="name" />
@@ -207,8 +207,8 @@ function Join({ joinKey, onToken, onClosed }: { joinKey: string; onToken: (token
         <fieldset>
           <legend className="mb-1.5 px-1 text-[14px] font-medium">איזה נע״ת אתם?</legend>
           <div className="flex flex-wrap gap-2">
-            <Chip on={!mine.length} onClick={() => setMine([])}>אין לי נע״ת</Chip>
-            {NAATS.map((n) => <Chip key={n.key} on={mine.includes(n.key)} disabled={!free.includes(n.key)} onClick={() => setMine(mine.includes(n.key) ? mine.filter((k) => k !== n.key) : [...mine, n.key])}>{n.name}{!free.includes(n.key) && <span className="text-[13px]">(תפוס)</span>}</Chip>)}
+            <Chip on={!mine} onClick={() => setMine(null)}>אין לי נע״ת</Chip>
+            {NAATS.map((n) => <Chip key={n.key} on={mine === n.key} disabled={!free.includes(n.key)} onClick={() => setMine(n.key)}>{n.name}{!free.includes(n.key) && <span className="text-[13px]">(תפוס)</span>}</Chip>)}
           </div>
         </fieldset>
       </GateForm>

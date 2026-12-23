@@ -45,6 +45,7 @@ export function NaatSpace({ naat, onBack }: { naat: NaatKey; onBack: () => void 
   const [form, setForm] = useState<{ task: Task | null; key: number } | null>(null)
   const runs = runsNaat(v, v.me, naat)
   const holder = person(v.naats[naat])
+  const others = (id: string) => NAATS.filter((n) => n.key !== naat && v.naats[n.key] === id).map((n) => n.name).join(', ')
   const edit = (task: Task | null) => { setForm({ task, key: Date.now() }); setOpen('task') }
   const add = { tables: ['טבלה חדשה', () => setOpen('table')], tasks: ['משימה חדשה', () => edit(null)], posts: ['עדכון חדש', () => setOpen('post')] } as const
   return (
@@ -76,9 +77,9 @@ export function NaatSpace({ naat, onBack }: { naat: NaatKey; onBack: () => void 
       <NewTable open={open === 'table'} onClose={() => setOpen(null)} naat={naat} />
       <NewPost open={open === 'post'} onClose={() => setOpen(null)} naat={naat} />
       {form && <TaskForm key={form.key} open={open === 'task'} onClose={() => setOpen(null)} task={form.task} naat={naat} />}
-      <Sheet open={open === 'assign'} onClose={() => setOpen(null)} title={`מי ${naatName(naat)}?`}>
+      <Sheet open={open === 'assign'} onClose={() => setOpen(null)} title={`מי ${naatName(naat)}?`} description="לכל אחד נע״ת אחד. מי שכבר יש לו נע״ת יעבור לזה.">
         <div className="flex flex-wrap gap-2">
-          {v.members.map((m) => <Chip key={m.id} on={holder?.id === m.id} onClick={() => { setOpen(null); void tryAct('naat.assign', { key: naat, id: m.id }) }}>{m.name}</Chip>)}
+          {v.members.map((m) => <Chip key={m.id} on={holder?.id === m.id} onClick={() => { setOpen(null); void tryAct('naat.assign', { key: naat, id: m.id }) }}>{m.name}{others(m.id) && <span className="text-[13px] opacity-65">({others(m.id)})</span>}</Chip>)}
           {holder && <Chip on={false} onClick={() => { setOpen(null); void tryAct('naat.assign', { key: naat, id: null }) }}>בלי אחראי</Chip>}
         </div>
       </Sheet>

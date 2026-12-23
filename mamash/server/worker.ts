@@ -7,7 +7,7 @@
 //   POST /setup       { key, name, phone, courseStart, weeks } -> { token }   once, with the setup key
 //   POST /pair        { code } -> { token }       the one-time code that moves a person to their Home Screen app
 //   POST /join/info   { key } -> { free }         the נע״תים still free, for someone holding the team's sign-up link
-//   POST /join        { key, name, phone, naats } -> { token }   signs up
+//   POST /join        { key, name, phone, naat } -> { token }   signs up
 //   GET  /ws          WebSocket; the first message is { token }, then { t: 'changed' } on every change
 //  with Authorization: Bearer <token>:
 //   GET  /state       what this person may see

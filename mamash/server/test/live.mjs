@@ -24,7 +24,7 @@ const { key } = await call('/invite', { token: admin, body: {} })
 assert.equal((await call('/invite', { token: admin, body: {} })).key, key)
 assert.equal((await call('/join/info', { body: { key: 'nope' } })).status, 403)
 assert.equal((await call('/join/info', { body: { key } })).free.length, 7)
-const joiner = await call('/join', { body: { key, name: 'נרשמת', phone: '0500000003', naats: ['nav'] } })
+const joiner = await call('/join', { body: { key, name: 'נרשמת', phone: '0500000003', naat: 'nav' } })
 const seen = (await call('/state', { token: joiner.token })).view
 assert.equal(seen.naats.nav, seen.me)
 assert.equal((await call('/join', { body: { key, name: 'מתחזה', phone: '0500000001' } })).status, 409)

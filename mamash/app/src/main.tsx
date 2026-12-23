@@ -1,4 +1,4 @@
-import { Calendar03Icon, Cancel01Icon, CheckListIcon, Dumbbell01Icon, Megaphone01Icon, Settings02Icon, UserGroupIcon } from '@hugeicons/core-free-icons'
+import { Calendar03Icon, Cancel01Icon, CheckListIcon, Megaphone01Icon, Settings02Icon, StarAward01Icon, UserGroupIcon } from '@hugeicons/core-free-icons'
 import { StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type SyntheticEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { GlassButton, GlassTabs, setGlassTempo } from '@/components/liquid-glass'
@@ -55,7 +55,7 @@ function Rays() {
 
 // ---------- Where the person is ----------
 
-const TABS = [['schedule', 'לוז'], ['updates', 'עדכונים'], ['tasks', 'משימות'], ['team', 'צוות'], ['naats', 'נע״תים']] as const
+const TABS = [['schedule', 'לוז', Calendar03Icon], ['updates', 'עדכונים', Megaphone01Icon], ['tasks', 'משימות', CheckListIcon], ['team', 'צוות', UserGroupIcon], ['naats', 'נע״תים', StarAward01Icon]] as const
 type Tab = (typeof TABS)[number][0]
 type Place = { tab: Tab | 'settings'; naat: NaatKey | null; day: string; filter: string; focus: string | null; n: number }
 
@@ -123,7 +123,7 @@ function App({ onLeave }: { onLeave: () => void }) {
     { value: 'events', label: 'לוז', icon: <Icon icon={Calendar03Icon} />, items: v.events.filter((e) => e.date >= addDays(today, -7)).sort((a, b) => Number(a.date < today) - Number(b.date < today) || a.date.localeCompare(b.date) || a.start.localeCompare(b.start)).map((e) => ({ value: e.id, label: e.title, description: `${dayName(e.date, today)} ${e.start}${e.place ? ` · ${e.place}` : ''}`, keywords: [e.place, e.note].filter(Boolean) })).concat(Object.entries(v.notes ?? {}).filter(([d]) => d >= addDays(today, -7)).sort().map(([d, note]) => ({ value: d, label: note.split('\n')[0]!.slice(0, 80), description: `דגשים · ${dayName(d, today)}`, keywords: [note, 'דגשים'] }))) },
     { value: 'updates', label: 'עדכונים', icon: <Icon icon={Megaphone01Icon} />, items: updates.map((p) => ({ value: p.id, label: p.text.split('\n')[0]!.slice(0, 80), description: `${p.key ? naatName(p.key) : v.members.find((m) => m.id === p.by)?.name ?? v.team.name} · ${ago(p.at)}`, keywords: [p.text] })) },
     { value: 'tasks', label: 'משימות', icon: <Icon icon={CheckListIcon} />, items: v.tasks.map((t) => ({ value: t.id, label: t.title, description: t.done ? 'בוצע' : t.due ? `עד ${dayName(t.due, today)}` : 'פתוחה', keywords: [t.note, ...t.who.map((id) => v.members.find((m) => m.id === id)?.name ?? '')].filter(Boolean) })) },
-    { value: 'places', label: 'נע״תים ועוד', icon: <Icon icon={Dumbbell01Icon} />, items: [
+    { value: 'places', label: 'נע״תים ועוד', icon: <Icon icon={StarAward01Icon} />, items: [
       { value: 'medic', label: 'מסדר חובש', description: 'הרשמה', keywords: ['רפואה', 'חובש', 'מרפאה', 'רופא'] },
       ...NAATS.map((n) => ({ value: `naat-${n.key}`, label: naatName(n.key), description: v.members.find((m) => m.id === v.naats[n.key])?.name ?? 'עוד לא חולק', keywords: [n.name, 'נעת', n.name.replace(/״/g, ''), ...v.spaces[n.key].trackers.flatMap((t) => [t.title, ...t.metrics.map((m) => m.name)])] })),
       { value: 'settings', label: 'הגדרות', description: 'התראות, פרטים אישיים', keywords: ['התראות', 'פוש'] },
@@ -165,10 +165,10 @@ function App({ onLeave }: { onLeave: () => void }) {
 
       <nav aria-label="ראשי" className="fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(env(safe-area-inset-bottom),14px)]">
         <GlassTabs size="lg" aria-label="מסך" value={(place.tab === 'settings' ? '' : place.tab) as Tab} onValueChange={(tab) => go({ tab, naat: null, ...(tab === 'schedule' && { day: today }) })}
-          className="h-16 w-full max-w-md !bg-panel p-1.5! shadow-[0_8px_30px_rgb(0_0_0/0.18)] ring-1 ring-line [&>[role=radio]]:h-full [&>[role=radio]]:flex-1 [&>[role=radio]]:px-0 [&>[role=radio]]:text-[clamp(13px,3.85vw,15px)]"
-          highlightClassName="bg-tint" options={TABS.map(([value, name]) => {
+          className="h-16 w-full max-w-md !bg-panel p-1.5! shadow-[0_8px_30px_rgb(0_0_0/0.18)] ring-1 ring-line [&>[role=radio]]:h-full [&>[role=radio]]:flex-1 [&>[role=radio]]:flex-col [&>[role=radio]]:gap-1 [&>[role=radio]]:px-0 [&>[role=radio]]:text-[clamp(11.5px,3.3vw,13px)] [&>[role=radio]]:leading-none [&>[role=radio]_svg]:size-5"
+          highlightClassName="bg-tint" options={TABS.map(([value, name, icon]) => {
             const on = value !== place.tab && value in news // on the open screen the marks are inside it
-            return { value, 'aria-label': withNews(name, on, news[value]), label: <>{name}<Dot silent on={on} className="size-2! -end-1.5 -top-1.5" /></> }
+            return { value, 'aria-label': withNews(name, on, news[value]), label: name, icon: <><Icon icon={icon} /><Dot silent on={on} className="size-2! -end-1 -top-0.5" /></> }
           })} />
       </nav>
     </div>

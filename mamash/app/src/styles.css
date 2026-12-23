@@ -27,6 +27,7 @@
 }
 :root {
   color-scheme: light;
+  --top: env(safe-area-inset-top, 0px);
   --bg: #ece8e3;
   --panel: #fbf9f6;
   --ink: #141713;
@@ -56,7 +57,7 @@
 }
 
 @layer base {
-  html { background: var(--bg); -webkit-text-size-adjust: 100%; }
+  html { background: var(--bg); overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
   body { min-height: 100dvh; color: var(--ink); font-family: var(--font-sans); font-size: 16px; line-height: 1.45; -webkit-font-smoothing: antialiased; overflow-x: clip; }
   button, a, summary, label { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   button { cursor: pointer; }
@@ -111,6 +112,8 @@
 .fade { animation: fade 0.3s ease-out both; }
 @keyframes fade { from { opacity: 0; } }
 
+/* A dialog keeps clear of the clock. */
+.sheet { top: var(--top) !important; max-height: calc(100dvh - var(--top) - 2rem) !important; }
 /* A closed dialog is gone at once: its still leaves in its place (useLeave in ui.tsx). */
 .sheet[data-ending-style], [style*='--glass-dialog-dim'][data-ending-style] { display: none !important; }
 /* What had already come in does not come in again. */

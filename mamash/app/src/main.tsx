@@ -18,13 +18,28 @@ import './styles.css'
 
 setGlassTempo('quick')
 
-/** The green rays in the corners of the team's painted door. */
-const Rays = () => (
-  <svg aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-56 w-full" viewBox="0 0 400 220" preserveAspectRatio="none">
-    <path d="M0 0H132L0 74Z M400 0H268L400 74Z" fill="var(--ray)" />
-    <path d="M0 108 58 92 0 158Z M400 108 342 92 400 158Z" fill="var(--ray)" opacity=".85" />
-  </svg>
-)
+/**
+ * The green rays in the corners of the team's painted door. They go on past the top of the page, so nothing
+ * is cut under the clock or when the page is pulled down. Scrolled, a green strip keeps the clock readable.
+ */
+function Rays() {
+  const [scrolled, setScrolled] = useState(false)
+  useEffect(() => {
+    const look = () => setScrolled(scrollY > 4)
+    look()
+    window.addEventListener('scroll', look, { passive: true })
+    return () => window.removeEventListener('scroll', look)
+  }, [])
+  return (
+    <>
+      <svg aria-hidden className="pointer-events-none absolute inset-x-0 top-(--top) -z-10 h-56 w-full overflow-visible" viewBox="0 0 400 220" preserveAspectRatio="none">
+        <path d="M0 74 200-38V-900H0Z M400 74 200-38V-900H400Z" fill="var(--ray)" />
+        <path d="M0 108 58 92 0 158Z M400 108 342 92 400 158Z" fill="var(--ray)" opacity=".85" />
+      </svg>
+      <div aria-hidden data-glass-skip="" className={`pointer-events-none fixed inset-x-0 top-0 z-40 h-(--top) bg-(--ray) transition-opacity duration-200 ${scrolled ? '' : 'opacity-0'}`} />
+    </>
+  )
+}
 
 // ---------- Where the person is ----------
 
@@ -98,7 +113,7 @@ function App({ onLeave }: { onLeave: () => void }) {
   return (
     /* The glass draws its light a little past its own edges: cut it at the screen, not at the column. */
     <div className="relative isolate overflow-x-clip">
-    <div className="mx-auto flex min-h-dvh max-w-2xl flex-col px-4 pt-[max(env(safe-area-inset-top),12px)] pb-[calc(env(safe-area-inset-bottom)+112px)]">
+    <div className="mx-auto flex min-h-dvh max-w-2xl flex-col px-4 pt-[calc(var(--top)+12px)] pb-[calc(env(safe-area-inset-bottom)+112px)]">
       <Rays />
       <header className="relative z-30 flex flex-col gap-3 pb-5">
         <div className="relative flex justify-center">
@@ -137,7 +152,7 @@ const stored = () => { try { return localStorage.getItem('mamash.token') } catch
 
 function Gate({ title, body, children }: { title: string; body: string; children?: React.ReactNode }) {
   return (
-    <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5 py-10">
+    <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5 pt-[calc(var(--top)+40px)] pb-10">
       <Rays />
       <div className="arrive">
         <Logo className="mx-auto h-[86px] w-[290px] max-w-full" />

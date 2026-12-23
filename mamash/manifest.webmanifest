@@ -8,7 +8,7 @@
   "dir": "rtl",
   "display": "standalone",
   "background_color": "#ece8e3",
-  "theme_color": "#ece8e3",
+  "theme_color": "#2a8f41",
   "icons": [
     {
       "src": "icon-192.png",

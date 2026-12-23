@@ -69,7 +69,7 @@ function Notifications() {
   const [on, setOn] = useState(false)
   const [busy, setBusy] = useState(false)
   const able = api.demo ? 'demo' : can()
-  useEffect(() => { void current().then((sub) => setOn(!!sub)) }, [])
+  useEffect(() => { if (!api.demo) void current().then((sub) => setOn(!!sub)).catch(() => {}) }, [api])
   const flip = async (next: boolean) => {
     setBusy(true); setOn(next)
     try {

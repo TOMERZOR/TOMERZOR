@@ -52,8 +52,9 @@ export function TeamProvider({ api, onRefused, waiting, children }: { api: Backe
     void refresh()
     const stop = api.watch(() => void refresh())
     const heard = (e: MessageEvent) => { if (e.data?.type === 'changed') void refresh() }
-    navigator.serviceWorker?.addEventListener('message', heard)
-    return () => { stop(); navigator.serviceWorker?.removeEventListener('message', heard) }
+    const sw = api.demo ? undefined : navigator.serviceWorker
+    sw?.addEventListener('message', heard)
+    return () => { stop(); sw?.removeEventListener('message', heard) }
   }, [api, refresh])
   // Without a connection, keep trying quietly.
   useEffect(() => {

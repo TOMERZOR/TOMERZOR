@@ -68,7 +68,9 @@ function App({ onLeave }: { onLeave: () => void }) {
   const leaveDeep = () => { if (history.state?.deep) history.back(); else go(place.tab === 'settings' ? { tab: 'schedule' } : { naat: null }) }
 
   useEffect(() => {
-    if (!api.demo) void renew(api).catch(() => {})
+    // The demo has no notifications, and may run in a frame where asking for them is an error.
+    if (api.demo) return
+    void renew(api).catch(() => {})
     const heard = (e: MessageEvent) => { if (e.data?.type === 'go') go(placeOf(e.data.go, clock(Date.now()).date)) }
     navigator.serviceWorker?.addEventListener('message', heard)
     return () => navigator.serviceWorker?.removeEventListener('message', heard)

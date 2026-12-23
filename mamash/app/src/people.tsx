@@ -1,4 +1,5 @@
-import { Add01Icon, ArrowLeft01Icon, Call02Icon, UserAdd01Icon, WhatsappIcon } from '@hugeicons/core-free-icons'
+import { Add01Icon, ArrowLeft01Icon, Call02Icon, NotificationOff01Icon, UserAdd01Icon, WhatsappIcon } from '@hugeicons/core-free-icons'
+import type { IconSvgElement } from '@hugeicons/react'
 import { useEffect, useState } from 'react'
 import { GlassButton, GlassSlideToConfirm } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
@@ -7,14 +8,14 @@ import { messageOf, useTeam } from './team'
 import { Avatar, Chip, Fold, Heading, Icon, Input, Sheet, Swap, TextArea, Titles, useConfirm, useFound, useGlide } from './ui'
 
 type Person = View['members'][number]
-const whatsapp = (phone: string, text = '') => `https://wa.me/${phone}${text ? `?text=${encodeURIComponent(text)}` : ''}`
+export const whatsapp = (phone: string, text = '') => `https://wa.me/${phone}${text ? `?text=${encodeURIComponent(text)}` : ''}`
 
-/** Two round buttons: one press opens the chat, one press calls. */
-export function Reach({ person, size = 'size-11' }: { person: Person; size?: string }) {
+/** Two round buttons: one press opens the chat (`text` is already written in it), one press calls. */
+export function Reach({ person, text }: { person: Person; text?: string }) {
   return (
     <span className="flex shrink-0 gap-2">
-      <a href={whatsapp(person.phone)} target="_blank" rel="noreferrer" aria-label={`הודעה בווצאפ אל ${person.name}`} className={`press grid ${size} place-items-center rounded-full bg-green text-white`}><Icon icon={WhatsappIcon} size={22} /></a>
-      <a href={`tel:+${person.phone}`} aria-label={`שיחה אל ${person.name}`} className={`press grid ${size} place-items-center rounded-full bg-tint text-leaf`}><Icon icon={Call02Icon} size={21} /></a>
+      <a href={whatsapp(person.phone, text)} target="_blank" rel="noreferrer" aria-label={`הודעה בווצאפ אל ${person.name}`} className="press grid size-11 place-items-center rounded-full bg-green text-white"><Icon icon={WhatsappIcon} size={22} /></a>
+      <a href={`tel:+${person.phone}`} aria-label={`שיחה אל ${person.name}`} className="press grid size-11 place-items-center rounded-full bg-tint text-leaf"><Icon icon={Call02Icon} size={21} /></a>
     </span>
   )
 }
@@ -22,8 +23,9 @@ export function Reach({ person, size = 'size-11' }: { person: Person; size?: str
 export function People({ focus }: { focus: string | null }) {
   const { v, manager, person } = useTeam()
   const [look, setLook] = useState<string | null>(null)
-  const [open, setOpen] = useState<'person' | 'add' | 'give' | 'invite' | null>(null)
+  const [open, setOpen] = useState<'person' | 'add' | 'give' | 'invite' | 'quiet' | null>(null)
   const boss = person(v.mamash.id)!
+  const quiet = (v.quiet ?? []).filter((id) => id !== v.me)
   const rest = v.members.filter((m) => m.id !== boss.id).sort((a, b) => a.name.localeCompare(b.name, 'he'))
   const list = useGlide<HTMLUListElement>()
   useFound(focus)
@@ -35,11 +37,10 @@ export function People({ focus }: { focus: string | null }) {
         {manager && <GlassButton size="lg" material="tinted" className="bg-green text-white" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={() => setOpen('add')}>אדם</GlassButton>}
       </Heading>
       {manager && (
-        <button type="button" onClick={() => setOpen('invite')} className="press panel flex min-h-16 items-center gap-4 px-4 py-3 text-start">
-          <span className="grid size-11 shrink-0 place-items-center rounded-full brand"><Icon icon={UserAdd01Icon} size={22} /></span>
-          <span className="min-w-0 flex-1"><span className="block text-[17px] font-semibold">הזמנת הצוות בקישור</span><span className="block text-[14px] text-soft">שולחים קישור אחד לכולם, וכל אחד נרשם לבד</span></span>
-          <Icon icon={ArrowLeft01Icon} className="text-soft" />
-        </button>
+        <div>
+          <Tool icon={UserAdd01Icon} title="הזמנת הצוות בקישור" detail="שולחים קישור אחד לכולם, וכל אחד נרשם לבד" onClick={() => setOpen('invite')} />
+          <Fold open={quiet.length > 0}><div className="pt-3"><Tool icon={NotificationOff01Icon} title={quiet.length === 1 ? 'לאדם אחד אין התראות' : `ל־${quiet.length} אנשים אין התראות`} detail="עדכון חדש לא קופץ אצלם בטלפון" onClick={() => setOpen('quiet')} /></div></Fold>
+        </div>
       )}
 
       <section key={boss.id} data-row={boss.id} aria-label="הממ״ש הנוכחי" className="arrive panel p-5">
@@ -77,7 +78,33 @@ export function People({ focus }: { focus: string | null }) {
       <AddPerson open={open === 'add'} onClose={() => setOpen(null)} />
       <Invite open={open === 'invite'} onClose={() => setOpen(null)} />
       <Give open={open === 'give'} onClose={() => setOpen(null)} />
+      <Quiet ids={quiet} open={open === 'quiet'} onClose={() => setOpen(null)} />
     </div>
+  )
+}
+/** A row that opens one of the ממ״ש's tools. */
+const Tool = ({ icon, title, detail, onClick }: { icon: IconSvgElement; title: string; detail: string; onClick: () => void }) => (
+  <button type="button" onClick={onClick} className="press panel flex min-h-16 w-full items-center gap-4 px-4 py-3 text-start">
+    <span className="grid size-11 shrink-0 place-items-center rounded-full brand"><Icon icon={icon} size={22} /></span>
+    <span className="min-w-0 flex-1"><span className="block text-[17px] font-semibold"><Swap>{title}</Swap></span><span className="block text-[14px] text-soft">{detail}</span></span>
+    <Icon icon={ArrowLeft01Icon} className="text-soft" />
+  </button>
+)
+
+/** Who gets no notifications: the app takes the group's place only once everyone does. */
+function Quiet({ ids, open, onClose }: { ids: string[]; open: boolean; onClose: () => void }) {
+  const { v, person } = useTeam()
+  const list = useGlide<HTMLUListElement>()
+  return (
+    <Sheet open={open} onClose={onClose} title="בלי התראות" description="מי שכאן לא יודע על עדכון חדש עד שהאפליקציה נפתחת אצלו. ההודעה בווצאפ כבר כתובה, עם ההסבר איך מפעילים.">
+      <ul ref={list} className="relative">
+        {ids.map((id) => {
+          const m = person(id)
+          return m && <li key={id} data-row={id} className="flex min-h-14 items-center gap-2"><span className="min-w-0 flex-1 leading-snug font-medium break-words">{m.name}</span><Reach person={m} text={`היי ${m.name.split(' ')[0]}, כדי לקבל את העדכונים של ${v.team.name} צריך להפעיל התראות בממ״ש קל:\n1. פותחים את האפליקציה מהאייקון שבמסך הבית\n2. לוחצים על גלגל השיניים למעלה\n3. מפעילים "התראות בטלפון הזה"`} /></li>
+        })}
+        {!ids.length && <li data-row="none" className="py-2">לכולם יש התראות.</li>}
+      </ul>
+    </Sheet>
   )
 }
 

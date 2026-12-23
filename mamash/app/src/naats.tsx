@@ -1,15 +1,13 @@
-import { Add01Icon, ArrowLeft01Icon, ArrowRight01Icon, BookOpen01Icon, Compass01Icon, Dumbbell01Icon, LockIcon, PackageOpenIcon, Shield01Icon, Target02Icon, Tick02Icon } from '@hugeicons/core-free-icons'
-import type { IconSvgElement } from '@hugeicons/react'
+import { Add01Icon, ArrowLeft01Icon, ArrowRight01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState } from 'react'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { isTime, NAATS, naatName, runsNaat, showSeconds, soundsLikeTime, toSeconds, weekOf, type NaatKey, type Task, type Tracker } from '../../shared/core.ts'
 import { Dot, useNews, withNews } from './news'
 import { TaskForm, TaskList } from './tasks'
 import { useClock, useTeam } from './team'
-import { ago, Chip, Empty, Heading, Icon, Input, Sheet, Swap, TextArea, useConfirm, useGlide } from './ui'
+import { Chip, Empty, Heading, Icon, Input, NAAT_ICONS, Sheet, Swap, useConfirm, useGlide } from './ui'
+import { Compose, UpdateList } from './updates'
 import { Reach } from './people'
-
-const ICONS: Record<NaatKey, IconSvgElement> = { pt: Dumbbell01Icon, nav: Compass01Icon, range: Target02Icon, infosec: LockIcon, education: BookOpen01Icon, safety: Shield01Icon, logistics: PackageOpenIcon }
 
 export function Naats({ onOpen }: { onOpen: (key: NaatKey) => void }) {
   const { v, person } = useTeam()
@@ -24,7 +22,7 @@ export function Naats({ onOpen }: { onOpen: (key: NaatKey) => void }) {
           return (
             <li key={n.key}>
               <button type="button" onClick={() => onOpen(n.key)} className="press flex min-h-[72px] w-full items-center gap-4 px-4 py-3 text-start">
-                <span className={`relative grid size-12 shrink-0 place-items-center rounded-2xl ${holder?.id === v.me ? 'brand' : 'bg-tint text-leaf'}`}><Icon icon={ICONS[n.key]} size={24} /><Dot on={fresh.some((t) => t.naat === n.key)} className="-end-0.5 -top-0.5" /></span>
+                <span className={`relative grid size-12 shrink-0 place-items-center rounded-2xl ${holder?.id === v.me ? 'brand' : 'bg-tint text-leaf'}`}><Icon icon={NAAT_ICONS[n.key]} size={24} /><Dot on={fresh.some((t) => t.naat === n.key)} className="-end-0.5 -top-0.5" /></span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-[17px] font-semibold">{naatName(n.key)}</span>
                   <span className="block text-[15px] text-soft">{holder ? holder.id === v.me ? 'שלך' : holder.name : 'עוד לא חולק'}{open > 0 && ` · ${open === 1 ? 'משימה פתוחה' : `${open} משימות פתוחות`}`}</span>
@@ -42,7 +40,7 @@ export function Naats({ onOpen }: { onOpen: (key: NaatKey) => void }) {
 type Tab = 'tables' | 'tasks' | 'posts'
 export function NaatSpace({ naat, onBack }: { naat: NaatKey; onBack: () => void }) {
   const { v, manager, person, tryAct } = useTeam()
-  const { fresh } = useNews()
+  const { fresh, updates } = useNews()
   const [tab, setTab] = useState<Tab>('tables')
   const [open, setOpen] = useState<'table' | 'post' | 'task' | 'assign' | null>(null)
   const [form, setForm] = useState<{ task: Task | null; key: number } | null>(null)
@@ -56,7 +54,7 @@ export function NaatSpace({ naat, onBack }: { naat: NaatKey; onBack: () => void 
       <div>
         <button type="button" onClick={onBack} className="press -ms-2 flex min-h-11 items-center gap-1 rounded-full pe-3 ps-1 text-[16px] font-medium text-leaf"><Icon icon={ArrowRight01Icon} />כל הנע״תים</button>
         <div className="mt-1 flex items-center gap-4">
-          <span className="grid size-14 shrink-0 place-items-center rounded-[20px] brand"><Icon icon={ICONS[naat]} size={28} /></span>
+          <span className="grid size-14 shrink-0 place-items-center rounded-[20px] brand"><Icon icon={NAAT_ICONS[naat]} size={28} /></span>
           <div className="min-w-0 flex-1">
             <h2 className="text-[26px] leading-tight font-bold tracking-tight">{naatName(naat)}</h2>
             <p className="text-[15px] text-soft"><Swap>{holder ? holder.id === v.me ? 'באחריותך' : `באחריות ${holder.name}` : 'עוד לא חולק'}</Swap></p>
@@ -74,11 +72,11 @@ export function NaatSpace({ naat, onBack }: { naat: NaatKey; onBack: () => void 
       <div key={tab} className="arrive flex flex-col gap-5">
         {tab === 'tables' && <Tables naat={naat} runs={runs} />}
         {tab === 'tasks' && <TaskList inNaat tasks={v.tasks.filter((t) => t.naat === naat)} onOpen={edit} empty={<Empty bare title="אין משימות פתוחות" body={runs ? 'משימות שתוסיפו כאן יופיעו גם ברשימת המשימות של הצוות.' : undefined} />} />}
-        {tab === 'posts' && <Posts naat={naat} runs={runs} />}
+        {tab === 'posts' && <UpdateList items={updates.filter((p) => p.key === naat)} empty={<Empty title="אין עדיין עדכונים" body={runs ? 'כותבים פעם אחת, כולם מקבלים התראה ועונים בלחיצה.' : undefined} />} />}
       </div>
 
       <NewTable open={open === 'table'} onClose={() => setOpen(null)} naat={naat} />
-      <NewPost open={open === 'post'} onClose={() => setOpen(null)} naat={naat} />
+      {runs && <Compose open={open === 'post'} onClose={() => setOpen(null)} naat={naat} />}
       {form && <TaskForm key={form.key} open={open === 'task'} onClose={() => setOpen(null)} task={form.task} naat={naat} />}
       <Sheet open={open === 'assign'} onClose={() => setOpen(null)} title={`מי ${naatName(naat)}?`} description="לכל אחד נע״ת אחד. מי שכבר יש לו נע״ת יעבור לזה.">
         <div className="flex flex-wrap gap-2">
@@ -100,33 +98,6 @@ function Tables({ naat, runs }: { naat: NaatKey; runs: boolean }) {
       {!trackers.length && <div data-row="empty"><Empty title="אין עדיין טבלת מעקב" body={runs ? 'טבלה עוקבת אחרי כל אנשי הצוות לאורך שבועות הקורס: תוצאות, ציונים, או מי כבר ביצע.' : 'כשתהיה טבלה היא תופיע כאן.'} /></div>}
     </div>
   )
-}
-
-function Posts({ naat, runs }: { naat: NaatKey; runs: boolean }) {
-  const { v, person, tryAct } = useTeam()
-  const ask = useConfirm()
-  const list = useGlide<HTMLUListElement>()
-  const posts = v.spaces[naat].posts
-  return (
-    <>
-      <ul ref={list} className="relative flex flex-col gap-3">
-        {posts.map((p) => (
-          <li key={p.id} data-row={p.id} className="panel p-4">
-            <p className="text-[16px] break-words whitespace-pre-line">{p.text}</p>
-            <div className="mt-2 flex items-center justify-between gap-3 text-[14px] text-soft">
-              <span>{person(p.by)?.name ?? 'מי שעזב את הצוות'} · {ago(p.at)}</span>
-              {runs && <button type="button" onClick={() => ask({ title: 'למחוק את העדכון?', body: p.text.slice(0, 120), yes: 'מחיקה', run: () => void tryAct('post.delete', { key: naat, id: p.id }) })} className="press min-h-11 rounded-full px-2 font-medium text-alarm">מחיקה</button>}
-            </div>
-          </li>
-        ))}
-        {!posts.length && <li data-row="empty"><Empty title="אין עדיין עדכונים" body={runs ? 'עדכון שתכתבו יגיע כהתראה לכל הצוות.' : undefined} /></li>}
-      </ul>
-    </>
-  )
-}
-function NewPost({ open, onClose, naat }: { open: boolean; onClose: () => void; naat: NaatKey }) {
-  const { act } = useTeam()
-  return <Sheet open={open} onClose={onClose} title="עדכון חדש" description="יגיע כהתראה לכל הצוות." saveLabel="פרסום" save={(f) => act('post.add', { key: naat, text: f.get('text') })}><TextArea label="מה חדש" name="text" rows={4} required maxLength={1000} /></Sheet>
 }
 
 function NewTable({ open, onClose, naat }: { open: boolean; onClose: () => void; naat: NaatKey }) {

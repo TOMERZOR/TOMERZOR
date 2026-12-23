@@ -61,6 +61,34 @@ await act(admin, 'event.clear')
 assert.equal((await call('/state', { token: admin })).view.events.length, 0)
 if (before.length) await act(admin, 'event.restore', { list: before })
 
+// an update: b answers, the ממ״ש sees who, and only screens it is on hear about it
+assert.equal((await act(b, 'post.add', { text: 'לא', ask: 'read' })).status, 403)
+const post = (await act(admin, 'post.add', { text: 'לבוא עם מים', ask: 'read' })).id
+const of = async (token, id) => (await call('/state', { token })).view.posts.find((p) => p.id === id)
+assert.equal((await of(b, post)).waits, true)
+await new Promise((r) => setTimeout(r, 200))
+heard.length = 0
+await act(joiner.token, 'post.answer', { id: post, choice: 0 })
+await new Promise((r) => setTimeout(r, 300))
+assert.deepEqual(heard, [], 'who has read is not on this phone')
+assert.deepEqual((await of(admin, post)).got, { [seen.me]: 0 })
+assert.deepEqual((await of(admin, post)).missing, [bId])
+assert.equal((await of(b, post)).got, undefined)
+await act(b, 'post.answer', { id: post, choice: 0 })
+await until(() => heard.includes('{"t":"changed"}'))
+assert.equal((await act(admin, 'post.remind', { id: post })).status, 400)
+
+// who gets no notifications: only the ממ״ש is told, and it follows the phones
+const quiet = async (token) => (await call('/state', { token })).view.quiet
+assert.ok((await quiet(admin)).includes(bId))
+assert.equal(await quiet(b), undefined)
+const b64 = (n) => Buffer.from(crypto.getRandomValues(new Uint8Array(n))).toString('base64url')
+const subscription = { endpoint: `https://fcm.googleapis.com/fcm/send/${b64(12)}`, keys: { p256dh: b64(65), auth: b64(16) } }
+await call('/push/on', { token: b, body: { subscription } })
+assert.ok(!(await quiet(admin)).includes(bId))
+await call('/push/off', { token: b, body: { endpoint: subscription.endpoint } })
+assert.ok((await quiet(admin)).includes(bId))
+
 // medic privacy through the real API
 await act(b, 'medic.join', { date: today })
 assert.deepEqual((await call('/state', { token: admin })).view.medic[today].who, [bId])

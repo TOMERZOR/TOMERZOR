@@ -1,13 +1,14 @@
-import { Calendar03Icon, Cancel01Icon, CheckListIcon, Dumbbell01Icon, Settings02Icon, UserGroupIcon } from '@hugeicons/core-free-icons'
-import { StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { Calendar03Icon, Cancel01Icon, CheckListIcon, Dumbbell01Icon, Megaphone01Icon, Settings02Icon, UserGroupIcon } from '@hugeicons/core-free-icons'
+import { StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type SyntheticEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { GlassButton, GlassTabs, setGlassTempo } from '@/components/liquid-glass'
 import { GlassSearch, type GlassSearchLayer } from '@/components/liquid-glass/glass-search'
-import { GlassToaster } from '@/components/liquid-glass/glass-toast'
+import { followGlass } from '@/components/liquid-glass/glass-layer'
+import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
 import { addDays, clock, MEDICAL, NAATS, naatName, showPhone, type NaatKey } from '../../shared/core.ts'
 import { DEMO, demo, join, joinInfo, pair, Refused, server, setup, type Backend } from './api'
 import { Naats, NaatSpace } from './naats'
-import { Dot, NewsProvider, useNews, withNews } from './news'
+import { Dot, NewsProvider, useAdded, useNews, withNews } from './news'
 import { People } from './people'
 import { renew } from './push'
 import { Schedule } from './schedule'
@@ -15,53 +16,54 @@ import { CourseFields, Settings } from './settings'
 import { keepFresh, keepPlace, lastPlace } from './fresh'
 import { Tasks } from './tasks'
 import { forget, messageOf, TeamProvider, useClock, useTeam } from './team'
-import { Chip, Confirms, dayName, Icon, Input, Logo, Swap } from './ui'
+import { ago, Chip, Confirms, dayName, Icon, Input, Logo, Swap } from './ui'
+import { Updates } from './updates'
 import './styles.css'
 
 setGlassTempo('quick')
 
 /**
- * The green rays in the corners of the team's painted door. They go on past the top of the page, so nothing
- * is cut under the clock or when the page is pulled down. Scrolled, a green strip keeps the clock readable.
- * An icon added before the app ran under the clock keeps its page below it for good, as Android and a browser
- * do: there the upper rays are whole shapes that never touch the top, so no one has to add the icon again.
+ * A dark edge behind the clock. An icon's page runs up to the edge of the screen, where the clock is always
+ * white, and what is scrolled goes under it. In a browser, on Android and with an older icon the page starts
+ * below the clock, and this is not there.
  */
+const Clock = () => <div aria-hidden data-glass-skip="" className="clock" />
+
+/** The glass of the top row stays with its fields while they grow and shrink. */
+const follow = (e: SyntheticEvent<HTMLElement>) => followGlass(e.currentTarget)
+
+/** The green rays in the corners of the team's painted door, on the screens where one comes in. */
 function Rays() {
-  const [scrolled, setScrolled] = useState(false)
   const [under, setUnder] = useState(false)
-  const strip = useRef<HTMLDivElement>(null)
+  const top = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    const look = () => setUnder(!!strip.current?.offsetHeight)
+    const look = () => setUnder(!!top.current?.offsetHeight)
     look()
     window.addEventListener('resize', look)
     return () => window.removeEventListener('resize', look)
   }, [])
-  useEffect(() => {
-    const look = () => setScrolled(scrollY > 4)
-    look()
-    window.addEventListener('scroll', look, { passive: true })
-    return () => window.removeEventListener('scroll', look)
-  }, [])
   return (
     <>
+      <div ref={top} aria-hidden className="absolute top-0 h-(--top)" />
       <svg aria-hidden className="pointer-events-none absolute inset-x-0 top-(--top) -z-10 h-56 w-full overflow-visible" viewBox="0 0 400 220" preserveAspectRatio="none">
         <path d={under ? 'M0 74 200-38V-900H0Z M400 74 200-38V-900H400Z' : 'M0 22 116 8 0 84Z M400 22 284 8 400 84Z'} fill="var(--ray)" />
         <path d="M0 108 58 92 0 158Z M400 108 342 92 400 158Z" fill="var(--ray)" opacity=".85" />
       </svg>
-      <div ref={strip} aria-hidden data-glass-skip="" className={`pointer-events-none fixed inset-x-0 top-0 z-40 h-(--top) bg-(--ray) transition-opacity duration-200 ${scrolled ? '' : 'opacity-0'}`} />
     </>
   )
 }
 
 // ---------- Where the person is ----------
 
-type Tab = 'schedule' | 'tasks' | 'team' | 'naats'
+const TABS = [['schedule', 'לוז'], ['updates', 'עדכונים'], ['tasks', 'משימות'], ['team', 'צוות'], ['naats', 'נע״תים']] as const
+type Tab = (typeof TABS)[number][0]
 type Place = { tab: Tab | 'settings'; naat: NaatKey | null; day: string; filter: string; focus: string | null; n: number }
 
-/** Notifications name a place: `tasks`, `medic`, `team`, `naat-pt`, `schedule-2026-01-31`. */
+/** Notifications name a place: `post-<id>`, `tasks`, `medic`, `team`, `naat-pt`, `schedule-2026-01-31`. */
 function placeOf(go: string | null, today: string): Partial<Place> {
   if (!go) return {}
   if (go === 'medic') return { tab: 'tasks', filter: MEDICAL }
+  if (go.startsWith('post-')) return { tab: 'updates', naat: null, focus: go.slice(5) }
   if (go === 'tasks' || go === 'team') return { tab: go, naat: null, ...(go === 'tasks' && { filter: 'all' }) }
   const naat = NAATS.find((n) => go === `naat-${n.key}`)
   if (naat) return { tab: 'naats', naat: naat.key }
@@ -71,7 +73,12 @@ function placeOf(go: string | null, today: string): Partial<Place> {
 
 function App({ onLeave }: { onLeave: () => void }) {
   const { v, online, api } = useTeam()
-  const { fresh } = useNews()
+  const { fresh, updates, waiting } = useNews()
+  const news: Partial<Record<Tab, string>> = {
+    ...(waiting.length > 0 && { updates: 'מחכים לתשובה שלך' }),
+    ...(fresh.some((t) => !t.naat) && { tasks: 'יש משימה חדשה' }),
+    ...(fresh.some((t) => t.naat) && { naats: 'יש משימה חדשה' }),
+  }
   const { date: today } = useClock()
   const [place, setPlace] = useState<Place>(() => ({ tab: 'schedule', naat: null, day: clock(Date.now()).date, filter: 'all', focus: null, n: 0, ...placeOf(new URLSearchParams(location.search).get('go'), clock(Date.now()).date), ...lastPlace<Place>() }))
   useEffect(() => keepPlace(place), [place])
@@ -87,6 +94,12 @@ function App({ onLeave }: { onLeave: () => void }) {
     })
     if (next.tab !== undefined || next.naat !== undefined) window.scrollTo({ top: 0 })
   }, [])
+  useAdded(waiting, (now) => {
+    // At the top of these two it shows itself.
+    if ((place.tab === 'schedule' || place.tab === 'updates') && window.scrollY < 80) return
+    toast.info(now.length > 1 ? `${now.length} עדכונים חדשים` : now[0].ask === 'count' ? 'מצבה' : `עדכון חדש ${now[0].key ? `מ${naatName(now[0].key)}` : 'לצוות'}`)
+  })
+
   const isDeep = place.tab === 'settings' || place.naat !== null
   useEffect(() => {
     if (isDeep && !history.state?.deep) history.pushState({ deep: true }, '')
@@ -108,17 +121,19 @@ function App({ onLeave }: { onLeave: () => void }) {
   const layers = useMemo<GlassSearchLayer[]>(() => [
     { value: 'people', label: 'אנשים', icon: <Icon icon={UserGroupIcon} />, items: v.members.map((m) => ({ value: m.id, label: m.name, description: v.mamash.id === m.id ? 'ממ״ש' : NAATS.filter((n) => v.naats[n.key] === m.id).map((n) => naatName(n.key)).join(', ') || showPhone(m.phone), keywords: [showPhone(m.phone), showPhone(m.phone).replace(/-/g, ''), ...(v.mamash.id === m.id ? ['ממש', 'ממ״ש'] : [])] })) },
     { value: 'events', label: 'לוז', icon: <Icon icon={Calendar03Icon} />, items: v.events.filter((e) => e.date >= addDays(today, -7)).sort((a, b) => Number(a.date < today) - Number(b.date < today) || a.date.localeCompare(b.date) || a.start.localeCompare(b.start)).map((e) => ({ value: e.id, label: e.title, description: `${dayName(e.date, today)} ${e.start}${e.place ? ` · ${e.place}` : ''}`, keywords: [e.place, e.note].filter(Boolean) })) },
+    { value: 'updates', label: 'עדכונים', icon: <Icon icon={Megaphone01Icon} />, items: updates.map((p) => ({ value: p.id, label: p.text.split('\n')[0]!.slice(0, 80), description: `${p.key ? naatName(p.key) : v.members.find((m) => m.id === p.by)?.name ?? v.team.name} · ${ago(p.at)}`, keywords: [p.text] })) },
     { value: 'tasks', label: 'משימות', icon: <Icon icon={CheckListIcon} />, items: v.tasks.map((t) => ({ value: t.id, label: t.title, description: t.done ? 'בוצע' : t.due ? `עד ${dayName(t.due, today)}` : 'פתוחה', keywords: [t.note, ...t.who.map((id) => v.members.find((m) => m.id === id)?.name ?? '')].filter(Boolean) })) },
     { value: 'places', label: 'נע״תים ועוד', icon: <Icon icon={Dumbbell01Icon} />, items: [
       { value: 'medic', label: 'מסדר חובש', description: 'הרשמה', keywords: ['רפואה', 'חובש', 'מרפאה', 'רופא'] },
       ...NAATS.map((n) => ({ value: `naat-${n.key}`, label: naatName(n.key), description: v.members.find((m) => m.id === v.naats[n.key])?.name ?? 'עוד לא חולק', keywords: [n.name, 'נעת', n.name.replace(/״/g, ''), ...v.spaces[n.key].trackers.flatMap((t) => [t.title, ...t.metrics.map((m) => m.name)])] })),
       { value: 'settings', label: 'הגדרות', description: 'התראות, פרטים אישיים', keywords: ['התראות', 'פוש'] },
     ] },
-  ], [v, today])
+  ], [v, updates, today])
   const found = (item: { value: string }, layer: { value: string }) => {
     ;(document.activeElement as HTMLElement | null)?.blur()
     if (layer.value === 'people') go({ tab: 'team', naat: null, focus: item.value })
     else if (layer.value === 'events') { const e = v.events.find((x) => x.id === item.value); if (e) go({ tab: 'schedule', naat: null, day: e.date, focus: e.id }) }
+    else if (layer.value === 'updates') go({ tab: 'updates', naat: null, focus: item.value })
     else if (layer.value === 'tasks') go({ tab: 'tasks', naat: null, filter: 'all', focus: item.value })
     else if (item.value === 'settings') go({ tab: 'settings', naat: null })
     else go({ naat: null, ...placeOf(item.value, today) })
@@ -128,21 +143,20 @@ function App({ onLeave }: { onLeave: () => void }) {
     /* The glass draws its light a little past its own edges: cut it at the screen, not at the column. */
     <div className="relative isolate overflow-x-clip">
     <div className="mx-auto flex min-h-dvh max-w-2xl flex-col px-4 pt-[calc(var(--top)+12px)] pb-[calc(env(safe-area-inset-bottom)+112px)]">
-      <Rays />
-      <header className="relative z-30 flex flex-col gap-3 pb-5">
-        <div className="relative flex justify-center">
-          <div className="flex min-w-0 flex-col items-center text-center">
-            <Logo className="h-[68px] w-[230px] max-w-full" />
-            <h1 className="mt-1 flex items-center gap-2 text-[21px] leading-tight font-bold">ממ״ש קל <span className="brand rounded-full px-3 py-0.5 text-[15px]">צוות 5</span></h1>
-          </div>
-          <GlassButton size="lg" className="absolute! end-0 top-0 w-12 !px-0" aria-label={place.tab === 'settings' ? 'סגירת ההגדרות' : 'הגדרות'} icon={<span key={place.tab === 'settings' ? 'close' : 'open'} className="swap"><Icon icon={place.tab === 'settings' ? Cancel01Icon : Settings02Icon} /></span>} onClick={() => (place.tab === 'settings' ? leaveDeep() : go({ tab: 'settings', naat: null }))} />
+      <Clock />
+      <header className="relative z-30 pb-5">
+        <h1 className="sr-only">ממ״ש קל</h1>
+        <div className="bar" onFocus={follow} onBlur={follow} onTransitionRun={follow}>
+          <div className="flex w-[88px] flex-col items-center gap-0.5"><Logo className="h-[26px] w-full" /><span className="text-[14px] leading-none font-bold">צוות 5</span></div>
+          <div className="bar-search"><GlassSearch label="חיפוש" placeholder="חיפוש" layers={layers} limit={6} empty="לא נמצא כלום" className="w-full" onAction={found} /></div>
+          <GlassButton size="lg" className="w-12 !px-0" aria-label={place.tab === 'settings' ? 'סגירת ההגדרות' : 'הגדרות'} icon={<span key={place.tab === 'settings' ? 'close' : 'open'} className="swap"><Icon icon={place.tab === 'settings' ? Cancel01Icon : Settings02Icon} /></span>} onClick={() => (place.tab === 'settings' ? leaveDeep() : go({ tab: 'settings', naat: null }))} />
         </div>
-        <div className="h-12"><GlassSearch label="חיפוש" placeholder="חיפוש אנשים, לוז ומשימות" layers={layers} limit={6} empty="לא נמצא כלום" className="w-full" onAction={found} /></div>
-        <div className="fold" data-open={!online}><div><p role="status" className="rounded-2xl bg-ink px-4 py-2.5 text-[15px] text-bg">אין חיבור. מוצג המצב האחרון שנשמר בטלפון.</p></div></div>
+        <div className="fold" data-open={!online}><div><p role="status" className="mt-3 rounded-2xl bg-ink px-4 py-2.5 text-[15px] text-bg">אין חיבור. מוצג המצב האחרון שנשמר בטלפון.</p></div></div>
       </header>
 
       <main key={`${place.tab}-${place.naat ?? ''}`} data-from={side} className="arrive flex-1">
-        {place.tab === 'schedule' && <Schedule day={place.day} setDay={(day) => go({ day })} focus={place.focus} />}
+        {place.tab === 'schedule' && <Schedule day={place.day} setDay={(day) => go({ day })} focus={place.focus} onAll={() => go({ tab: 'updates' })} onSettings={() => go({ tab: 'settings' })} />}
+        {place.tab === 'updates' && <Updates focus={place.focus} />}
         {place.tab === 'tasks' && <Tasks filter={place.filter} setFilter={(filter) => go({ filter })} focus={place.focus} />}
         {place.tab === 'team' && <People focus={place.focus} />}
         {place.tab === 'naats' && (place.naat ? <NaatSpace naat={place.naat} onBack={leaveDeep} /> : <Naats onOpen={(naat) => go({ naat })} />)}
@@ -151,8 +165,11 @@ function App({ onLeave }: { onLeave: () => void }) {
 
       <nav aria-label="ראשי" className="fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(env(safe-area-inset-bottom),14px)]">
         <GlassTabs size="lg" aria-label="מסך" value={(place.tab === 'settings' ? '' : place.tab) as Tab} onValueChange={(tab) => go({ tab, naat: null, ...(tab === 'schedule' && { day: today }) })}
-          className="h-16 w-full max-w-md !bg-panel p-1.5! shadow-[0_8px_30px_rgb(0_0_0/0.18)] ring-1 ring-line [&>[role=radio]]:h-full [&>[role=radio]]:flex-1 [&>[role=radio]]:px-0 [&>[role=radio]]:text-[15px]"
-          highlightClassName="bg-tint" options={[{ value: 'schedule', label: 'לוז' }, { value: 'tasks', 'aria-label': withNews('משימות', fresh.some((t) => !t.naat)), label: <>משימות<Dot silent on={fresh.some((t) => !t.naat)} className="-end-2.5 -top-1" /></> }, { value: 'team', label: 'צוות' }, { value: 'naats', 'aria-label': withNews('נע״תים', fresh.some((t) => t.naat)), label: <>נע״תים<Dot silent on={fresh.some((t) => t.naat)} className="-end-2.5 -top-1" /></> }]} />
+          className="h-16 w-full max-w-md !bg-panel p-1.5! shadow-[0_8px_30px_rgb(0_0_0/0.18)] ring-1 ring-line [&>[role=radio]]:h-full [&>[role=radio]]:flex-1 [&>[role=radio]]:px-0 [&>[role=radio]]:text-[clamp(13px,3.85vw,15px)]"
+          highlightClassName="bg-tint" options={TABS.map(([value, name]) => {
+            const on = value !== place.tab && value in news // on the open screen the marks are inside it
+            return { value, 'aria-label': withNews(name, on, news[value]), label: <>{name}<Dot silent on={on} className="size-2! -end-1.5 -top-1.5" /></> }
+          })} />
       </nav>
     </div>
     </div>

@@ -8,8 +8,9 @@ import { readDay, type Draft } from '../../shared/read-day.ts'
 import { unsaved } from './fresh'
 import { useClock, useTeam } from './team'
 import { Chip, dayLetter, dayName, Empty, Heading, Icon, Input, longDay, Mark, Sheet, span, TextArea, useConfirm, useFound, useGlide } from './ui'
+import { Waiting } from './updates'
 
-export function Schedule({ day, setDay, focus }: { day: string; setDay: (day: string) => void; focus: string | null }) {
+export function Schedule({ day, setDay, focus, onAll, onSettings }: { day: string; setDay: (day: string) => void; focus: string | null; onAll: () => void; onSettings: () => void }) {
   const { v, manager, tryAct } = useTeam()
   const ask = useConfirm()
   const clock = useClock()
@@ -43,6 +44,8 @@ export function Schedule({ day, setDay, focus }: { day: string; setDay: (day: st
   const share = `https://wa.me/?text=${encodeURIComponent(`*לוז צוות 5 · ${longDay(day)}*\n${events.map((e) => `${e.start}–${e.end} ${e.title}${e.place ? ` (${e.place})` : ''}`).join('\n')}`)}`
 
   return (
+    <>
+    <Waiting onAll={onAll} onSettings={onSettings} />
     <div className="flex flex-col gap-5">
       <Now current={current} minutes={clock.minutes} today={today} />
       <Days day={day} today={today} setDay={setDay} />
@@ -103,6 +106,7 @@ export function Schedule({ day, setDay, focus }: { day: string; setDay: (day: st
       {builder > 0 && <DayForm key={`${day}-${builder}`} open={open === 'day'} onClose={() => setOpen(null)} onSaved={() => setTimeout(() => setBuilder((n) => n + 1), 400)} day={day} />}
       <CopyDay open={open === 'copy'} onClose={() => setOpen(null)} day={day} />
     </div>
+    </>
   )
 }
 

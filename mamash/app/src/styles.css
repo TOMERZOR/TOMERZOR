@@ -40,6 +40,7 @@
   --alarm: #b3261e;
   --news: #d92d20;
   --ray: #2a8f41;
+  --clock: #12351f;
   --edge: #111411;
   --glass-surface: var(--panel);
 }
@@ -56,6 +57,7 @@
   --alarm: #ff8a80;
   --news: #ff5247;
   --ray: #1b5a2b;
+  --clock: var(--bg);
   --edge: #35a04d;
 }
 
@@ -102,6 +104,21 @@
 [data-theme='dark'] .emblem { --o: #ece8e3; filter: drop-shadow(1px 0 0 var(--o)) drop-shadow(-1px 0 0 var(--o)) drop-shadow(0 1px 0 var(--o)) drop-shadow(0 -1px 0 var(--o)); }
 [data-theme='dark'] { --edge-width: 2px; }
 
+/* Behind the iPhone's white clock, going on above the screen for when the page is pulled down. The page's own corners are round against it. */
+.clock { position: fixed; z-index: 40; inset: -50vh 0 auto; height: calc(50vh + var(--top)); background: var(--clock); pointer-events: none; }
+.clock::before, .clock::after { content: ''; position: absolute; top: 100%; width: min(22px, var(--top)); aspect-ratio: 1; background: radial-gradient(circle at var(--from) 100%, transparent calc(100% / sqrt(2) - 0.5px), var(--clock) calc(100% / sqrt(2))); }
+.clock::before { left: 0; --from: 100%; }
+.clock::after { right: 0; --from: 0%; }
+
+/* The top row: the team's emblem, the search and the settings. While it is used the search takes the whole row, and the others step aside for it. */
+.bar { position: relative; display: flex; height: 48px; align-items: center; justify-content: space-between; }
+.bar > * { transition: opacity 0.2s, scale 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.bar-search { position: absolute; inset-block: 0; inset-inline: 102px 60px; transition: inset-inline 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.bar:has(.bar-search :is(input:focus, [data-glass-host][data-state='open'])) {
+  & > .bar-search { inset-inline: 0; }
+  & > :not(.bar-search) { opacity: 0; scale: 0.9; pointer-events: none; }
+}
+
 /* The page of a tab arrives; what is in it is already in place. */
 .arrive { animation: arrive 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .arrive[data-from='deep'] { --x: -22px; --y: 0; }
@@ -137,5 +154,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .arrive, .found, .swap, .fade { animation: none; }
-  .fold, .fold > * { transition: none; }
+  .fold, .fold > *, .bar > * { transition: none; }
 }

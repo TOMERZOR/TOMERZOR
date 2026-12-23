@@ -1,12 +1,14 @@
+import { BookOpen01Icon, Compass01Icon, Dumbbell01Icon, LockIcon, PackageOpenIcon, Shield01Icon, Target02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
-import { createContext, useCallback, useContext, useId, useLayoutEffect, useRef, useState, type FormEvent, type InputHTMLAttributes, type ReactNode, type RefObject, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type InputHTMLAttributes, type ReactNode, type RefObject, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
-import { addDays, naatName, type Id } from '../../shared/core.ts'
+import { addDays, naatName, type Id, type NaatKey } from '../../shared/core.ts'
 import { messageOf, useTeam } from './team'
 import logo from '../public/logo.svg?raw'
 
 export const GREEN = '#23843c'
 export const Icon = ({ icon, size = 20, className }: { icon: IconSvgElement; size?: number; className?: string }) => <HugeiconsIcon icon={icon} size={size} strokeWidth={1.8} className={`shrink-0 ${className ?? ''}`} aria-hidden />
+export const NAAT_ICONS: Record<NaatKey, IconSvgElement> = { pt: Dumbbell01Icon, nav: Compass01Icon, range: Target02Icon, infosec: LockIcon, education: BookOpen01Icon, safety: Shield01Icon, logistics: PackageOpenIcon }
 
 /** The team's emblem in full, as it is on the door. */
 export const Logo = ({ className }: { className: string }) => <span role="img" aria-label="הסמל של צוות 5" className={`emblem block [&>svg]:size-full ${className}`} dangerouslySetInnerHTML={{ __html: logo }} />
@@ -119,8 +121,9 @@ export function Label({ label, hint, children }: { label: string; hint?: string;
 export const Input = ({ label, hint, ...rest }: { label: string; hint?: string } & InputHTMLAttributes<HTMLInputElement>) => (
   <Label label={label} hint={hint}>{(id) => <input id={id} autoComplete="off" {...rest} className={`field ${rest.className ?? ''}`} />}</Label>
 )
-export const TextArea = ({ label, ...rest }: { label: string } & TextareaHTMLAttributes<HTMLTextAreaElement>) => (
-  <Label label={label}>{(id) => <textarea id={id} rows={2} {...rest} className="field resize-none [field-sizing:content] max-h-40" />}</Label>
+/** It grows with what is written. `tall`: with room for a few lines from the start. */
+export const TextArea = ({ label, tall, ...rest }: { label: string; tall?: boolean } & TextareaHTMLAttributes<HTMLTextAreaElement>) => (
+  <Label label={label}>{(id) => <textarea id={id} rows={2} {...rest} className={`field resize-none [field-sizing:content] max-h-40 ${tall ? 'min-h-28' : ''}`} />}</Label>
 )
 export const Select = ({ label, ...rest }: { label: string } & SelectHTMLAttributes<HTMLSelectElement>) => (
   <Label label={label}>{(id) => <select id={id} {...rest} className="field [&>option]:bg-panel [&>option]:text-ink" />}</Label>
@@ -249,7 +252,7 @@ export function Empty({ title, body, bare, children }: { title: string; body?: s
 export const Fold = ({ open, children }: { open: boolean; children: ReactNode }) => <div className="fold" data-open={open} aria-hidden={!open}><div>{children}</div></div>
 
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
-const EASE = 'cubic-bezier(.2,.8,.2,1)'
+export const EASE = 'cubic-bezier(.2,.8,.2,1)'
 /**
  * Rows glide to their new places when a list changes, new ones fade in, removed ones fade out where they
  * stood, and the list itself grows or shrinks to fit. Give the list the ref and `relative`, and each row a
@@ -259,18 +262,29 @@ export function useGlide<T extends HTMLElement>(): RefObject<T | null> {
   const ref = useRef<T>(null)
   const last = useRef<{ list: T; height: number; rows: Map<string, { row: HTMLElement; top: number; left: number; width: number; height: number }> } | null>(null)
   const sizing = useRef<Animation | null>(null)
+  const watched = useRef<{ list: T; stop: () => void } | null>(null)
+  useEffect(() => () => { watched.current?.stop(); watched.current = null }, [])
   useLayoutEffect(() => {
     const list = ref.current
+    if (watched.current && watched.current.list !== list) { watched.current.stop(); watched.current = null }
     if (!list) { last.current = null; return }
+    const read = () => {
+      const rows: NonNullable<typeof last.current>['rows'] = new Map()
+      for (const row of list.querySelectorAll<HTMLElement>('[data-row]')) {
+        if (row.parentElement === list) rows.set(row.dataset.row!, { row, top: row.offsetTop, left: row.offsetLeft, width: row.offsetWidth, height: row.offsetHeight })
+      }
+      return { list, height: list.offsetHeight, rows }
+    }
+    if (!watched.current) {
+      // A row may also open or close by itself. The next change starts from where things are then.
+      const watch = new ResizeObserver(() => { if (last.current?.list === list && sizing.current?.playState !== 'running') last.current = read() })
+      watch.observe(list)
+      watched.current = { list, stop: () => watch.disconnect() }
+    }
     const seen = sizing.current?.playState === 'running' ? list.offsetHeight : 0 // caught halfway through the last change
     sizing.current?.cancel()
-    const rows: NonNullable<typeof last.current>['rows'] = new Map()
-    for (const row of list.querySelectorAll<HTMLElement>('[data-row]')) {
-      if (row.parentElement === list) rows.set(row.dataset.row!, { row, top: row.offsetTop, left: row.offsetLeft, width: row.offsetWidth, height: row.offsetHeight })
-    }
     const before = last.current?.list === list ? last.current : null // another list (another day, another filter) has its own entrance
-    const height = list.offsetHeight
-    last.current = { list, height, rows }
+    const { height, rows } = (last.current = read())
     if (!before || calm()) return
     for (const [key, { row, top, left }] of rows) {
       const was = before.rows.get(key)

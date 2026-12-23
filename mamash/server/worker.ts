@@ -10,7 +10,7 @@
 //   POST /join        { key, name, phone, naat } -> { token }   signs up
 //   GET  /ws          WebSocket; the first message is { token }, then { t: 'changed' } on every change
 //  with Authorization: Bearer <token>:
-//   GET  /state       what this person may see
+//   GET  /state       what this person may see; for the ממ״ש also who has no notifications on
 //   POST /act         { type, ... } -> { view, id }       see shared/core.ts
 //   POST /link        { id } -> { token }         a new personal link for someone (ממ״ש, administrator)
 //   POST /invite      -> { key, until }           the team's sign-up link; made if there is none (ממ״ש, administrator)
@@ -18,7 +18,7 @@
 //   POST /pair/new    -> { code }
 //   GET  /push/key    POST /push/on { subscription }    POST /push/off { endpoint }    POST /push/test
 
-import { act, AppError, clock, create, freeNaats, isManager, join, schedulePush, view, wants, type Action, type Push, type State } from '../shared/core.ts'
+import { act, AppError, clock, create, forgetPast, freeNaats, hasPassing, isManager, join, managers, schedulePush, upgrade, view, waiting, wants, type Action, type Push, type State, type View } from '../shared/core.ts'
 import { encryptPayload, vapidHeader, newVapidKeys, cleanSubscription, type Subscription, type VapidKeys } from './push.ts'
 
 type Env = { TEAM: DurableObjectNamespace; SETUP_HASH: string }
@@ -58,7 +58,7 @@ export class Team {
     ctx.blockConcurrencyWhile(async () => {
       // One key per part: a value has a size limit, and most changes touch one part.
       const parts = await this.storage.list({ prefix: 's:' })
-      if (parts.size) this.state = Object.fromEntries([...parts].map(([k, v]) => [k.slice(2), v])) as State
+      if (parts.size) this.state = upgrade(Object.fromEntries([...parts].map(([k, v]) => [k.slice(2), v])) as State)
     })
   }
 
@@ -68,8 +68,16 @@ export class Team {
     for (const key of Object.keys(next) as (keyof State)[]) {
       if (!before || JSON.stringify(before[key]) !== JSON.stringify(next[key])) changed[`s:${key}`] = next[key]
     }
-    if (Object.keys(changed).length) await this.storage.put(changed)
+    // First here, then on the disk: many answers may arrive together, and each must start from the one before it.
     this.state = next
+    if (Object.keys(changed).length) await this.storage.put(changed)
+  }
+  /** The team as one person sees it. */
+  async see(me: string, now: number): Promise<View> {
+    const v = view(this.state!, me, now)
+    if (!isManager(this.state!, me)) return v
+    const on = new Set([...(await this.storage.list<SavedSub>({ prefix: 'sub:' })).values()].map((s) => s.m))
+    return { ...v, quiet: v.members.map((m) => m.id).filter((id) => !on.has(id)) }
   }
 
   async issue(member: string) {
@@ -141,7 +149,7 @@ export class Team {
     if (!me || !this.state) throw new AppError('הקישור לא בתוקף. בקשו מהממ״ש קישור חדש', 401)
 
     if (request.method === 'GET') {
-      if (path === '/state') return json({ view: view(this.state, me, now) })
+      if (path === '/state') return json({ view: await this.see(me, now) })
       if (path === '/push/key') return json({ key: (await this.vapid()).publicKey })
       throw new AppError('לא נמצא', 404)
     }
@@ -150,11 +158,11 @@ export class Team {
         const r = act(this.state, me, body as Action, { now, id: newId })
         await this.save(r.state)
         for (const id of r.revoke) await this.revoke(id)
-        if (r.schedule.length || Object.keys(r.state.medic).length) await this.plan(r.schedule, me, now)
-        this.changed()
+        if (r.schedule.length || hasPassing(r.state)) await this.plan(r.schedule, me, now)
+        this.changed(r.tell)
         if (r.push.length) this.ctx.waitUntil(this.send(r.push))
         // Someone can take away their own access.
-        return json({ view: this.state.members.some((m) => m.id === me) ? view(this.state, me, now) : null, id: r.id })
+        return json({ view: this.state.members.some((m) => m.id === me) ? await this.see(me, now) : null, id: r.id })
       }
       case '/link': {
         const target = this.state.members.find((m) => m.id === body.id)
@@ -181,11 +189,15 @@ export class Team {
       case '/push/on': {
         const sub = cleanSubscription(body.subscription)
         if (!sub) throw new AppError('הטלפון לא תומך בהתראות', 400)
-        await this.storage.put(`sub:${await hash(sub.endpoint)}`, { m: me, sub } satisfies SavedSub)
+        const key = `sub:${await hash(sub.endpoint)}`
+        const had = (await this.storage.get<SavedSub>(key))?.m === me // the app says it again on every start
+        await this.storage.put(key, { m: me, sub } satisfies SavedSub)
+        if (!had) this.changed(managers(this.state))
         return json({ ok: true })
       }
       case '/push/off': {
         await this.storage.delete(`sub:${await hash(String(body.endpoint ?? ''))}`)
+        this.changed(managers(this.state))
         return json({ ok: true })
       }
       case '/push/test': {
@@ -232,10 +244,11 @@ export class Team {
     ws.send('{"t":"ready"}')
   }
   webSocketClose(ws: WebSocket, code: number) { try { ws.close(code === 1005 || code === 1006 ? 1000 : code) } catch { /* already closed */ } }
-  changed() {
+  /** Tells the open phones there is something new: everyone's, or only those named. */
+  changed(who?: string[]) {
     for (const ws of this.ctx.getWebSockets()) {
       const me = (ws.deserializeAttachment() as { me?: string } | null)?.me
-      if (!me) continue
+      if (!me || (who && !who.includes(me))) continue
       try {
         if (this.state!.members.some((m) => m.id === me)) ws.send('{"t":"changed"}')
         else ws.close(4001, 'revoked')
@@ -243,7 +256,7 @@ export class Team {
     }
   }
 
-  // ---------- later: schedule news, and forgetting old medic lists ----------
+  // ---------- later: schedule news, and forgetting what was only for its day ----------
 
   async plan(dates: string[], by: string, now: number) {
     const jobs = (await this.storage.get<Jobs>('jobs')) ?? {}
@@ -252,7 +265,7 @@ export class Team {
       jobs.by = [...new Set([...(jobs.by ?? []), by])]
       jobs.flushAt = now + QUIET
     }
-    if (Object.keys(this.state!.medic).length) jobs.purgeAt ??= now + (1445 - clock(now).minutes) * 60_000
+    if (hasPassing(this.state!)) jobs.purgeAt ??= now + (1445 - clock(now).minutes) * 60_000
     await this.storage.put('jobs', jobs)
     const at = Math.min(jobs.flushAt ?? Infinity, jobs.purgeAt ?? Infinity)
     if (at < Infinity) await this.storage.setAlarm(at)
@@ -267,12 +280,10 @@ export class Team {
       delete jobs.flushAt; delete jobs.dates; delete jobs.by
     }
     if (jobs.purgeAt && jobs.purgeAt <= now) {
-      const { date: today } = clock(now)
-      const medic = Object.fromEntries(Object.entries(this.state.medic).filter(([day]) => day >= today))
-      await this.save({ ...this.state, medic })
+      await this.save(forgetPast(structuredClone(this.state), now))
       for (const [k, v] of await this.storage.list<{ until: number }>({ prefix: 'pair:' })) if (v.until < now) await this.storage.delete(k)
       delete jobs.purgeAt
-      if (Object.keys(medic).length) jobs.purgeAt = now + (1445 - clock(now).minutes) * 60_000
+      if (hasPassing(this.state)) jobs.purgeAt = now + (1445 - clock(now).minutes) * 60_000
     }
     await this.storage.put('jobs', jobs)
     const at = Math.min(jobs.flushAt ?? Infinity, jobs.purgeAt ?? Infinity)
@@ -291,14 +302,14 @@ export class Team {
   async send(list: Push[]) {
     const subs = [...(await this.storage.list<SavedSub>({ prefix: 'sub:' }))]
     if (!subs.length) return 0
-    const keys = await this.vapid()
+    const keys = await this.vapid(), now = Date.now()
     let sent = 0
     await Promise.all(list.flatMap((p) => subs.filter(([, s]) => p.to.includes(s.m) && wants(this.state!, s.m, p.kind)).map(async ([key, s]) => {
       try {
         const res = await fetch(s.sub.endpoint, {
           method: 'POST',
           headers: { Authorization: await vapidHeader(s.sub.endpoint, keys), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '43200', Urgency: 'high' },
-          body: await encryptPayload(s.sub, JSON.stringify({ title: p.title, body: p.body, go: p.go, tag: p.tag })),
+          body: await encryptPayload(s.sub, JSON.stringify({ title: p.title, body: p.body, go: p.go, tag: p.tag, n: waiting(this.state!, s.m, now) })),
         })
         if (res.ok) sent++
         else if (res.status === 404 || res.status === 410) await this.storage.delete(key) // the app was removed from that phone

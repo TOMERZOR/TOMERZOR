@@ -1,12 +1,32 @@
-// Tasks this person has not seen yet: a small mark on their area until it is opened.
+// What is new for this person: updates that wait for their answer, which the server knows, and tasks not seen
+// yet on this phone. Each is a small mark on its place until it is dealt with.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import type { Id, Task } from '../../shared/core.ts'
+import { NAATS, type Id, type NaatKey, type Task, type Update, type View } from '../../shared/core.ts'
 import { SEEN, useTeam } from './team'
 
-type News = { fresh: Task[]; see: (ids: Id[]) => void }
-const Context = createContext<News>({ fresh: [], see: () => {} })
+/** An update and where it was written: a נע״ת, or with no key the ממ״ש's own. */
+export type Item = Update & { key: NaatKey | null }
+/** All of them, the newest first. (A view kept on the phone by an older version has none from the ממ״ש.) */
+const everyUpdate = (v: View): Item[] => [
+  ...(v.posts ?? []).map((p) => ({ ...p, key: null })),
+  ...NAATS.flatMap((n) => v.spaces[n.key].posts.map((p) => ({ ...p, key: n.key }))),
+].sort((a, b) => b.at - a.at)
+
+type News = { fresh: Task[]; see: (ids: Id[]) => void; updates: Item[]; waiting: Item[] }
+const Context = createContext<News>({ fresh: [], see: () => {}, updates: [], waiting: [] })
 export const useNews = () => useContext(Context)
+
+/** Runs with what has just been added to a list, not with what was there from the start. */
+export function useAdded<T extends { id: Id }>(list: T[], run: (added: T[]) => void) {
+  const told = useRef(new Set(list.map((x) => x.id)))
+  useEffect(() => {
+    const added = list.filter((x) => !told.current.has(x.id))
+    told.current = new Set(list.map((x) => x.id))
+    // With notifications on, the phone itself tells. Without them, the open app does.
+    if (added.length && !('Notification' in window && Notification.permission === 'granted')) run(added)
+  }, [list])
+}
 
 export function NewsProvider({ children }: { children: ReactNode }) {
   const { v, api } = useTeam()
@@ -26,24 +46,27 @@ export function NewsProvider({ children }: { children: ReactNode }) {
     if (!api.demo) try { localStorage.setItem(SEEN, JSON.stringify({ me: v.me, ids: seen })) } catch { /* full or private */ }
   }, [api, v.me, seen])
 
-  // With notifications on, the phone itself tells. Without them, the open app does.
-  const told = useRef(new Set(fresh.map((t) => t.id)))
+  const updates = useMemo(() => everyUpdate(v), [v])
+  const waiting = useMemo(() => updates.filter((p) => p.waits), [updates])
+  // As in a chat: the number on the app's icon goes down, and the notification of what was answered goes away.
   useEffect(() => {
-    const now = fresh.filter((t) => !told.current.has(t.id))
-    told.current = new Set(fresh.map((t) => t.id))
-    if (!now.length) return
-    if (!('Notification' in window && Notification.permission === 'granted')) toast.info(now.length === 1 ? `משימה חדשה: ${now[0].title}` : `${now.length} משימות חדשות`)
-  }, [fresh])
+    if (api.demo) return
+    if ('setAppBadge' in navigator) void navigator.setAppBadge(waiting.length).catch(() => {})
+    const done = new Set(updates.filter((p) => !p.waits).map((p) => `post-${p.id}`))
+    void navigator.serviceWorker?.getRegistration().then((r) => r?.getNotifications?.()).then((list) => list?.forEach((n) => { if (done.has(n.tag)) n.close() })).catch(() => {})
+  }, [api, updates, waiting.length])
 
-  const value = useMemo(() => ({ fresh, see }), [fresh, see])
+  useAdded(fresh, (now) => toast.info(now.length === 1 ? `משימה חדשה: ${now[0].title}` : `${now.length} משימות חדשות`))
+
+  const value = useMemo(() => ({ fresh, see, updates, waiting }), [fresh, see, updates, waiting])
   return <Context.Provider value={value}>{children}</Context.Provider>
 }
 
-export const withNews = (label: string, on: boolean) => (on ? `${label}, יש משימה חדשה` : label)
+export const withNews = (label: string, on: boolean, what = 'יש משימה חדשה') => (on ? `${label}, ${what}` : label)
 /** The mark itself, on the corner of whatever holds it. A tab says it with `aria-label` (`silent`): its glass redraws any text inside. */
-export const Dot = ({ on, className = '', silent }: { on: boolean; className?: string; silent?: boolean }) => (
+export const Dot = ({ on, className = '', silent, what = 'יש משימה חדשה' }: { on: boolean; className?: string; silent?: boolean; what?: string }) => (
   <>
     <span aria-hidden className={`pointer-events-none absolute size-2.5 rounded-full bg-news transition-[scale,opacity] duration-300 ${on ? 'scale-100' : 'scale-0 opacity-0'} ${className}`} />
-    {on && !silent && <span className="sr-only">, יש משימה חדשה</span>}
+    {on && !silent && <span className="sr-only">, {what}</span>}
   </>
 )

@@ -1,4 +1,4 @@
-import { act as run, addDays, AppError, clock, create, view as viewOf, type Action, type Id, type NaatKey, type State, type View } from '../../shared/core.ts'
+import { act as run, addDays, AppError, clock, create, isManager, view as viewOf, type Action, type Id, type NaatKey, type State, type View } from '../../shared/core.ts'
 
 export type Reply = { view: View | null; id?: Id }
 export type Backend = {
@@ -108,7 +108,8 @@ export function demo(): Backend {
   const { date: today } = clock(now())
   let s: State = create({ name: 'נועם אלון', phone: '0500000001', courseStart: addDays(today, -21 - new Date(`${today}T12:00:00Z`).getUTCDay()), weeks: 14 }, ctx())
   const me = s.members[0].id
-  const go = (type: string, rest: object = {}, who = me) => { const r = run(s, who, { type, ...rest }, ctx()); s = r.state; return r.id! }
+  /** `before`: how many minutes ago it was done. */
+  const go = (type: string, rest: object = {}, who = me, before = 0) => { const c = ctx(), r = run(s, who, { type, ...rest }, { ...c, now: c.now - before * 60_000 }); s = r.state; return r.id! }
   const p = ['איתי לוי', 'עומר כהן', 'דניאל פרץ', 'רועי ביטון', 'יונתן מזרחי', 'גיא שלום', 'עידו ברק', 'אורי נחום'].map((name, i) => go('member.add', { name, phone: `050000000${i + 2}` }))
   const naats = [['pt', p[0]], ['nav', p[1]], ['range', p[2]], ['infosec', p[3]], ['education', p[4]], ['safety', p[5]], ['logistics', p[6]]] as const
   for (const [key, id] of naats) go('naat.assign', { key, id })
@@ -130,21 +131,33 @@ export function demo(): Backend {
   s.members.forEach((m, i) => pt.metrics.forEach((metric, j) => [1, 2, 3].forEach((week) => {
     if ((i + week) % 7) go('tracker.set', { key: 'pt', id: pt.id, metric: metric.id, member: m.id, week, value: [8, 14, 22][j] + ((i * 5) % 9) + week * (1 + (i % 2)) })
   })))
-  go('post.add', { key: 'pt', text: 'מחר ריצת נפחים. לבוא עם נעלי ספורט ושני ליטר מים.' }, p[0])
-  go('post.add', { key: 'nav', text: 'המפות לניווט מחכות אצלי בחדר, לאסוף עד הערב.' }, p[1])
+  s.members.forEach((m) => { delete m.at }) // there from the start
+  s.mamash.since -= 3 * 86_400_000
+  const say = (rest: object, who: Id, before: number, answers: [Id, number][] = []) => { const id = go('post.add', rest, who, before); for (const [x, choice] of answers) go('post.answer', { id, choice }, x, before) }
+  say({ key: 'nav', text: 'המפות לניווט מחכות אצלי בחדר, לאסוף עד הערב.', ask: 'read' }, p[1], 1500, [me, ...p.slice(2)].map((x) => [x, 0]))
+  say({ text: 'מחר יוצאים לשטח ב־06:00 מהרחבה.\nלבוא עם נשק, אפוד, שלושה ליטר מים וארוחת קרב.\nמי שחסר לו ציוד פונה עוד היום לנע״ת לוגיסטיקה.', ask: 'read' }, me, 95, p.slice(0, 6).map((x) => [x, 0]))
+  say({ key: 'pt', text: 'מחר ריצת נפחים. לבוא עם נעלי ספורט ושני ליטר מים.', ask: 'read' }, p[0], 40, p.slice(1, 4).map((x) => [x, 0]))
+  say({ key: 'education', text: 'מתי נוח לכם מפגש ההכנה לשיעורים?', ask: 'choose', options: ['היום בערב', 'מחר בצהריים'] }, p[4], 12, [[p[0], 0], [p[2], 1], [p[3], 0], [p[6], 0]])
   const wait = () => new Promise((r) => setTimeout(r, 120))
+  // The made-up people read what is written here, one after the other.
+  let heard = () => {}
+  const read = (id: Id) => p.slice(0, 6).forEach((who, i) => setTimeout(() => {
+    try { go('post.answer', { id, choice: i === 3 ? 1 : 0 }, who) } catch { try { go('post.answer', { id, choice: 0 }, who) } catch { /* deleted meanwhile */ } }
+    heard()
+  }, 1500 + i * 900))
+  const see = () => { const v = viewOf(s, me, now()); return { ...v, ...(isManager(s, me) && { quiet: [p[3], p[7]].filter((id) => s.members.some((m) => m.id === id)) }) } }
   const nope = () => { throw new Refused('בהדגמה אין שרת, ולכן זה לא פעיל כאן', 400) }
   return {
     demo: true,
     key: 'demo',
-    load: async () => viewOf(s, me, now()),
+    load: async () => see(),
     act: async (a) => {
       await wait()
-      try { const id = go(a.type, a); return { view: viewOf(s, me, now()), id } } catch (e) { throw e instanceof AppError ? new Refused(e.message, e.status) : e }
+      try { const id = go(a.type, a); if (a.type === 'post.add' && a.ask) read(id); return { view: see(), id } } catch (e) { throw e instanceof AppError ? new Refused(e.message, e.status) : e }
     },
     link: async () => `${location.origin}${location.pathname}#k=demo`,
     invite: async () => ({ link: joinLink('demo'), until: now() + 7 * 86400000 }), inviteOff: async () => {},
     pairCode: async () => nope(), pushKey: async () => nope(), push: async () => nope(),
-    watch: () => () => {},
+    watch: (changed) => { heard = changed; return () => { heard = () => {} } },
   }
 }

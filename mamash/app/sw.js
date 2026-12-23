@@ -29,6 +29,8 @@ self.addEventListener('push', (e) => {
   let m = {}
   try { m = e.data.json() } catch { /* shown as a plain update below */ }
   e.waitUntil(Promise.all([
+    // The number on the app's icon: how many updates wait for this person.
+    typeof m.n === 'number' && self.navigator.setAppBadge?.(m.n).catch(() => {}),
     self.registration.showNotification(m.title || 'ממ״ש קל', { body: m.body || 'יש עדכון חדש', tag: m.tag, renotify: !!m.tag, icon: 'icon-192.png', badge: 'icon-192.png', dir: 'rtl', lang: 'he', data: { go: m.go } }),
     self.clients.matchAll({ type: 'window' }).then((list) => list.forEach((c) => c.postMessage({ type: 'changed' }))),
   ]))

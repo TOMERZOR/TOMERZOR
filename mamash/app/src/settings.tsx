@@ -83,7 +83,7 @@ function Notifications() {
       {able === 'no' && <p className="mt-1 text-[16px] text-soft">הדפדפן הזה לא תומך בהתראות. באנדרואיד מומלץ Chrome, ובאייפון צריך iOS 16.4 ומעלה.</p>}
       {able === 'yes' && (
         <div className="mt-2">
-          <Toggle label="התראות בטלפון הזה" on={on} set={flip} disabled={busy} />
+          <Toggle label="התראות בטלפון הזה" detail="העדכונים של הממ״ש מגיעים תמיד" on={on} set={flip} disabled={busy} />
           <Fold open={on}>
             <div className="border-t border-line pt-1">
               <Toggle label="שינויים בלוז" on={prefs.schedule} set={(x) => void tryAct('prefs.set', { schedule: x })} />

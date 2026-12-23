@@ -1,7 +1,7 @@
 // Opens the app without internet and shows the notifications the server sends. The build fills in
 // the version and the list of files (vite.config.ts).
-const CACHE = 'mamash-81b3b4d864'
-const FILES = ["./","logo.svg","icon-192.png","assets/index-K3CJmql-.js","assets/runtime-C1Crmcq-.js","assets/sheet-presentation-XVJHEbbC.js","assets/index-BNsS36ft.css","assets/rubik-hebrew-wght-normal-BIkpbuMU.woff2","assets/rubik-latin-wght-normal-CnQIisVs.woff2"]
+const CACHE = 'mamash-f76e90a87b'
+const FILES = ["./","logo.svg","icon-192.png","assets/index-CEIFsavn.js","assets/runtime-CyUguE6l.js","assets/sheet-presentation-C3rSGowx.js","assets/index-iWuIOzZ_.css","assets/rubik-hebrew-wght-normal-BIkpbuMU.woff2","assets/rubik-latin-wght-normal-CnQIisVs.woff2"]
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()))
@@ -29,6 +29,8 @@ self.addEventListener('push', (e) => {
   let m = {}
   try { m = e.data.json() } catch { /* shown as a plain update below */ }
   e.waitUntil(Promise.all([
+    // The number on the app's icon: how many updates wait for this person.
+    typeof m.n === 'number' && self.navigator.setAppBadge?.(m.n).catch(() => {}),
     self.registration.showNotification(m.title || 'ממ״ש קל', { body: m.body || 'יש עדכון חדש', tag: m.tag, renotify: !!m.tag, icon: 'icon-192.png', badge: 'icon-192.png', dir: 'rtl', lang: 'he', data: { go: m.go } }),
     self.clients.matchAll({ type: 'window' }).then((list) => list.forEach((c) => c.postMessage({ type: 'changed' }))),
   ]))

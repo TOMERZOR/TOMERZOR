@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readDay } from '../../shared/read-day.ts'
-import { act, clock, create, freeNaats, isTime, join, nowAndNext, phone, schedulePush, showPhone, showSeconds, toSeconds, view, weekOf, addDays, type Action, type State } from '../../shared/core.ts'
+import { act, clock, create, freeNaats, hasPassing, isTime, mamashAt, join, nowAndNext, phone, schedulePush, showPhone, showSeconds, toSeconds, upgrade, view, waiting, weekOf, addDays, type Action, type State } from '../../shared/core.ts'
 
 let n = 0
 const NOW = Date.parse('2026-12-23T08:00:00Z') // 10:00 in Israel, a Wednesday
@@ -269,4 +269,143 @@ test('reading a pasted schedule', () => {
   const two = readDay('23.12 יום רביעי\n08:00 שיעור\nיום חמישי 24.12\n09:00 מטווח')
   assert.deepEqual([two.list.map((e) => e.title), two.more], [['שיעור'], true])
   for (const t of ['', 'אין פה כלום', '23/12/2026', '052-1234567']) assert.deepEqual(readDay(t).list, [])
+})
+
+// ---------- updates ----------
+const DAY = 86_400_000
+
+test('an update asks everyone but its writer, and only the ממ״ש sees who has read', () => {
+  const { s: s0, admin, a, b, c } = team()
+  fails(() => run(s0, b, 'post.add', { text: 'שלום', ask: 'read' }), 403)
+  const r = run(s0, a, 'post.add', { text: 'מחר ב־6 ריצה', ask: 'read' })
+  assert.deepEqual(r.push.map((p) => [p.kind, p.title, p.body, p.go, [...p.to].sort()]), [['always', 'עדכון מהממ״ש', 'מחר ב־6 ריצה', `post-${r.id}`, [admin, b, c].sort()]])
+  let s = r.state
+  const one = (me: string, now = NOW) => view(s, me, now).posts[0]!
+  assert.equal(one(b).waits, true)
+  assert.equal(one(a).waits, false, 'not its own writer')
+  assert.equal(waiting(s, b, NOW), 1)
+  const answered = run(s, b, 'post.answer', { id: r.id, choice: 0 })
+  assert.deepEqual([...answered.tell!].sort(), [a, b, admin].sort(), 'the others have nothing new on their screens')
+  s = answered.state
+  assert.deepEqual([one(b).waits, one(b).mine, waiting(s, b, NOW)], [false, 0, 0])
+  for (const id of [b, c]) assert.ok(!('got' in one(id)) && !('missing' in one(id)), 'no names')
+  for (const id of [a, admin]) assert.deepEqual([Object.keys(one(id).got!), [...one(id).missing!].sort()], [[b], [admin, c].sort()])
+  assert.ok(!JSON.stringify(view(s, c, NOW)).includes('"got"'))
+  assert.equal(one(c, NOW + 8 * DAY).waits, false, 'after a week it asks no more')
+  assert.equal(run(s, c, 'post.answer', { id: r.id, choice: 0 }, NOW + 8 * DAY).state.posts[0]!.got![c], 0, 'but can still be answered')
+  fails(() => run(s, c, 'post.answer', { id: r.id, choice: 1 }), 400)
+  fails(() => run(s, c, 'post.answer', { id: r.id, choice: 0, member: b }), 403)
+  fails(() => run(s, c, 'post.answer', { id: 'nope', choice: 0 }), 404)
+})
+
+test('someone who joined later is not asked about what was there, and leaving takes the answers along', () => {
+  const { s: s0, a, b } = team()
+  let { state: s, id } = run(s0, a, 'post.add', { text: 'לפני', ask: 'read' })
+  const late = join(s, { name: 'חדש', phone: '0500000009' }, ctx(NOW + 1000))
+  s = late.state
+  assert.equal(view(s, late.id!, NOW + 2000).posts[0]!.waits, false)
+  assert.ok(!view(s, a, NOW + 2000).posts[0]!.missing!.includes(late.id!))
+  s = run(s, late.id!, 'post.answer', { id, choice: 0 }, NOW + 2000).state
+  assert.deepEqual(Object.keys(view(s, a, NOW + 2000).posts[0]!.got!), [late.id])
+  s = run(s, a, 'member.remove', { id: late.id }, NOW + 3000).state
+  assert.deepEqual(view(s, a, NOW + 3000).posts[0]!.got, {})
+  assert.ok(!('at' in view(s, b, NOW).members[1]!), 'when someone joined is nobody’s business')
+})
+
+test('a question: everyone sees how many, only who runs it sees who', () => {
+  const { s: s0, a, b, c } = team()
+  const ask = (options: unknown) => run(s0, a, 'post.add', { text: 'מי צריך הסעה?', ask: 'choose', options })
+  for (const bad of [undefined, ['כן'], ['כן', 'כן'], ['1', '2', '3', '4', '5', '6', '7'], ['כן', 'x'.repeat(25)]]) fails(() => ask(bad), 400)
+  fails(() => run(s0, a, 'post.add', { text: 'x', ask: 'hello' }), 400)
+  const r = ask([' כן ', 'לא', ''])
+  assert.equal(r.push[0]!.title, 'שאלה מהממ״ש')
+  let s = run(r.state, b, 'post.answer', { id: r.id, choice: 0 }).state
+  const second = run(s, c, 'post.answer', { id: r.id, choice: 0 })
+  assert.equal(second.tell, undefined, 'the numbers are on every screen')
+  s = run(second.state, c, 'post.answer', { id: r.id, choice: 1 }).state // changed their mind
+  assert.deepEqual(view(s, b, NOW).posts[0]!.options, ['כן', 'לא'])
+  for (const id of [a, b, c]) assert.deepEqual(view(s, id, NOW).posts[0]!.counts, [1, 1])
+  assert.ok(!('got' in view(s, b, NOW).posts[0]!))
+  assert.deepEqual(view(s, a, NOW).posts[0]!.got, { [b]: 0, [c]: 1 })
+})
+
+test('a count: who counts is there, others can be marked, and it is forgotten with its day', () => {
+  const { s: s0, admin, a, b, c } = team()
+  const r = run(s0, a, 'post.add', { text: '', ask: 'count' })
+  assert.deepEqual([r.push[0]!.kind, r.push[0]!.title, r.push[0]!.body], ['always', 'מצבה', 'נכנסים ולוחצים "נמצא"'])
+  let s = r.state
+  assert.equal(s.posts[0]!.text, 'מצבה')
+  assert.deepEqual(view(s, a, NOW).posts[0]!.got, { [a]: 0 })
+  s = run(s, b, 'post.answer', { id: r.id, choice: 1 }).state
+  fails(() => run(s, b, 'post.answer', { id: r.id, choice: 0, member: c }), 403)
+  s = run(s, a, 'post.answer', { id: r.id, choice: 0, member: c }).state
+  assert.deepEqual([view(s, a, NOW).posts[0]!.got, view(s, a, NOW).posts[0]!.missing], [{ [a]: 0, [b]: 1, [c]: 0 }, [admin]])
+  assert.deepEqual(view(run(s, a, 'post.answer', { id: r.id, choice: null, member: c }).state, a, NOW).posts[0]!.missing!.sort(), [admin, c].sort())
+  assert.ok(!('got' in view(s, b, NOW).posts[0]!) && !('counts' in view(s, b, NOW).posts[0]!), 'the team is not told who is missing')
+  assert.ok(hasPassing(s))
+  assert.equal(view(s, a, NOW + 8 * 3_600_000).posts.length, 1, 'all that day')
+  assert.equal(view(s, a, NOW + DAY).posts.length, 0)
+  assert.equal(s.posts.length, 1, 'looking changes nothing')
+  const next = run(s, b, 'prefs.set', {}, NOW + DAY).state
+  assert.equal(next.posts.length, 0)
+  assert.ok(!hasPassing(next))
+  const night = Date.parse('2026-12-23T21:50:00Z') // ten to midnight
+  s = run(s0, a, 'post.add', { text: 'מצבת לילה', ask: 'count' }, night).state
+  assert.equal(view(s, b, night + 3_600_000).posts.length, 1)
+  assert.equal(view(s, b, night + 7 * 3_600_000).posts.length, 0)
+})
+
+test('a reminder goes only to whoever has not answered, and not again and again', () => {
+  const { s: s0, admin, a, b, c } = team()
+  const r = run(s0, a, 'post.add', { text: 'לקרוא', ask: 'read' })
+  let s = run(r.state, b, 'post.answer', { id: r.id, choice: 0 }).state
+  fails(() => run(s, b, 'post.remind', { id: r.id }), 403)
+  const first = run(s, a, 'post.remind', { id: r.id }, NOW + 1000)
+  assert.deepEqual([first.push[0]!.kind, [...first.push[0]!.to].sort(), first.push[0]!.go], ['always', [admin, c].sort(), `post-${r.id}`])
+  s = first.state
+  assert.ok(!('reminded' in view(s, b, NOW).posts[0]!))
+  fails(() => run(s, a, 'post.remind', { id: r.id }, NOW + 60_000), 400)
+  assert.equal(run(s, a, 'post.remind', { id: r.id }, NOW + 11 * 60_000).push.length, 1)
+  for (const id of [admin, c]) s = run(s, id, 'post.answer', { id: r.id, choice: 0 }).state
+  fails(() => run(s, a, 'post.remind', { id: r.id }, NOW + DAY), 400)
+})
+
+test('a נע״ת writes from its place; deleting is for the writer and whoever runs it', () => {
+  const { s: s0, a, b, c } = team()
+  let s = run(s0, a, 'naat.assign', { key: 'pt', id: b }).state
+  fails(() => run(s, c, 'post.add', { key: 'pt', text: 'x', ask: 'read' }), 403)
+  const r = run(s, b, 'post.add', { key: 'pt', text: 'נעלי ספורט', ask: 'read' })
+  assert.deepEqual([r.push[0]!.kind, r.push[0]!.title], ['posts', 'נע״ת א״ג'])
+  assert.equal(run(s, b, 'post.add', { key: 'pt', text: 'מי בא?', ask: 'choose', options: ['כן', 'לא'] }).push[0]!.title, 'שאלה מנע״ת א״ג')
+  s = run(r.state, c, 'post.answer', { id: r.id, choice: 0 }).state
+  const own = (me: string) => view(s, me, NOW).spaces.pt.posts[0]!
+  assert.deepEqual([Object.keys(own(b).got!), Object.keys(own(a).got!), 'got' in own(c)], [[c], [c], false])
+  fails(() => run(s, c, 'post.delete', { id: r.id }), 403)
+  for (const id of [a, b]) assert.equal(run(s, id, 'post.delete', { key: 'pt', id: r.id }).state.spaces.pt.posts.length, 0)
+  // The week passes on. What the last ממ״ש wrote is still theirs, and still says who led then.
+  const w = run(s, a, 'post.add', { text: 'שבוע טוב', ask: 'read' })
+  s = run(w.state, a, 'mamash.give', { id: c }, NOW + DAY).state
+  assert.ok('got' in view(s, a, NOW + DAY).posts[0]!)
+  assert.ok('got' in view(s, c, NOW + DAY).posts[0]!)
+  assert.equal(mamashAt(s, NOW + 1000), a)
+  assert.equal(mamashAt(s, NOW + DAY + 1), c)
+  fails(() => run(s, a, 'post.add', { text: 'עוד', ask: 'read' }, NOW + DAY), 403)
+  assert.equal(run(s, a, 'post.delete', { id: w.id }, NOW + DAY).state.posts.length, 0)
+})
+
+test('what was saved before updates asked for answers goes on as it was', () => {
+  const { s: s0, admin, a, b } = team()
+  const plain = run(s0, a, 'post.add', { key: 'pt', text: 'ישן' }) // as the older app writes
+  const old = plain.state as Partial<State>
+  delete old.posts
+  for (const m of old.members!) delete m.at
+  const s = upgrade(old as State)
+  const p = view(s, b, NOW).spaces.pt.posts[0]!
+  assert.deepEqual([p.text, p.waits, p.ask], ['ישן', undefined, undefined])
+  assert.deepEqual(view(s, b, NOW).posts, [])
+  assert.equal(waiting(s, b, NOW), 0)
+  fails(() => run(s, b, 'post.answer', { id: plain.id, choice: 0 }), 400)
+  const r = run(s, admin, 'post.add', { text: 'חדש', ask: 'read' })
+  assert.equal(r.push[0]!.title, 'עדכון לצוות', 'the administrator is not the ממ״ש now')
+  assert.equal(view(r.state, b, NOW).posts[0]!.waits, true, 'the first members are asked')
 })

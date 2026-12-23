@@ -6,7 +6,8 @@ export type Id = string
 export type NaatKey = 'pt' | 'nav' | 'range' | 'infosec' | 'education' | 'safety' | 'logistics'
 export type Prefs = { schedule: boolean; tasks: boolean; posts: boolean }
 
-export type Member = { id: Id; name: string; phone: string; admin?: boolean; prefs: Prefs }
+/** `at`: when they joined. The first members have none, and count as there from the start. */
+export type Member = { id: Id; name: string; phone: string; admin?: boolean; at?: number; prefs: Prefs }
 export type Area = { id: Id; name: string }
 export type Event = { id: Id; date: string; start: string; end: string; title: string; place: string; note: string }
 export type Task = {
@@ -18,7 +19,10 @@ export type Metric = { id: Id; name: string; time?: boolean }
 /** values[metric][member][week] */
 export type Values = Record<Id, Record<Id, Record<string, number>>>
 export type Tracker = { id: Id; title: string; kind: 'number' | 'check'; metrics: Metric[]; values: Values }
-export type Post = { id: Id; text: string; by: Id; at: number }
+/** What an update asks of everyone: to say they read it, to choose an answer, or to be counted (מצבה). */
+export type Ask = 'read' | 'choose' | 'count'
+/** An update from the ממ״ש or from a נע״ת. `got`: who answered, and which of the answers. Without `ask` it only tells. */
+export type Post = { id: Id; text: string; by: Id; at: number; ask?: Ask; options?: string[]; got?: Record<Id, number>; reminded?: number }
 export type Space = { trackers: Tracker[]; posts: Post[] }
 export type MedicDay = { who: Id[] }
 
@@ -33,20 +37,32 @@ export type State = {
   events: Event[]
   tasks: Task[]
   medic: Record<string, MedicDay>
+  /** The ממ״ש's updates. Those of a נע״ת are in its space. */
+  posts: Post[]
   spaces: Record<NaatKey, Space>
 }
 
+/**
+ * An update as one person sees it. `waits`: it waits for their answer. `counts`: how many chose each answer.
+ * Who answered what (`got`) and who has not yet (`missing`) reach only its writer and whoever runs it.
+ */
+export type Update = Omit<Post, 'reminded'> & { waits?: boolean; mine?: number; counts?: number[]; missing?: Id[] }
 /** What one person sees. Names in the medic list reach only the ממ״ש. */
-export type View = Omit<State, 'medic' | 'members'> & {
+export type View = Omit<State, 'medic' | 'members' | 'posts' | 'spaces'> & {
   me: Id
   today: string
-  members: (Omit<Member, 'prefs'> & { prefs?: Prefs })[]
+  members: (Omit<Member, 'prefs' | 'at'> & { prefs?: Prefs })[]
   medic: Record<string, { count: number; mine: boolean; who?: Id[] }>
+  posts: Update[]
+  spaces: Record<NaatKey, { trackers: Tracker[]; posts: Update[] }>
+  /** Who gets no notifications on any phone. The server knows, and tells only the ממ״ש. */
+  quiet?: Id[]
 }
 
 export type Push = { to: Id[]; kind: keyof Prefs | 'always'; title: string; body: string; go: string; tag: string }
 export type Ctx = { now: number; id: () => Id }
-export type Result = { state: State; push: Push[]; schedule: string[]; revoke: Id[]; id?: Id }
+/** `tell`: whose screens the change is on, when it is not everyone's. */
+export type Result = { state: State; push: Push[]; schedule: string[]; revoke: Id[]; id?: Id; tell?: Id[] }
 
 export const NAATS: { key: NaatKey; name: string }[] = [
   { key: 'pt', name: 'א״ג' },
@@ -119,9 +135,56 @@ type Reads = Pick<State, 'mamash' | 'naats'> & { members: { id: Id; admin?: bool
 export const isMamash = (s: Reads, id: Id) => s.mamash.id === id
 /** The ממ״ש, and the permanent administrator who can fix things. */
 export const isManager = (s: Reads, id: Id) => isMamash(s, id) || !!s.members.find((m) => m.id === id)?.admin
+export const managers = (s: Reads) => s.members.map((m) => m.id).filter((id) => isManager(s, id))
 export const runsNaat = (s: Reads, id: Id, key: NaatKey) => s.naats[key] === id || isManager(s, id)
+/** Its writer, and whoever runs the place it was written from: a נע״ת, or with no key the ממ״ש's own. */
+export const runsPost = (s: Reads, id: Id, p: { by: Id }, key: NaatKey | null) => p.by === id || (key ? runsNaat(s, id, key) : isManager(s, id))
 export const canEditTask = (s: Reads, id: Id, t: { naat: NaatKey | null }) => isManager(s, id) || (!!t.naat && s.naats[t.naat] === id)
 export const canTick = (s: Reads, id: Id, t: Pick<Task, 'naat' | 'who'>) => canEditTask(s, id, t) || t.who.length === 0 || t.who.includes(id)
+
+// ---------- Updates ----------
+
+export const optionsOf = (p: Pick<Post, 'ask' | 'options'>) => (p.ask === 'count' ? ['נמצא', 'לא נמצא'] : p.ask === 'choose' ? (p.options ?? []) : p.ask === 'read' ? ['קראתי'] : [])
+/** Who led the team at that moment: an update keeps saying it came from the ממ״ש after the title has moved on. */
+export const mamashAt = (s: Pick<State, 'mamash' | 'history'>, at: number) => (at >= s.mamash.since ? s.mamash.id : (s.history.find((h) => h.from <= at && at < h.to)?.id ?? null))
+const WEEK_MS = 7 * 86_400_000
+/** Everyone but its writer, as the team was when it went out. */
+const asked = (s: State, p: Post) => (p.ask ? s.members.filter((m) => m.id !== p.by && (m.at ?? 0) <= p.at).map((m) => m.id) : [])
+const missing = (s: State, p: Post) => asked(s, p).filter((id) => p.got?.[id] === undefined)
+/** After a week it no longer asks for attention. It can still be answered. */
+const waits = (s: State, p: Post, me: Id, now: number) => now - p.at < WEEK_MS && missing(s, p).includes(me)
+const lists = (s: State) => [s.posts, ...NAATS.map((n) => s.spaces[n.key].posts)]
+/** How many updates wait for this person: the number on the app's icon. */
+export const waiting = (s: State, me: Id, now: number) => lists(s).flat().filter((p) => waits(s, p, me, now)).length
+
+function asSeen(s: State, p: Post, key: NaatKey | null, me: Id, now: number): Update {
+  const { got, reminded: _, ...rest } = p
+  if (!p.ask) return rest
+  return {
+    ...rest,
+    waits: waits(s, p, me, now),
+    ...(got?.[me] !== undefined && { mine: got[me] }),
+    ...(p.ask === 'choose' && { counts: optionsOf(p).map((_, i) => Object.values(got ?? {}).filter((x) => x === i).length) }),
+    ...(runsPost(s, me, p, key) && { got: got ?? {}, missing: missing(s, p) }),
+  }
+}
+
+/**
+ * What is kept only for its day: who signed up for the medic, and who was present. A count opened late in the
+ * evening stays for the night. Changes the state it is given.
+ */
+export function forgetPast(s: State, now: number): State {
+  const { date: today } = clock(now)
+  for (const day of Object.keys(s.medic)) if (day < today) delete s.medic[day]
+  const kept = (list: Post[]) => list.filter((p) => p.ask !== 'count' || now - p.at < 6 * 3_600_000 || clock(p.at).date >= today)
+  s.posts = kept(s.posts)
+  for (const n of NAATS) s.spaces[n.key].posts = kept(s.spaces[n.key].posts)
+  return s
+}
+/** Whether there is anything to forget at the end of the day. */
+export const hasPassing = (s: State) => Object.keys(s.medic).length > 0 || lists(s).some((list) => list.some((p) => p.ask === 'count'))
+/** A state saved before the ממ״ש had updates of their own. */
+export const upgrade = (s: State): State => ({ ...s, posts: s.posts ?? [] })
 
 // ---------- Cleaning input ----------
 
@@ -174,7 +237,7 @@ export function create(input: { name: unknown; phone: unknown; courseStart: unkn
       { id: 'education', name: 'חינוך ופיקוד' },
       { id: 'general', name: 'מטלות' },
     ],
-    events: [], tasks: [], medic: {}, spaces,
+    events: [], tasks: [], medic: {}, posts: [], spaces,
   }
 }
 function weeks(value: unknown) {
@@ -182,14 +245,18 @@ function weeks(value: unknown) {
   return Number.isInteger(n) && n >= 1 && n <= 52 ? n : no('מספר השבועות צריך להיות בין 1 ל־52')
 }
 
-export function view(s: State, me: Id, now: number): View {
+export function view(saved: State, me: Id, now: number): View {
   const { date: today } = clock(now)
+  const s = forgetPast({ ...saved, medic: { ...saved.medic }, spaces: Object.fromEntries(NAATS.map((n) => [n.key, { ...saved.spaces[n.key] }])) as State['spaces'] }, now)
   const medic: View['medic'] = {}
-  for (const [day, m] of Object.entries(s.medic)) {
-    if (day < today) continue
-    medic[day] = { count: m.who.length, mine: m.who.includes(me), ...(isMamash(s, me) && { who: m.who }) }
+  for (const [day, m] of Object.entries(s.medic)) medic[day] = { count: m.who.length, mine: m.who.includes(me), ...(isMamash(s, me) && { who: m.who }) }
+  const see = (list: Post[], key: NaatKey | null) => list.map((p) => asSeen(s, p, key, me, now))
+  return {
+    ...s, me, today, medic,
+    members: s.members.map(({ prefs, at: _, ...m }) => (m.id === me ? { ...m, prefs } : m)),
+    posts: see(s.posts, null),
+    spaces: Object.fromEntries(NAATS.map((n) => [n.key, { trackers: s.spaces[n.key].trackers, posts: see(s.spaces[n.key].posts, n.key) }])) as View['spaces'],
   }
-  return { ...s, me, today, medic, members: s.members.map(({ prefs, ...m }) => (m.id === me ? { ...m, prefs } : m)) }
 }
 
 /** What the sign-up page may know before anyone has signed up: which נע״תים are still free. No names. */
@@ -199,7 +266,7 @@ export const freeNaats = (s: State) => NAATS.filter((n) => !s.naats[n.key]).map(
 export function join(before: State, input: { name: unknown; phone: unknown; naat?: unknown }, ctx: Ctx): Result {
   const s: State = structuredClone(before)
   if (s.members.length >= LIMITS.members) no('הצוות מלא. דברו עם הממ״ש')
-  const m: Member = { id: ctx.id(), name: text(input.name, 40, 'שם'), phone: phone(input.phone), prefs: { ...PREFS } }
+  const m: Member = { id: ctx.id(), name: text(input.name, 40, 'שם'), phone: phone(input.phone), at: ctx.now, prefs: { ...PREFS } }
   // Never lets the link's holder in as someone who is already there.
   if (s.members.some((x) => x.phone === m.phone)) no('המספר הזה כבר רשום בצוות. בקשו מהממ״ש קישור אישי', 409)
   const key = input.naat ? (NAATS.find((n) => n.key === input.naat)?.key ?? no('הנע״ת לא קיים', 404)) : null
@@ -208,8 +275,7 @@ export function join(before: State, input: { name: unknown; phone: unknown; naat
     s.naats[key] = m.id
   }
   s.members.push(m)
-  const leaders = [...new Set([s.mamash.id, ...s.members.filter((x) => x.admin).map((x) => x.id)])]
-  const push: Push[] = [{ to: leaders, kind: 'always', title: 'הצטרפות לצוות', body: key ? `${m.name} · ${naatName(key)}` : m.name, go: 'team', tag: `join-${m.id}` }]
+  const push: Push[] = [{ to: managers(s), kind: 'always', title: 'הצטרפות לצוות', body: key ? `${m.name} · ${naatName(key)}` : m.name, go: 'team', tag: `join-${m.id}` }]
   return { state: s, push, schedule: [], revoke: [], id: m.id }
 }
 
@@ -224,6 +290,8 @@ export const showSeconds = (seconds: number) => `${Math.floor(seconds / 60)}:${S
 
 export type Action = { type: string; [key: string]: unknown }
 const LIMITS = { members: 60, events: 4000, tasks: 1500, areas: 20, trackers: 12, metrics: 12, posts: 100 }
+export const ANSWERS = 6
+const REMIND_MS = 10 * 60_000
 
 /** Runs one action for one person. Returns a new state; the one passed in is never changed. */
 export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
@@ -231,7 +299,7 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
   const out: Result = { state: s, push: [], schedule: [], revoke: [] }
   const actor = s.members.find((m) => m.id === me) ?? no('הגישה שלך בוטלה', 401)
   const { date: today } = clock(ctx.now)
-  for (const day of Object.keys(s.medic)) if (day < today) delete s.medic[day]
+  forgetPast(s, ctx.now)
 
   const manager = () => { if (!isManager(s, me)) denied() }
   const member = (id: unknown) => s.members.find((m) => m.id === id) ?? no('האדם לא נמצא בצוות', 404)
@@ -241,6 +309,14 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
   const tracker = (key: unknown, id: unknown) => space(key).trackers.find((t) => t.id === id) ?? no('הטבלה לא נמצאה', 404)
   const task = (id: unknown) => s.tasks.find((t) => t.id === id) ?? no('המשימה כבר לא קיימת', 404)
   const event = (id: unknown) => s.events.find((e) => e.id === id) ?? no('הפעילות כבר לא קיימת בלוז', 404)
+  const post = (id: unknown) => {
+    for (const key of [null, ...NAATS.map((n) => n.key)]) {
+      const p = (key ? s.spaces[key].posts : s.posts).find((x) => x.id === id)
+      if (p) return { p, key }
+    }
+    return no('העדכון כבר לא קיים', 404)
+  }
+  const short = (words: string) => (words.length > 140 ? `${words.slice(0, 139)}…` : words)
   const full = (list: unknown[], key: keyof typeof LIMITS) => { if (list.length >= LIMITS[key]) no('הגעתם למספר המרבי') }
 
   const eventOf = (x: Record<string, unknown>, day: unknown) => ({
@@ -404,7 +480,7 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
     // ----- people -----
     case 'member.add': {
       manager(); full(s.members, 'members')
-      const m: Member = { id: ctx.id(), name: text(a.name, 40, 'שם'), phone: phone(a.phone), prefs: { ...PREFS } }
+      const m: Member = { id: ctx.id(), name: text(a.name, 40, 'שם'), phone: phone(a.phone), at: ctx.now, prefs: { ...PREFS } }
       if (s.members.some((x) => x.phone === m.phone)) no('כבר יש בצוות אדם עם המספר הזה')
       s.members.push(m); out.id = m.id
       break
@@ -428,6 +504,7 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       for (const t of s.tasks) if (t.who.includes(m.id)) { t.who = t.who.filter((id) => id !== m.id); if (!t.who.length) t.who = [s.mamash.id] }
       for (const d of Object.values(s.medic)) d.who = d.who.filter((id) => id !== m.id)
       for (const n of NAATS) for (const t of s.spaces[n.key].trackers) for (const v of Object.values(t.values)) delete v[m.id]
+      for (const p of lists(s).flat()) if (p.got) delete p.got[m.id]
       out.revoke.push(m.id)
       break
     }
@@ -468,20 +545,68 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       break
     }
 
-    // ----- a נע״ת's own place -----
+    // ----- updates -----
     case 'post.add': {
-      const list = space(a.key).posts, key = naatKey(a.key)
-      const p: Post = { id: ctx.id(), text: text(a.text, 1000, 'טקסט'), by: me, at: ctx.now }
+      // Without a נע״ת it is the ממ״ש who speaks.
+      const key = a.key ? naatKey(a.key) : null
+      if (key ? !runsNaat(s, me, key) : !isManager(s, me)) denied()
+      const ask = a.ask === undefined ? undefined : ((['read', 'choose', 'count'] as const).find((x) => x === a.ask) ?? no('הבקשה מהצוות לא תקינה'))
+      const p: Post = { id: ctx.id(), text: ask === 'count' ? text(a.text, 1000) || 'מצבה' : text(a.text, 1000, 'טקסט'), by: me, at: ctx.now }
+      if (ask) { p.ask = ask; p.got = ask === 'count' ? { [me]: 0 } : {} } // whoever counts is there
+      if (ask === 'choose') {
+        const options = (Array.isArray(a.options) ? a.options : []).map((x) => text(x, 24)).filter(Boolean)
+        if (options.length < 2) no('צריך לפחות שתי תשובות')
+        if (options.length > ANSWERS) no(`אפשר עד ${ANSWERS} תשובות`)
+        if (new Set(options).size !== options.length) no('יש שתי תשובות זהות')
+        p.options = options
+      }
+      const list = key ? s.spaces[key].posts : s.posts
       list.unshift(p); list.splice(LIMITS.posts); out.id = p.id
-      out.push.push({ to: everyone(), kind: 'posts', title: naatName(key), body: p.text.length > 140 ? `${p.text.slice(0, 139)}…` : p.text, go: `naat-${key}`, tag: `post-${p.id}` })
+      const from = key ? `מ${naatName(key)}` : isMamash(s, me) ? 'מהממ״ש' : 'לצוות'
+      out.push.push({
+        // What the ממ״ש writes takes the place of the group's messages: it reaches everyone who has notifications on.
+        to: everyone(), kind: key && ask !== 'count' ? 'posts' : 'always',
+        title: ask === 'count' ? 'מצבה' : ask === 'choose' ? `שאלה ${from}` : key ? naatName(key) : `עדכון ${from}`,
+        body: ask === 'count' && p.text === 'מצבה' ? 'נכנסים ולוחצים "נמצא"' : short(p.text), go: `post-${p.id}`, tag: `post-${p.id}`,
+      })
+      break
+    }
+    case 'post.answer': {
+      const { p, key } = post(a.id)
+      if (!p.ask) no('העדכון הזה לא מחכה לתשובה')
+      // In a count, whoever runs it can mark someone who stands there without a phone.
+      const who = a.member === undefined || a.member === me ? me : p.ask === 'count' && runsPost(s, me, p, key) ? member(a.member).id : denied()
+      const got = (p.got ??= {})
+      if (a.choice === null) delete got[who]
+      else {
+        const n = Number(a.choice)
+        if (!Number.isInteger(n) || n < 0 || n >= optionsOf(p).length) no('התשובה לא קיימת')
+        got[who] = n
+      }
+      // Everyone sees how many chose each answer. Who has read is on fewer screens.
+      if (p.ask !== 'choose') out.tell = [...new Set([me, who, p.by, ...(key ? [s.naats[key]] : []), ...managers(s)])].filter((id): id is Id => !!id)
+      break
+    }
+    case 'post.remind': {
+      const { p, key } = post(a.id)
+      if (!runsPost(s, me, p, key)) denied()
+      const to = missing(s, p).filter((id) => id !== me)
+      if (!to.length) no('כולם כבר ענו')
+      if (p.reminded && ctx.now - p.reminded < REMIND_MS) no('כבר נשלחה תזכורת. אפשר שוב בעוד כמה דקות')
+      p.reminded = ctx.now
+      out.push.push({ to, kind: 'always', title: p.ask === 'count' ? 'תזכורת: מצבה' : 'תזכורת: מחכים לתשובה שלך', body: short(p.text), go: `post-${p.id}`, tag: `post-${p.id}` })
+      out.tell = [me]
       break
     }
     case 'post.delete': {
-      const sp = space(a.key)
-      if (!sp.posts.some((p) => p.id === a.id)) no('העדכון כבר לא קיים', 404)
-      sp.posts = sp.posts.filter((p) => p.id !== a.id)
+      const { p, key } = post(a.id)
+      if (!runsPost(s, me, p, key)) denied()
+      if (key) s.spaces[key].posts = s.spaces[key].posts.filter((x) => x !== p)
+      else s.posts = s.posts.filter((x) => x !== p)
       break
     }
+
+    // ----- a נע״ת's own place -----
     case 'tracker.add': {
       const list = space(a.key).trackers
       full(list, 'trackers')

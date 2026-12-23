@@ -11,7 +11,7 @@ import { Dot, useNews, type Item } from './news'
 import { Reach, whatsapp } from './people'
 import { can, current, turnOn } from './push'
 import { messageOf, useClock, useTeam } from './team'
-import { ago, Avatar, Chip, dayName, EASE, Empty, Fold, Heading, Icon, Input, NAAT_ICONS, Sheet, Swap, TextArea, useConfirm, useFound, useGlide } from './ui'
+import { ago, Avatar, Chip, dayName, EASE, Empty, Fold, Heading, Icon, Input, NAAT_ICONS, nearTop, Sheet, Swap, TextArea, useConfirm, useFound, useGlide } from './ui'
 
 export const firstLine = (text: string, max = 80) => { const line = text.split('\n')[0]!; return line.length > max ? `${line.slice(0, max - 1)}…` : line }
 
@@ -369,12 +369,13 @@ export function Updates({ focus }: { focus: string | null }) {
 
 /** Near the top of the page. A card that came above what is being read would push it down. */
 function useAtTop() {
-  const [top, setTop] = useState(() => window.scrollY < 80)
+  const [top, setTop] = useState(nearTop)
   useEffect(() => {
-    const look = () => setTop(window.scrollY < 80)
+    const look = () => setTop(nearTop())
     look()
-    window.addEventListener('scroll', look, { passive: true })
-    return () => window.removeEventListener('scroll', look)
+    // (A box's own scroll is only heard on the way in.)
+    window.addEventListener('scroll', look, { passive: true, capture: true })
+    return () => window.removeEventListener('scroll', look, { capture: true })
   }, [])
   return top
 }

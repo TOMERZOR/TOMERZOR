@@ -1,7 +1,7 @@
 // Reads a day's schedule out of text people already have: a WhatsApp message, a table's cells, a scanned page.
 // One activity on a line, its hours before or after its name. What is said about the day as a whole becomes the
 // day's notes. Whoever pastes it checks the result before it is saved.
-import { addDays, endOf, minutesOf, timeOf, type Event } from './core.ts'
+import { addDays, endOf, minutesOf, noEnd, timeOf, type Event } from './core.ts'
 
 export type Draft = { start: string; end: string; title: string; place: string; note: string }
 /** `open`: the text gave no end, and an hour was assumed. */
@@ -191,8 +191,8 @@ export function settle(list: Line[], there: Event[]): Draft[] {
     if (!open) return l
     const at = minutesOf(l.start)
     const known = there.filter((e) => same(e.title) === same(l.title))
-    if (known.length === 1) return { ...l, end: timeOf(at + endOf(known[0]!) - minutesOf(known[0]!.start)) }
-    const over = there.find((e) => minutesOf(e.start) <= at && endOf(e) - at >= 15 && endOf(e) - at <= 240)
+    if (known.length === 1) return { ...l, end: timeOf(at + minutesOf(known[0]!.end) - minutesOf(known[0]!.start)) }
+    const over = there.find((e) => !noEnd(e) && minutesOf(e.start) <= at && endOf(e) - at >= 15 && endOf(e) - at <= 240)
     const next = there.map((e) => minutesOf(e.start)).filter((m) => m > at && m < at + 60).sort((a, b) => a - b)[0]
     return { ...l, end: over ? over.end : next !== undefined ? timeOf(next) : l.end }
   })

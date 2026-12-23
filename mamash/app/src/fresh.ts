@@ -15,14 +15,14 @@ const quiet = () => {
   return ![...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input:not([type=checkbox], [type=radio]), textarea')].some((el) => el.value !== el.defaultValue)
 }
 
-let place: unknown = null
-export const keepPlace = (now: unknown) => { place = now }
+let place: object | null = null
+export const keepPlace = (now: object) => { place = now }
 /** Where the person was when the app changed over, once. */
 export function lastPlace<T>(): T | null {
   try { const saved = sessionStorage.getItem(PLACE); sessionStorage.removeItem(PLACE); return saved ? JSON.parse(saved) : null } catch { return null }
 }
 function change() {
-  try { if (place) sessionStorage.setItem(PLACE, JSON.stringify(place)) } catch { /* private mode: opens at the schedule */ }
+  try { if (place) sessionStorage.setItem(PLACE, JSON.stringify({ ...place, top: document.querySelector('.page')?.scrollTop })) } catch { /* private mode: opens at the schedule */ }
   location.reload()
 }
 

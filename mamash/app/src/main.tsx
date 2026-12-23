@@ -16,7 +16,7 @@ import { CourseFields, Settings } from './settings'
 import { keepFresh, keepPlace, lastPlace } from './fresh'
 import { Tasks } from './tasks'
 import { forget, messageOf, TeamProvider, useClock, useTeam } from './team'
-import { ago, Chip, Confirms, dayName, Icon, Input, Logo, Swap } from './ui'
+import { ago, Chip, Confirms, dayName, Icon, Input, Logo, nearTop, Swap, toTop, useLevel } from './ui'
 import { Updates } from './updates'
 import './styles.css'
 
@@ -57,7 +57,7 @@ function Rays() {
 
 const TABS = [['schedule', 'לוז', Calendar03Icon], ['updates', 'עדכונים', Megaphone01Icon], ['tasks', 'משימות', CheckListIcon], ['team', 'צוות', UserGroupIcon], ['naats', 'נע״תים', StarAward01Icon]] as const
 type Tab = (typeof TABS)[number][0]
-type Place = { tab: Tab | 'settings'; naat: NaatKey | null; day: string; filter: string; focus: string | null; n: number }
+type Place = { tab: Tab | 'settings'; naat: NaatKey | null; day: string; filter: string; focus: string | null; n: number; top?: number }
 
 /** Notifications name a place: `post-<id>`, `tasks`, `medic`, `team`, `naat-pt`, `schedule-2026-01-31`. */
 function placeOf(go: string | null, today: string): Partial<Place> {
@@ -82,6 +82,9 @@ function App({ onLeave }: { onLeave: () => void }) {
   const { date: today } = useClock()
   const [place, setPlace] = useState<Place>(() => ({ tab: 'schedule', naat: null, day: clock(Date.now()).date, filter: 'all', focus: null, n: 0, ...placeOf(new URLSearchParams(location.search).get('go'), clock(Date.now()).date), ...lastPlace<Place>() }))
   useEffect(() => keepPlace(place), [place])
+  useLevel()
+  // How far down the person was when the app changed over to a new version.
+  useLayoutEffect(() => { if (place.top) document.querySelector('.page')!.scrollTop = place.top }, [])
   const [side, setSide] = useState<'deep' | 'back' | undefined>()
 
   // The phone's back gesture leaves a נע״ת or the settings, as it would in any app.
@@ -92,11 +95,11 @@ function App({ onLeave }: { onLeave: () => void }) {
       setSide(deep(to) && !deep(old) ? 'deep' : deep(old) && !deep(to) ? 'back' : undefined)
       return to
     })
-    if (next.tab !== undefined || next.naat !== undefined) window.scrollTo({ top: 0 })
+    if (next.tab !== undefined || next.naat !== undefined) toTop()
   }, [])
   useAdded(waiting, (now) => {
     // At the top of these two it shows itself.
-    if ((place.tab === 'schedule' || place.tab === 'updates') && window.scrollY < 80) return
+    if ((place.tab === 'schedule' || place.tab === 'updates') && nearTop()) return
     toast.info(now.length > 1 ? `${now.length} עדכונים חדשים` : now[0].ask === 'count' ? 'מצבה' : now[0].one ? 'נפתחה הרשמה לתורים' : `עדכון חדש ${now[0].key ? `מ${naatName(now[0].key)}` : 'לצוות'}`)
   })
 
@@ -140,10 +143,12 @@ function App({ onLeave }: { onLeave: () => void }) {
   }
 
   return (
-    /* The glass draws its light a little past its own edges: cut it at the screen, not at the column. */
-    <div className="relative isolate overflow-x-clip">
-    <div className="mx-auto flex min-h-dvh max-w-2xl flex-col px-4 pt-[calc(var(--top)+12px)] pb-[calc(env(safe-area-inset-bottom)+112px)]">
+    <div className="shell">
       <Clock />
+      <div className="page">
+      {/* A hair taller than the screen: a short page bounces too. The glass draws its light a little past its own edges: cut it at the screen, not at the column. */}
+      <div className="relative flex min-h-[calc(100%+1px)] flex-col overflow-x-clip">
+      <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col px-4 pt-[calc(var(--top)+12px)] pb-[calc(env(safe-area-inset-bottom)+112px)]">
       <header className="relative z-30 pb-5">
         <h1 className="sr-only">ממ״ש קל</h1>
         <div className="bar" onFocus={follow} onBlur={follow} onTransitionRun={follow}>
@@ -162,8 +167,12 @@ function App({ onLeave }: { onLeave: () => void }) {
         {place.tab === 'naats' && (place.naat ? <NaatSpace naat={place.naat} onBack={leaveDeep} /> : <Naats onOpen={(naat) => go({ naat })} />)}
         {place.tab === 'settings' && <Settings onLeave={onLeave} />}
       </main>
+      </div>
+      </div>
+      </div>
 
-      <nav aria-label="ראשי" className="fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(env(safe-area-inset-bottom),14px)]">
+      {/* The open screen's own name goes back up to its top. (Asked on the way in, before a press changes which one is open.) */}
+      <nav aria-label="ראשי" onClickCapture={(e) => { if ((e.target as Element).closest('[aria-checked=true]')) toTop(true) }} className="absolute inset-x-0 bottom-0 z-20 flex touch-none justify-center px-4 pb-[max(env(safe-area-inset-bottom),14px)]">
         <GlassTabs size="lg" aria-label="מסך" value={(place.tab === 'settings' ? '' : place.tab) as Tab} onValueChange={(tab) => go({ tab, naat: null, ...(tab === 'schedule' && { day: today }) })}
           className="h-16 w-full max-w-md !bg-panel p-1.5! shadow-[0_8px_30px_rgb(0_0_0/0.18)] ring-1 ring-line [&>[role=radio]]:h-full [&>[role=radio]]:flex-1 [&>[role=radio]]:flex-col [&>[role=radio]]:gap-1 [&>[role=radio]]:px-0 [&>[role=radio]]:text-[clamp(11.5px,3.3vw,13px)] [&>[role=radio]]:leading-none [&>[role=radio]_svg]:size-5"
           highlightClassName="bg-tint" options={TABS.map(([value, name, icon]) => {
@@ -171,7 +180,6 @@ function App({ onLeave }: { onLeave: () => void }) {
             return { value, 'aria-label': withNews(name, on, news[value]), label: name, icon: <><Icon icon={icon} /><Dot silent on={on} className="size-2! -end-1 -top-0.5" /></> }
           })} />
       </nav>
-    </div>
     </div>
   )
 }

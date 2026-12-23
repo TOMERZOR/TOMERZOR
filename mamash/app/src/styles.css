@@ -104,8 +104,19 @@
 [data-theme='dark'] .emblem { --o: #ece8e3; filter: drop-shadow(1px 0 0 var(--o)) drop-shadow(-1px 0 0 var(--o)) drop-shadow(0 1px 0 var(--o)) drop-shadow(0 -1px 0 var(--o)); }
 [data-theme='dark'] { --edge-width: 2px; }
 
-/* Behind the iPhone's white clock, going on above the screen for when the page is pulled down. The page's own corners are round against it. */
-.clock { position: fixed; z-index: 40; inset: -50vh 0 auto; height: calc(50vh + var(--top)); background: var(--clock); pointer-events: none; }
+/*
+ * The app is one screen, and the page scrolls inside it. When it was the document that scrolled, an iPhone that went on
+ * counting on the keyboard after it had closed carried the bar and the clock's edge up with it, to the middle of the list.
+ * Only the page has the bounce at its ends: the screen around it stays.
+ */
+.shell { position: fixed; inset: 0; overflow: hidden; overflow: clip; }
+.page { height: 100%; overflow: hidden auto; overscroll-behavior: contain; }
+:root:has(.shell) { overscroll-behavior: none; }
+/* (As tall as the screen and no more: nothing to scroll. The glass paints nothing of what is in a box without a size.) */
+:root:has(.shell), :root:has(.shell) :is(body, #root) { height: 100%; min-height: 0; }
+
+/* Behind the iPhone's white clock. The page's own corners are round against it. */
+.clock { position: absolute; z-index: 40; inset: 0 0 auto; height: var(--top); background: var(--clock); pointer-events: none; }
 .clock::before, .clock::after { content: ''; position: absolute; top: 100%; width: min(22px, var(--top)); aspect-ratio: 1; background: radial-gradient(circle at var(--from) 100%, transparent calc(100% / sqrt(2) - 0.5px), var(--clock) calc(100% / sqrt(2))); }
 .clock::before { left: 0; --from: 100%; }
 .clock::after { right: 0; --from: 0%; }

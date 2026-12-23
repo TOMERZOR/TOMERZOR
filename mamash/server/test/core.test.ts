@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { dayFor, meets, readDay, settle } from '../../shared/read-day.ts'
-import { act, changes, clock, create, dayWas, freeNaats, hasPassing, isTime, mamashAt, join, nextAt, nextStep, nowAndNext, NO_TURN, phone, runSteps, schedulePush, showPhone, showSeconds, toSeconds, upgrade, view, waiting, weekOf, addDays, type Action, type State } from '../../shared/core.ts'
+import { act, changes, clock, create, dayWas, freeNaats, hasPassing, isTime, mamashAt, join, nextAt, nextStep, nowAndNext, NO_TURN, phone, runSteps, schedulePush, showPhone, showSeconds, toSeconds, upgrade, view, waiting, weekOf, addDays, type Action, type Event, type State } from '../../shared/core.ts'
 
 let n = 0
 const NOW = Date.parse('2026-12-23T08:00:00Z') // 10:00 in Israel, a Wednesday
@@ -71,6 +71,23 @@ test('now and next, across midnight too', () => {
   assert.deepEqual(((r) => [r.now?.id, r.left, r.next?.id])(nowAndNext(list, '2026-12-23', 20)), ['23:00', 40, '09:00'])
   assert.deepEqual(((r) => [r.now?.id, r.next?.id, r.until])(nowAndNext(list, '2026-12-23', 600)), [undefined, '10:30', 30])
   assert.deepEqual(((r) => [r.now?.id, r.left])(nowAndNext(list, '2026-12-22', 1410)), ['23:00', 90])
+})
+
+test('the same hour twice is an activity without an end: until the next one begins, an hour at most', () => {
+  const E = (start: string, end: string, title: string) => ({ id: title, date: '2026-12-23', start, end, title, place: '', note: '' })
+  const at = (list: Event[], minutes: number, date = '2026-12-23') => nowAndNext(list, date, minutes).now?.id
+  const alone = [E('19:00', '20:00', 'שיחה'), E('20:40', '20:40', 'קיפול ציוד')]
+  assert.deepEqual([1239, 1240, 1299, 1300, 1410].map((m) => at(alone, m)), [undefined, 'קיפול ציוד', 'קיפול ציוד', undefined, undefined])
+  assert.equal(at(alone, 600, '2026-12-24'), undefined)
+  // The next one ends it, also after that one is over.
+  const followed = [...alone, E('21:00', '21:10', 'בדיקה')]
+  assert.deepEqual([1259, 1260, 1271].map((m) => at(followed, m)), ['קיפול ציוד', 'בדיקה', undefined])
+  assert.equal(at([E('23:30', '23:30', 'תורנות')], 20, '2026-12-24'), 'תורנות')
+  assert.deepEqual(changes({ events: [E('20:40', '21:30', 'קיפול ציוד')], note: '' }, { events: [E('20:40', '20:40', 'קיפול ציוד')], note: '' }), ['קיפול ציוד: בלי שעת סיום'])
+  // A correction leaves it without an end, and never gives its hour as the end of something else.
+  const read = (text: string) => settle(readDay(text).list, alone).map((l) => `${l.start}-${l.end}`)
+  assert.deepEqual([read('20:55 קיפול ציוד'), read('20:50 מקלחות')], [['20:55-20:55'], ['20:50-21:50']])
+  assert.deepEqual(meets(readDay('06:00-07:00 ריצה\n20:05-20:30 תה').list, alone), [])
 })
 
 test('clearing the schedule: a day, all of it, and back', () => {

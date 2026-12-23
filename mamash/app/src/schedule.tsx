@@ -3,13 +3,16 @@ import { useEffect, useRef, useState } from 'react'
 import { GlassButton } from '@/components/liquid-glass'
 import { GlassMenu, GlassMenuContent, GlassMenuItem, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { addDays, dayEvents, endOf, minutesOf, nowAndNext, optionsOf, timeOf, type Event, type Id } from '../../shared/core.ts'
+import { addDays, dayEvents, endOf, minutesOf, noEnd, nowAndNext, optionsOf, overAt, timeOf, type Event, type Id } from '../../shared/core.ts'
 import { dayFor, meets, readDay, settle, type Draft } from '../../shared/read-day.ts'
 import { unsaved } from './fresh'
 import { useNews } from './news'
 import { useClock, useTeam } from './team'
 import { Chip, dayLetter, dayName, Empty, Fold, Heading, Icon, Input, longDay, Mark, Sheet, span, Swap, TextArea, useConfirm, useFound, useGlide } from './ui'
 import { Body, firstLine, Waiting } from './updates'
+
+/** Its hours in words, or the one hour of what has no end. */
+const hours = (e: Pick<Event, 'start' | 'end'>, to = ' עד ') => (noEnd(e) ? e.start : `${e.start}${to}${e.end}`)
 
 /** `onUpdates`: to the updates, or to one of them. */
 export function Schedule({ day, setDay, focus, onUpdates, onSettings }: { day: string; setDay: (day: string) => void; focus: string | null; onUpdates: (id?: Id) => void; onSettings: () => void }) {
@@ -49,7 +52,7 @@ export function Schedule({ day, setDay, focus, onUpdates, onSettings }: { day: s
       run: async () => { if (await tryAct('event.clear', { date })) toast.success(date ? 'הלוז של היום הזה נמחק' : 'כל הלוז נמחק', { action: { label: 'ביטול', onAction: () => void restore() } }) },
     })
   }
-  const share = `https://wa.me/?text=${encodeURIComponent(`*לוז צוות 5 · ${longDay(day)}*\n${events.map((e) => `${e.start}–${e.end} ${e.title}${e.place ? ` (${e.place})` : ''}${e.note ? `\n${e.note}` : ''}`).join('\n')}${note ? `\n\n*דגשים*\n${note}` : ''}`)}`
+  const share = `https://wa.me/?text=${encodeURIComponent(`*לוז צוות 5 · ${longDay(day)}*\n${events.map((e) => `${hours(e, '–')} ${e.title}${e.place ? ` (${e.place})` : ''}${e.note ? `\n${e.note}` : ''}`).join('\n')}${note ? `\n\n*דגשים*\n${note}` : ''}`)}`
 
   return (
     <>
@@ -99,13 +102,13 @@ export function Schedule({ day, setDay, focus, onUpdates, onSettings }: { day: s
         )}
         {events.map((e) => {
           const isNow = current.now?.id === e.id
-          const past = day < today || (day === today && endOf(e) <= clock.minutes)
+          const past = day < today || (day === today && overAt(e, events) <= clock.minutes)
           return (
             <li key={e.id} data-row={e.id}>
               <button type="button" onClick={() => edit(e)} className={`press grid w-full grid-cols-[52px_minmax(0,1fr)] gap-3 px-4 py-3 text-start ${isNow ? 'bg-tint' : ''}`}>
                 <span className={`tabular-nums ${past ? 'text-soft' : ''}`}>
                   <span className="block text-[16px] font-semibold">{e.start}</span>
-                  <span className="block text-[14px] text-soft">{e.end}</span>
+                  {!noEnd(e) && <span className="block text-[14px] text-soft">{e.end}</span>}
                 </span>
                 <span className={`min-w-0 border-s-[3px] ps-3 ${isNow ? 'border-green' : past ? 'border-line' : 'border-green/35'}`}>
                   <span className={`block text-[17px] leading-snug font-semibold break-words ${past ? 'text-soft' : ''}`}>{e.title}</span>
@@ -129,7 +132,7 @@ export function Schedule({ day, setDay, focus, onUpdates, onSettings }: { day: s
 
       {form && <EventForm key={form.key} open={open === 'form'} onClose={() => setOpen(null)} event={form.event} day={day} last={events[events.length - 1]} />}
       {form?.event && (
-        <Sheet open={open === 'look'} onClose={() => setOpen(null)} title={form.event.title} description={`${form.event.start} עד ${form.event.end}${form.event.place ? ` · ${form.event.place}` : ''}`}>
+        <Sheet open={open === 'look'} onClose={() => setOpen(null)} title={form.event.title} description={`${hours(form.event)}${form.event.place ? ` · ${form.event.place}` : ''}`}>
           {form.event.note && <p className="text-[16px] whitespace-pre-line">{form.event.note}</p>}
         </Sheet>
       )}
@@ -158,10 +161,10 @@ function Now({ current: { now, next, left, until }, minutes, today }: { current:
           {now ? now.title : next ? `${next.title} בעוד ${span(until)}` : later ? `הבא: ${later.title}` : empty ? 'יום פנוי' : 'סיימתם להיום'}
         </p>
         <p className="mt-1 text-[15px] text-white/85">
-          {now ? <>{now.place && `${now.place} · `}עד {now.end}, נשארו {span(left)}</> : next ? <>{next.place && `${next.place} · `}{next.start} עד {next.end}</> : later ? `${dayName(later.date, today)} ב־${later.start}` : 'עוד לא נכנס לוז לימים הבאים'}
+          {now ? <>{now.place && `${now.place} · `}{noEnd(now) ? `התחיל ב־${now.start}` : `עד ${now.end}, נשארו ${span(left)}`}</> : next ? <>{next.place && `${next.place} · `}{noEnd(next) ? `ב־${next.start}` : hours(next)}</> : later ? `${dayName(later.date, today)} ב־${later.start}` : 'עוד לא נכנס לוז לימים הבאים'}
         </p>
         {note(now ?? next, 'mt-1 text-white/85')}
-        {now && (
+        {now && !noEnd(now) && (
           <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/25" role="progressbar" aria-label="כמה עבר מהפעילות" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(((total - left) / total) * 100)}>
             <div className="h-full rounded-full bg-white transition-[width] duration-700" style={{ width: `${((total - left) / total) * 100}%` }} />
           </div>
@@ -206,7 +209,7 @@ function Days({ day, today, setDay }: { day: string; today: string; setDay: (day
 
 function EventForm({ open, onClose, event, day, last }: { open: boolean; onClose: () => void; event: Event | null; day: string; last?: Event }) {
   const { act, tryAct } = useTeam()
-  const suggested = last && minutesOf(last.end) > minutesOf(last.start) ? last.end : '08:00'
+  const suggested = last && last.end >= last.start ? last.end : '08:00'
   const [start, setStart] = useState(event?.start ?? suggested)
   const [end, setEnd] = useState(event?.end ?? timeOf(minutesOf(suggested) + 60))
   const ask = useConfirm()
@@ -237,7 +240,7 @@ function EventForm({ open, onClose, event, day, last }: { open: boolean; onClose
           <Input label="התחלה" type="time" className="px-3!" value={start} onChange={(e) => moveStart(e.target.value)} required />
           <Input label="סיום" type="time" className="px-3!" value={end} onChange={(e) => setEnd(e.target.value)} required />
         </div>
-        {end && start && minutesOf(end) <= minutesOf(start) && <p className="-mt-2 px-1 text-[13px] opacity-70">מסתיים למחרת ב־{end}</p>}
+        {end && start && end <= start && <p className="-mt-2 px-1 text-[13px] opacity-70">{end === start ? 'בלי שעת סיום' : `מסתיים למחרת ב־${end}`}</p>}
         <Input label="תאריך" name="date" type="date" defaultValue={event?.date ?? day} required />
         <Input label="מיקום" name="place" defaultValue={event?.place} maxLength={60} placeholder="לא חובה" />
         <TextArea label="הערה" name="note" defaultValue={event?.note} maxLength={500} placeholder="מה להביא, מי אחראי" />

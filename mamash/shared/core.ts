@@ -132,13 +132,17 @@ export function weekOf(team: State['team'], date: string) {
 
 export const byStart = (a: Event, b: Event) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end) || a.id.localeCompare(b.id)
 export const dayEvents = (events: Event[], date: string) => events.filter((e) => e.date === date).sort(byStart)
-/** Minutes from the event's own midnight; an end at or before the start is on the next day. */
-export const endOf = (e: Pick<Event, 'start' | 'end'>) => { const s = minutesOf(e.start), t = minutesOf(e.end); return t <= s ? t + 1440 : t }
+/** The same hour twice is how an activity says that it has no end. */
+export const noEnd = (e: Pick<Event, 'start' | 'end'>) => e.start === e.end
+/** Minutes from the event's own midnight. An end before the start is on the next day; with no end it is counted as an hour. */
+export const endOf = (e: Pick<Event, 'start' | 'end'>) => { const s = minutesOf(e.start), t = minutesOf(e.end); return t > s ? t : t < s ? t + 1440 : s + 60 }
+/** When it is over, among the day's activities in their order: what has no end is over once the next one begins. */
+export const overAt = (e: Event, day: Event[]) => Math.min(endOf(e), ...(noEnd(e) ? day.filter((n) => n.start > e.start).map((n) => minutesOf(n.start)) : []))
 
 export function nowAndNext(events: Event[], date: string, minutes: number) {
-  const late = dayEvents(events, addDays(date, -1)).filter((e) => endOf(e) - 1440 > minutes)
-  const today = dayEvents(events, date)
-  const running = today.filter((e) => minutesOf(e.start) <= minutes && endOf(e) > minutes)
+  const before = dayEvents(events, addDays(date, -1)), today = dayEvents(events, date)
+  const late = before.filter((e) => overAt(e, before) - 1440 > minutes)
+  const running = today.filter((e) => minutesOf(e.start) <= minutes && overAt(e, today) > minutes)
   const now = running[running.length - 1] ?? late[late.length - 1] ?? null
   const next = today.find((e) => minutesOf(e.start) > minutes) ?? null
   const left = now ? endOf(now) - (now.date === date ? 0 : 1440) - minutes : 0
@@ -823,7 +827,7 @@ export function changes(was: DayWas, is: DayWas): string[] | null {
     const news = a.start !== b.start ? `${b.title}: ${b.start} במקום ${a.start}`
       : letters(a.title) !== letters(b.title) && !alike(a, b) ? `${b.start}: ${b.title} במקום ${a.title}`
       : a.place !== b.place && b.place ? `${b.title}: ${b.place}`
-      : a.end !== b.end ? `${b.title}: עד ${b.end}`
+      : a.end !== b.end ? (noEnd(b) ? `${b.title}: בלי שעת סיום` : `${b.title}: עד ${b.end}`)
       : a.note !== b.note && b.note ? `${b.title}: ${b.note.split('\n')[0]}` : ''
     if (news) lines.push([b.start, news])
   }

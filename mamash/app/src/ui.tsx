@@ -325,6 +325,45 @@ function useGrow() {
   return ref
 }
 
+// The page scrolls in a box of its own, never the document (see `.shell` in the styles).
+const page = () => document.querySelector<HTMLElement>('.page')
+export const nearTop = () => (page()?.scrollTop ?? 0) < 80
+/** For a screen that takes another's place; in a glide, for the one that is open. */
+export function toTop(glide = false) {
+  const box = page()
+  if (!box) return
+  const up = () => box.scrollTo({ top: 0, behavior: glide && !calm() ? 'smooth' : 'instant' })
+  const soon = (then: () => void) => requestAnimationFrame(() => requestAnimationFrame(then))
+  if (!glide) up()
+  const from = box.scrollTop
+  soon(() => {
+    if (Math.abs(box.scrollTop - from) < 1) { if (glide) up(); return }
+    // Still going from a flick, which would carry the page on from there. It ends when for a moment nothing can be scrolled.
+    box.style.overflowY = 'hidden'
+    soon(() => { if (!glide) up(); box.style.overflowY = ''; if (glide) up() })
+  })
+}
+/**
+ * An iPhone pushes the whole screen up to show a field above its keyboard, and now and then leaves it there after the
+ * keyboard has gone. Nothing but that ever moves the screen, so it is put back.
+ */
+export function useLevel() {
+  useEffect(() => {
+    const view = window.visualViewport
+    let timer = 0
+    const look = () => {
+      if (document.activeElement?.matches('input, textarea, select') || (view && view.scale > 1.01)) return
+      if (window.scrollY || view?.offsetTop) window.scrollTo(0, 0)
+    }
+    // Once the keyboard has gone all the way down.
+    const later = () => { clearTimeout(timer); timer = window.setTimeout(look, 400) }
+    document.addEventListener('focusout', later)
+    view?.addEventListener('resize', later)
+    view?.addEventListener('scroll', later)
+    return () => { clearTimeout(timer); document.removeEventListener('focusout', later); view?.removeEventListener('resize', later); view?.removeEventListener('scroll', later) }
+  }, [])
+}
+
 /** Marks a row the person came for (from search or a notification) and brings it into view. */
 export function useFound(focus: string | null) {
   useLayoutEffect(() => {

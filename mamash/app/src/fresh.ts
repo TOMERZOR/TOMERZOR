@@ -1,0 +1,52 @@
+// A new version of the app comes by itself: no closing, no new icon, no code. The service worker fetches it in
+// the background, and the page changes over in a quiet moment, at the place where the person was.
+
+const PLACE = 'mamash.place'
+const QUIET = 10_000 // this long without a touch
+
+/** What someone has begun to write and would lose. While there is any, the app waits. */
+export const unsaved = new Set<string>()
+
+let touched = Date.now()
+const quiet = () => {
+  if (Date.now() - touched < QUIET || unsaved.size) return false
+  if (document.querySelector('.sheet, [data-leaving], [data-glass-popup][data-open]')) return false
+  if (document.activeElement?.matches('input, textarea, select')) return false
+  return ![...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input:not([type=checkbox], [type=radio]), textarea')].some((el) => el.value !== el.defaultValue)
+}
+
+let place: unknown = null
+export const keepPlace = (now: unknown) => { place = now }
+/** Where the person was when the app changed over, once. */
+export function lastPlace<T>(): T | null {
+  try { const saved = sessionStorage.getItem(PLACE); sessionStorage.removeItem(PLACE); return saved ? JSON.parse(saved) : null } catch { return null }
+}
+function change() {
+  try { if (place) sessionStorage.setItem(PLACE, JSON.stringify(place)) } catch { /* private mode: opens at the schedule */ }
+  location.reload()
+}
+
+export function keepFresh() {
+  if (!('serviceWorker' in navigator)) return
+  const sw = navigator.serviceWorker
+  let first = !sw.controller // the very first visit is already the newest version
+  let waiting = false
+  const now = () => { if (waiting && navigator.onLine && quiet()) { waiting = false; change() } }
+  const mine = document.querySelector('script[type=module][src]')?.getAttribute('src') ?? ''
+  sw.addEventListener('controllerchange', async () => {
+    if (first) { first = false; return }
+    // Opened just now, the page may already be the new one. (The question mark passes over every saved copy.)
+    const page = await fetch(`./?v=${Date.now()}`, { cache: 'no-cache' }).then((r) => (r.ok ? r.text() : ''), () => '')
+    if (page.includes('type="module"') && !page.includes(mine)) { waiting = true; now() }
+  })
+  void sw.register('./sw.js').then((r) => {
+    const look = () => { if (!document.hidden && navigator.onLine) void r.update().catch(() => {}) }
+    document.addEventListener('visibilitychange', () => { look(); if (!document.hidden) now() })
+    window.addEventListener('online', look)
+    setInterval(look, 10 * 60_000)
+  }).catch(() => {})
+  for (const type of ['pointerdown', 'keydown', 'scroll'] as const) window.addEventListener(type, () => { touched = Date.now() }, { passive: true, capture: true })
+  setInterval(now, 3000)
+  // A part of the old version that is no longer on the site: only the new version can go on.
+  window.addEventListener('vite:preloadError', () => { if (!unsaved.size) change() })
+}

@@ -1,10 +1,11 @@
 import { Add01Icon, Cancel01Icon, ArrowLeft01Icon, ArrowRight01Icon, Copy01Icon, Location01Icon, NoteAddIcon, MoreHorizontalIcon, WhatsappIcon } from '@hugeicons/core-free-icons'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { GlassButton } from '@/components/liquid-glass'
 import { GlassMenu, GlassMenuContent, GlassMenuItem, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { addDays, dayEvents, endOf, minutesOf, nowAndNext, timeOf, type Event } from '../../shared/core.ts'
 import { readDay, type Draft } from '../../shared/read-day.ts'
+import { unsaved } from './fresh'
 import { useClock, useTeam } from './team'
 import { Chip, dayLetter, dayName, Empty, Heading, Icon, Input, longDay, Mark, Sheet, span, TextArea, useConfirm, useFound, useGlide } from './ui'
 
@@ -220,6 +221,8 @@ function DayForm({ open, onClose, onSaved, day }: { open: boolean; onClose: () =
     setSaid(`${found.length === 1 ? 'נמצאה פעילות אחת' : `נמצאו ${found.length} פעילויות`}. כדאי לעבור עליהן לפני ההוספה.${more ? ' בטקסט יש יותר מיום אחד, ונלקח רק הראשון.' : ''}`)
   }
   const filled = lines.filter((l) => l.title.trim())
+  const begun = filled.length > 0 || !!text.trim()
+  useEffect(() => { if (begun) unsaved.add('day'); return () => { unsaved.delete('day') } }, [begun])
   return (
     <Sheet open={open} onClose={onClose} title={`הלוז של ${dayName(day, today)}`} description={count ? `ביום הזה כבר יש ${count} פעילויות. מה שיתווסף כאן מצטרף אליהן.` : longDay(day)}
       saveLabel={filled.length > 1 ? `הוספת ${filled.length} פעילויות` : 'הוספה ללוז'}

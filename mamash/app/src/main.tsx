@@ -1,5 +1,5 @@
 import { Calendar03Icon, Cancel01Icon, CheckListIcon, Dumbbell01Icon, Settings02Icon, UserGroupIcon } from '@hugeicons/core-free-icons'
-import { StrictMode, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { GlassButton, GlassTabs, setGlassTempo } from '@/components/liquid-glass'
 import { GlassSearch, type GlassSearchLayer } from '@/components/liquid-glass/glass-search'
@@ -11,6 +11,7 @@ import { People } from './people'
 import { renew } from './push'
 import { Schedule } from './schedule'
 import { CourseFields, Settings } from './settings'
+import { keepFresh, keepPlace, lastPlace } from './fresh'
 import { Tasks } from './tasks'
 import { forget, messageOf, TeamProvider, useClock, useTeam } from './team'
 import { Chip, Confirms, dayName, Icon, Input, Logo, Swap } from './ui'
@@ -21,9 +22,19 @@ setGlassTempo('quick')
 /**
  * The green rays in the corners of the team's painted door. They go on past the top of the page, so nothing
  * is cut under the clock or when the page is pulled down. Scrolled, a green strip keeps the clock readable.
+ * An icon added before the app ran under the clock keeps its page below it for good, as Android and a browser
+ * do: there the upper rays are whole shapes that never touch the top, so no one has to add the icon again.
  */
 function Rays() {
   const [scrolled, setScrolled] = useState(false)
+  const [under, setUnder] = useState(false)
+  const strip = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const look = () => setUnder(!!strip.current?.offsetHeight)
+    look()
+    window.addEventListener('resize', look)
+    return () => window.removeEventListener('resize', look)
+  }, [])
   useEffect(() => {
     const look = () => setScrolled(scrollY > 4)
     look()
@@ -33,10 +44,10 @@ function Rays() {
   return (
     <>
       <svg aria-hidden className="pointer-events-none absolute inset-x-0 top-(--top) -z-10 h-56 w-full overflow-visible" viewBox="0 0 400 220" preserveAspectRatio="none">
-        <path d="M0 74 200-38V-900H0Z M400 74 200-38V-900H400Z" fill="var(--ray)" />
+        <path d={under ? 'M0 74 200-38V-900H0Z M400 74 200-38V-900H400Z' : 'M0 22 116 8 0 84Z M400 22 284 8 400 84Z'} fill="var(--ray)" />
         <path d="M0 108 58 92 0 158Z M400 108 342 92 400 158Z" fill="var(--ray)" opacity=".85" />
       </svg>
-      <div aria-hidden data-glass-skip="" className={`pointer-events-none fixed inset-x-0 top-0 z-40 h-(--top) bg-(--ray) transition-opacity duration-200 ${scrolled ? '' : 'opacity-0'}`} />
+      <div ref={strip} aria-hidden data-glass-skip="" className={`pointer-events-none fixed inset-x-0 top-0 z-40 h-(--top) bg-(--ray) transition-opacity duration-200 ${scrolled ? '' : 'opacity-0'}`} />
     </>
   )
 }
@@ -60,7 +71,8 @@ function placeOf(go: string | null, today: string): Partial<Place> {
 function App({ onLeave }: { onLeave: () => void }) {
   const { v, online, api } = useTeam()
   const { date: today } = useClock()
-  const [place, setPlace] = useState<Place>(() => ({ tab: 'schedule', naat: null, day: clock(Date.now()).date, filter: 'all', focus: null, n: 0, ...placeOf(new URLSearchParams(location.search).get('go'), clock(Date.now()).date) }))
+  const [place, setPlace] = useState<Place>(() => ({ tab: 'schedule', naat: null, day: clock(Date.now()).date, filter: 'all', focus: null, n: 0, ...placeOf(new URLSearchParams(location.search).get('go'), clock(Date.now()).date), ...lastPlace<Place>() }))
+  useEffect(() => keepPlace(place), [place])
   const [side, setSide] = useState<'deep' | 'back' | undefined>()
 
   // The phone's back gesture leaves a נע״ת or the settings, as it would in any app.
@@ -295,4 +307,4 @@ createRoot(document.getElementById('root')!).render(
     <GlassToaster gather={false} tint={0.88} blur={18} optics={{ frostMix: 1 }} side="top" align="center" title="התראות" labels={{ less: 'סגירה', clear: 'ניקוי' }} />
   </StrictMode>,
 )
-if (import.meta.env.PROD && !DEMO && 'serviceWorker' in navigator) void navigator.serviceWorker.register('./sw.js').catch(() => {})
+if (import.meta.env.PROD && !DEMO) keepFresh()

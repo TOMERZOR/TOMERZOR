@@ -1,7 +1,7 @@
 // Opens the app without internet and shows the notifications the server sends. The build fills in
 // the version and the list of files (vite.config.ts).
-const CACHE = 'mamash-b013b41312'
-const FILES = ["./","logo.svg","icon-192.png","assets/index-D0I9oqnG.js","assets/runtime-HYNbIazz.js","assets/sheet-presentation-CcO9tb5n.js","assets/index-DhS1qR97.css","assets/rubik-hebrew-wght-normal-BIkpbuMU.woff2","assets/rubik-latin-wght-normal-CnQIisVs.woff2"]
+const CACHE = 'mamash-20c2671d18'
+const FILES = ["./","logo.svg","icon-192.png","assets/index-BJb7jh8-.js","assets/runtime-DMku1mSu.js","assets/sheet-presentation-rxXZOJcM.js","assets/index-DhS1qR97.css","assets/rubik-hebrew-wght-normal-BIkpbuMU.woff2","assets/rubik-latin-wght-normal-CnQIisVs.woff2"]
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()))
@@ -12,9 +12,9 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url)
   if (e.request.method !== 'GET' || url.origin !== location.origin) return
-  // The page itself comes fresh when there is internet, so an update shows on the next open.
+  // The page itself comes fresh when there is internet, never from the browser's own cache: an update shows on the next open.
   if (e.request.mode === 'navigate') {
-    e.respondWith(fetch(e.request).then((res) => {
+    e.respondWith(fetch(e.request.url, { cache: 'no-cache' }).then((res) => {
       if (!res.ok) throw new Error(String(res.status))
       const copy = res.clone()
       e.waitUntil(caches.open(CACHE).then((c) => c.put('./', copy)))

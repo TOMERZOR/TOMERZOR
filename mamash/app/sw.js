@@ -12,9 +12,9 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url)
   if (e.request.method !== 'GET' || url.origin !== location.origin) return
-  // The page itself comes fresh when there is internet, so an update shows on the next open.
+  // The page itself comes fresh when there is internet, never from the browser's own cache: an update shows on the next open.
   if (e.request.mode === 'navigate') {
-    e.respondWith(fetch(e.request).then((res) => {
+    e.respondWith(fetch(e.request.url, { cache: 'no-cache' }).then((res) => {
       if (!res.ok) throw new Error(String(res.status))
       const copy = res.clone()
       e.waitUntil(caches.open(CACHE).then((c) => c.put('./', copy)))

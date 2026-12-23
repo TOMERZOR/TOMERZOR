@@ -79,9 +79,9 @@ test('medic list: names only for the ממ״ש, not in the notification, gone the
   assert.deepEqual(r.push[0]!.to, [a])
   assert.ok(!JSON.stringify(r.push).includes('בית'))
   const day = '2026-12-23'
-  assert.deepEqual(view(r.state, a, NOW).medic[day], { time: '', count: 1, mine: false, who: [b] })
-  assert.deepEqual(view(r.state, b, NOW).medic[day], { time: '', count: 1, mine: true })
-  assert.deepEqual(view(r.state, c, NOW).medic[day], { time: '', count: 1, mine: false })
+  assert.deepEqual(view(r.state, a, NOW).medic[day], { count: 1, mine: false, who: [b] })
+  assert.deepEqual(view(r.state, b, NOW).medic[day], { count: 1, mine: true })
+  assert.deepEqual(view(r.state, c, NOW).medic[day], { count: 1, mine: false })
   assert.ok(!('who' in view(r.state, admin, NOW).medic[day]!), 'the administrator does not see names either')
   assert.equal(run(r.state, b, 'medic.join', { date: day }).push.length, 0, 'twice counts once')
   assert.equal(run(r.state, b, 'medic.leave', { date: day }).state.medic[day]!.who.length, 0)
@@ -89,7 +89,6 @@ test('medic list: names only for the ממ״ש, not in the notification, gone the
   assert.deepEqual(view(r.state, a, next).medic, {})
   assert.deepEqual(run(r.state, a, 'prefs.set', {}, next).state.medic, {})
   fails(() => run(s, b, 'medic.join', { date: '2026-12-22' }), 400)
-  fails(() => run(s, b, 'medic.time', { date: day, time: '07:30' }), 403)
 })
 
 test('tasks: who hears, who ticks, who edits', () => {

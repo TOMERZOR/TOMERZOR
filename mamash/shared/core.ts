@@ -19,7 +19,7 @@ export type Values = Record<Id, Record<Id, Record<string, number>>>
 export type Tracker = { id: Id; title: string; kind: 'number' | 'check'; metrics: Metric[]; values: Values }
 export type Post = { id: Id; text: string; by: Id; at: number }
 export type Space = { trackers: Tracker[]; posts: Post[] }
-export type MedicDay = { time: string; who: Id[] }
+export type MedicDay = { who: Id[] }
 
 export type State = {
   v: 1
@@ -40,7 +40,7 @@ export type View = Omit<State, 'medic' | 'members'> & {
   me: Id
   today: string
   members: (Omit<Member, 'prefs'> & { prefs?: Prefs })[]
-  medic: Record<string, { time: string; count: number; mine: boolean; who?: Id[] }>
+  medic: Record<string, { count: number; mine: boolean; who?: Id[] }>
 }
 
 export type Push = { to: Id[]; kind: keyof Prefs | 'always'; title: string; body: string; go: string; tag: string }
@@ -186,7 +186,7 @@ export function view(s: State, me: Id, now: number): View {
   const medic: View['medic'] = {}
   for (const [day, m] of Object.entries(s.medic)) {
     if (day < today) continue
-    medic[day] = { time: m.time, count: m.who.length, mine: m.who.includes(me), ...(isMamash(s, me) && { who: m.who }) }
+    medic[day] = { count: m.who.length, mine: m.who.includes(me), ...(isMamash(s, me) && { who: m.who }) }
   }
   return { ...s, me, today, medic, members: s.members.map(({ prefs, ...m }) => (m.id === me ? { ...m, prefs } : m)) }
 }
@@ -359,7 +359,7 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
     case 'medic.leave': {
       const day = date(a.date)
       if (day < today || day > addDays(today, 7)) no('אפשר להירשם מהיום ועד שבוע קדימה')
-      const m = (s.medic[day] ??= { time: '', who: [] })
+      const m = (s.medic[day] ??= { who: [] })
       const had = m.who.includes(me)
       m.who = m.who.filter((id) => id !== me)
       if (a.type === 'medic.join') {
@@ -367,13 +367,6 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
         // No name in the notification: it shows on a locked phone.
         if (!had && s.mamash.id !== me) out.push.push({ to: [s.mamash.id], kind: 'always', title: 'מסדר חובש', body: m.who.length === 1 ? 'יש נרשם אחד' : `יש ${m.who.length} נרשמים`, go: 'medic', tag: `medic-${day}` })
       }
-      break
-    }
-    case 'medic.time': {
-      manager()
-      const day = date(a.date)
-      if (day < today) no('היום הזה כבר עבר')
-      ;(s.medic[day] ??= { time: '', who: [] }).time = a.time ? time(a.time) : ''
       break
     }
 

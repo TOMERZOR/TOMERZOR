@@ -126,7 +126,6 @@ export function demo(): Backend {
   go('task.add', { title: 'ספירת ציוד מתח', naat: 'pt', who: [p[0]] })
   go('task.tick', { id: go('task.add', { title: 'לעדכן את רשימת הטלפונים', area: 'general', who: [me], due: addDays(today, -1) }), done: true })
   for (const id of [p[2], p[5]]) go('medic.join', { date: today }, id)
-  go('medic.time', { date: today, time: '07:30' })
   const pt = s.spaces.pt.trackers[0]
   s.members.forEach((m, i) => pt.metrics.forEach((metric, j) => [1, 2, 3].forEach((week) => {
     if ((i + week) % 7) go('tracker.set', { key: 'pt', id: pt.id, metric: metric.id, member: m.id, week, value: [8, 14, 22][j] + ((i * 5) % 9) + week * (1 + (i % 2)) })

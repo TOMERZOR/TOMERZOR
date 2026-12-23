@@ -169,13 +169,13 @@ function AreaForm({ open, onClose, onAdded }: { open: boolean; onClose: () => vo
 }
 
 function Medic() {
-  const { v, mamash, manager, person, tryAct } = useTeam()
+  const { v, mamash, person, tryAct } = useTeam()
   const { date: today } = useClock()
   const names = useGlide<HTMLUListElement>()
   const [which, setWhich] = useState<'today' | 'tomorrow'>('today')
   const [busy, setBusy] = useState(false)
   const date = which === 'today' ? today : addDays(today, 1)
-  const day = v.medic[date] ?? { time: '', count: 0, mine: false }
+  const day = v.medic[date] ?? { count: 0, mine: false }
   const press = async () => { setBusy(true); await tryAct(day.mine ? 'medic.leave' : 'medic.join', { date }); setBusy(false) }
   return (
     <section data-row="medic" aria-label="מסדר חובש" className="panel p-5">
@@ -185,7 +185,6 @@ function Medic() {
       </div>
       <p className="mt-3 text-[16px]">
         <Swap>{day.count === 0 ? 'עוד אין נרשמים' : day.count === 1 ? 'נרשם אחד' : `${day.count} נרשמים`}</Swap>
-        {day.time && <> · בשעה <span className="font-semibold tabular-nums">{day.time}</span></>}
       </p>
       <GlassButton size="lg" material="tinted" disabled={busy} onClick={press} className={`mt-4 w-full ${day.mine ? 'bg-[#b3261e] text-white' : 'bg-green text-white'}`}><Swap>{day.mine ? 'ביטול ההרשמה שלי' : 'הרשמה למסדר חובש'}</Swap></GlassButton>
       <p className="mt-3 text-[14px] text-soft">{mamash ? 'רק אתם, כממ״ש, רואים את השמות. הם נמחקים בסוף היום.' : 'רק הממ״ש רואה מי נרשם. הרשימה נמחקת בסוף היום.'}</p>
@@ -195,12 +194,6 @@ function Medic() {
             {day.who?.map((id) => <li key={id} data-row={id} className="flex items-center gap-3"><Avatar name={person(id)?.name ?? ''} size={34} /><span className="font-medium">{person(id)?.name}</span></li>)}
           </ul>
         </Fold>
-      )}
-      {manager && (
-        <div className="mt-4 flex items-center justify-between gap-3 border-t border-line pt-4">
-          <label htmlFor="medic-time" className="font-medium">שעת המסדר</label>
-          <input id="medic-time" key={`${date}${day.time}`} type="time" defaultValue={day.time} onBlur={(e) => { if (e.target.value !== day.time) void tryAct('medic.time', { date, time: e.target.value }) }} className="field w-32! text-center" />
-        </div>
       )}
     </section>
   )

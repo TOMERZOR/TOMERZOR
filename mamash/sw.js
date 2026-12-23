@@ -1,7 +1,7 @@
 // Opens the app without internet and shows the notifications the server sends. The build fills in
 // the version and the list of files (vite.config.ts).
-const CACHE = 'mamash-20c2671d18'
-const FILES = ["./","logo.svg","icon-192.png","assets/index-BJb7jh8-.js","assets/runtime-DMku1mSu.js","assets/sheet-presentation-rxXZOJcM.js","assets/index-DhS1qR97.css","assets/rubik-hebrew-wght-normal-BIkpbuMU.woff2","assets/rubik-latin-wght-normal-CnQIisVs.woff2"]
+const CACHE = 'mamash-b1ef7441fc'
+const FILES = ["./","logo.svg","icon-192.png","assets/index-G8-YqXql.js","assets/runtime-CnZ6761v.js","assets/sheet-presentation-Cc91HwOp.js","assets/index-DAtk32gq.css","assets/rubik-hebrew-wght-normal-BIkpbuMU.woff2","assets/rubik-latin-wght-normal-CnQIisVs.woff2"]
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()))

@@ -155,7 +155,7 @@ export function PeoplePicker({ label, value, onChange }: { label: string; value:
  * what went wrong shows above the buttons.
  */
 export function Sheet({ open, onClose, title, description, children, save, saveLabel = 'שמירה', footer }: {
-  open: boolean; onClose: () => void; title: string; description?: string; children?: ReactNode
+  open: boolean; onClose: () => void; title: ReactNode; description?: ReactNode; children?: ReactNode
   save?: (data: FormData) => Promise<unknown>; saveLabel?: string; footer?: ReactNode
 }) {
   const pane = useRef<HTMLHeadingElement>(null)

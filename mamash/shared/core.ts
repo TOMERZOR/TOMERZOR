@@ -22,7 +22,16 @@ export type Tracker = { id: Id; title: string; kind: 'number' | 'check'; metrics
 /** What an update asks of everyone: to say they read it, to choose an answer, or to be counted (מצבה). */
 export type Ask = 'read' | 'choose' | 'count'
 /** An update from the ממ״ש or from a נע״ת. `got`: who answered, and which of the answers. Without `ask` it only tells. */
-export type Post = { id: Id; text: string; by: Id; at: number; ask?: Ask; options?: string[]; got?: Record<Id, number>; reminded?: number }
+export type Post = {
+  id: Id; text: string; by: Id; at: number; edited?: number
+  ask?: Ask; options?: string[]; got?: Record<Id, number>; reminded?: number
+  /** With 'read': to say that it was done, not only read. */
+  did?: true
+  /** Until when to answer. Whoever has not yet is reminded a little before, and at the hour its writer hears how it went. `step`: which of the two has been. */
+  until?: number; step?: 1 | 2
+  /** Turns: with 'choose', every option is an hour that one person takes. `day` is when, and `turn` the first that is not over yet, once they have begun. */
+  one?: true; day?: string; turn?: number
+}
 export type Space = { trackers: Tracker[]; posts: Post[] }
 export type MedicDay = { who: Id[] }
 
@@ -35,6 +44,8 @@ export type State = {
   naats: Record<NaatKey, Id | null>
   areas: Area[]
   events: Event[]
+  /** What is said about a day as a whole (דגשים), by date. */
+  notes: Record<string, string>
   tasks: Task[]
   medic: Record<string, MedicDay>
   /** The ממ״ש's updates. Those of a נע״ת are in its space. */
@@ -44,9 +55,10 @@ export type State = {
 
 /**
  * An update as one person sees it. `waits`: it waits for their answer. `counts`: how many chose each answer.
- * Who answered what (`got`) and who has not yet (`missing`) reach only its writer and whoever runs it.
+ * Who answered what (`got`) and who has not yet (`missing`) reach only its writer and whoever runs it. Who took
+ * which turn everyone sees.
  */
-export type Update = Omit<Post, 'reminded'> & { waits?: boolean; mine?: number; counts?: number[]; missing?: Id[] }
+export type Update = Omit<Post, 'reminded' | 'step'> & { waits?: boolean; mine?: number; counts?: number[]; missing?: Id[] }
 /** What one person sees. Names in the medic list reach only the ממ״ש. */
 export type View = Omit<State, 'medic' | 'members' | 'posts' | 'spaces'> & {
   me: Id
@@ -84,6 +96,8 @@ export class AppError extends Error {
     this.status = status
   }
 }
+/** As much of a text as a notification shows. */
+const brief = (words: string) => (words.length > 140 ? `${words.slice(0, 139)}…` : words)
 const no = (message: string, status = 400): never => { throw new AppError(message, status) }
 const denied = () => no('אין לך הרשאה לפעולה הזאת', 403)
 
@@ -107,6 +121,8 @@ export function addDays(date: string, n: number) {
 export const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000)
 export const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
 export const timeOf = (minutes: number) => { const m = ((minutes % 1440) + 1440) % 1440; return `${pad(Math.floor(m / 60))}:${pad(m % 60)}` }
+/** The next moment at which the clock shows this hour. */
+export const nextAt = (time: string, now: number) => now - (now % 60_000) + ((minutesOf(time) - clock(now).minutes + 1440) % 1440 || 1440) * 60_000
 /** The course week a date falls in, from 1; kept inside the course. */
 export function weekOf(team: State['team'], date: string) {
   return Math.min(team.weeks, Math.max(1, Math.floor(daysBetween(team.courseStart, date) / 7) + 1))
@@ -117,7 +133,7 @@ export function weekOf(team: State['team'], date: string) {
 export const byStart = (a: Event, b: Event) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end) || a.id.localeCompare(b.id)
 export const dayEvents = (events: Event[], date: string) => events.filter((e) => e.date === date).sort(byStart)
 /** Minutes from the event's own midnight; an end at or before the start is on the next day. */
-export const endOf = (e: Event) => { const s = minutesOf(e.start), t = minutesOf(e.end); return t <= s ? t + 1440 : t }
+export const endOf = (e: Pick<Event, 'start' | 'end'>) => { const s = minutesOf(e.start), t = minutesOf(e.end); return t <= s ? t + 1440 : t }
 
 export function nowAndNext(events: Event[], date: string, minutes: number) {
   const late = dayEvents(events, addDays(date, -1)).filter((e) => endOf(e) - 1440 > minutes)
@@ -144,29 +160,64 @@ export const canTick = (s: Reads, id: Id, t: Pick<Task, 'naat' | 'who'>) => canE
 
 // ---------- Updates ----------
 
-export const optionsOf = (p: Pick<Post, 'ask' | 'options'>) => (p.ask === 'count' ? ['נמצא', 'לא נמצא'] : p.ask === 'choose' ? (p.options ?? []) : p.ask === 'read' ? ['קראתי'] : [])
+export const optionsOf = (p: Pick<Post, 'ask' | 'options' | 'did'>) => (p.ask === 'count' ? ['נמצא', 'לא נמצא'] : p.ask === 'choose' ? (p.options ?? []) : p.ask === 'read' ? [p.did ? 'ביצעתי' : 'קראתי'] : [])
+/** In place of an hour: someone who needs no turn. */
+export const NO_TURN = -1
+/** Whose turn it is: the first that was taken and is not over. */
+export function turnNow(p: Pick<Post, 'one' | 'got' | 'turn'>): { id: Id; at: number } | null {
+  let first: { id: Id; at: number } | null = null
+  if (p.one) for (const [id, at] of Object.entries(p.got ?? {})) if (at >= (p.turn ?? 0) && (!first || at < first.at)) first = { id, at }
+  return first
+}
 /** Who led the team at that moment: an update keeps saying it came from the ממ״ש after the title has moved on. */
 export const mamashAt = (s: Pick<State, 'mamash' | 'history'>, at: number) => (at >= s.mamash.since ? s.mamash.id : (s.history.find((h) => h.from <= at && at < h.to)?.id ?? null))
 const WEEK_MS = 7 * 86_400_000
 /** Everyone but its writer, as the team was when it went out. */
 const asked = (s: State, p: Post) => (p.ask ? s.members.filter((m) => m.id !== p.by && (m.at ?? 0) <= p.at).map((m) => m.id) : [])
 const missing = (s: State, p: Post) => asked(s, p).filter((id) => p.got?.[id] === undefined)
-/** After a week it no longer asks for attention. It can still be answered. */
-const waits = (s: State, p: Post, me: Id, now: number) => now - p.at < WEEK_MS && missing(s, p).includes(me)
+/** After a week, and turns after their day, it no longer asks for attention. It can still be answered. */
+const waits = (s: State, p: Post, me: Id, now: number) => (p.one ? p.day! >= clock(now).date : now - p.at < WEEK_MS) && missing(s, p).includes(me)
 const lists = (s: State) => [s.posts, ...NAATS.map((n) => s.spaces[n.key].posts)]
 /** How many updates wait for this person: the number on the app's icon. */
 export const waiting = (s: State, me: Id, now: number) => lists(s).flat().filter((p) => waits(s, p, me, now)).length
 
 function asSeen(s: State, p: Post, key: NaatKey | null, me: Id, now: number): Update {
-  const { got, reminded: _, ...rest } = p
+  const { got, reminded: _, step: __, ...rest } = p
   if (!p.ask) return rest
   return {
     ...rest,
     waits: waits(s, p, me, now),
     ...(got?.[me] !== undefined && { mine: got[me] }),
-    ...(p.ask === 'choose' && { counts: optionsOf(p).map((_, i) => Object.values(got ?? {}).filter((x) => x === i).length) }),
+    ...(p.ask === 'choose' && !p.one && { counts: optionsOf(p).map((_, i) => Object.values(got ?? {}).filter((x) => x === i).length) }),
+    ...(p.one && { got: got ?? {} }),
     ...(runsPost(s, me, p, key) && { got: got ?? {}, missing: missing(s, p) }),
   }
+}
+
+// ----- an update with an hour to answer until -----
+const LEAD_MS = 15 * 60_000
+/** The reminder goes a quarter of an hour before the hour, or halfway when it is near. */
+export const remindAt = (at: number, until: number) => until - Math.min(LEAD_MS, (until - at) / 2)
+/** When an update does the next thing by itself. */
+const stepAt = (p: Post) => (p.until === undefined || p.step === 2 ? Infinity : p.step ? p.until : remindAt(p.edited ?? p.at, p.until))
+export const nextStep = (s: State) => Math.min(Infinity, ...lists(s).flat().map(stepAt))
+/** How it went, for its writer. No names: it shows on a locked phone. */
+function outcome(s: State, p: Post): Push {
+  const left = missing(s, p).length, all = p.ask !== 'read' ? 'כולם ענו' : p.did ? 'כולם ביצעו' : 'כולם קראו'
+  return { to: s.members.some((m) => m.id === p.by) ? [p.by] : managers(s), kind: 'always', title: left === 0 ? all : left === 1 ? 'חסרה תשובה אחת' : `חסרות ${left} תשובות`, body: brief(p.text), go: `post-${p.id}`, tag: `end-${p.id}` }
+}
+/** Reminds whoever has not answered, and tells the writer when the hour has come. Null when it is not time for anything. */
+export function runSteps(before: State, now: number): { state: State; push: Push[] } | null {
+  if (nextStep(before) > now) return null
+  const s = structuredClone(before), push: Push[] = []
+  for (const p of lists(s).flat()) {
+    if (stepAt(p) > now) continue
+    if (p.until! <= now) { p.step = 2; push.push(outcome(s, p)); continue }
+    p.step = 1; p.reminded = now
+    const to = missing(s, p)
+    if (to.length) push.push({ to, kind: 'always', title: `תזכורת: ${p.did ? 'לבצע' : 'לענות'} עד ${timeOf(clock(p.until!).minutes)}`, body: brief(p.text), go: `post-${p.id}`, tag: `post-${p.id}` })
+  }
+  return { state: s, push }
 }
 
 /**
@@ -183,8 +234,8 @@ export function forgetPast(s: State, now: number): State {
 }
 /** Whether there is anything to forget at the end of the day. */
 export const hasPassing = (s: State) => Object.keys(s.medic).length > 0 || lists(s).some((list) => list.some((p) => p.ask === 'count'))
-/** A state saved before the ממ״ש had updates of their own. */
-export const upgrade = (s: State): State => ({ ...s, posts: s.posts ?? [] })
+/** A state saved before the ממ״ש had updates of their own, or before days had notes. */
+export const upgrade = (s: State): State => ({ ...s, posts: s.posts ?? [], notes: s.notes ?? {} })
 
 // ---------- Cleaning input ----------
 
@@ -237,7 +288,7 @@ export function create(input: { name: unknown; phone: unknown; courseStart: unkn
       { id: 'education', name: 'חינוך ופיקוד' },
       { id: 'general', name: 'מטלות' },
     ],
-    events: [], tasks: [], medic: {}, posts: [], spaces,
+    events: [], notes: {}, tasks: [], medic: {}, posts: [], spaces,
   }
 }
 function weeks(value: unknown) {
@@ -291,6 +342,7 @@ export const showSeconds = (seconds: number) => `${Math.floor(seconds / 60)}:${S
 export type Action = { type: string; [key: string]: unknown }
 const LIMITS = { members: 60, events: 4000, tasks: 1500, areas: 20, trackers: 12, metrics: 12, posts: 100 }
 export const ANSWERS = 6
+export const TURNS = 40
 const REMIND_MS = 10 * 60_000
 
 /** Runs one action for one person. Returns a new state; the one passed in is never changed. */
@@ -316,13 +368,18 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
     }
     return no('העדכון כבר לא קיים', 404)
   }
-  const short = (words: string) => (words.length > 140 ? `${words.slice(0, 139)}…` : words)
+  /** Calls whoever's turn it has become. */
+  const callTurn = (p: Post, was: Id | undefined) => {
+    const turn = turnNow(p)
+    if (turn && turn.id !== was && turn.id !== me) out.push.push({ to: [turn.id], kind: 'always', title: 'התור שלך', body: brief(p.text), go: `post-${p.id}`, tag: `turn-${p.id}` })
+  }
   const full = (list: unknown[], key: keyof typeof LIMITS) => { if (list.length >= LIMITS[key]) no('הגעתם למספר המרבי') }
 
   const eventOf = (x: Record<string, unknown>, day: unknown) => ({
     date: date(day), start: time(x.start), end: time(x.end), title: text(x.title, 80, 'שם לפעילות'), place: text(x.place, 60), note: text(x.note, 500),
   })
   const eventFields = () => eventOf(a, a.date)
+  const setNote = (day: string, value: unknown) => { const words = text(value, 2000); if (words) s.notes[day] = words; else delete s.notes[day] }
   const taskFields = () => {
     const area = a.area ? (s.areas.find((x) => x.id === a.area)?.id ?? no('התחום לא קיים', 404)) : null
     const who = Array.isArray(a.who) ? [...new Set(a.who.map((id) => member(id).id))] : []
@@ -353,6 +410,24 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       out.schedule.push(date(a.date))
       break
     }
+    case 'day.write': {
+      // A day as it was pasted or written, all in one: the new lines, what they take the place of, and the day's notes.
+      // With `instead: 'day'` it becomes exactly the list, which is also how it is taken back.
+      manager()
+      const day = date(a.date), list = Array.isArray(a.list) ? a.list : [], instead = Array.isArray(a.instead) ? a.instead : []
+      if (list.length > 60) no('אפשר להוסיף עד 60 פעילויות בבת אחת')
+      s.events = s.events.filter((e) => e.date !== day || (a.instead !== 'day' && !instead.includes(e.id)))
+      if (s.events.length + list.length > LIMITS.events) no('הגעתם למספר המרבי')
+      for (const x of list) s.events.push({ id: ctx.id(), ...eventOf(x && typeof x === 'object' ? x : {}, day) })
+      if (a.note !== undefined) setNote(day, a.note)
+      out.schedule.push(day)
+      break
+    }
+    case 'day.note': {
+      manager()
+      setNote(date(a.date), a.text); out.schedule.push(date(a.date))
+      break
+    }
     case 'event.update': {
       manager()
       const e = event(a.id)
@@ -370,21 +445,23 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       // One day, or with no day the whole schedule.
       manager()
       const day = a.date === undefined ? null : date(a.date)
-      const gone = s.events.filter((e) => !day || e.date === day)
-      if (!gone.length) no('הלוז כבר ריק')
+      const gone = s.events.filter((e) => !day || e.date === day), noted = Object.keys(s.notes).filter((d) => !day || d === day)
+      if (!gone.length && !noted.length) no('הלוז כבר ריק')
       s.events = s.events.filter((e) => !gone.includes(e))
-      for (const d of new Set(gone.map((e) => e.date))) out.schedule.push(d)
+      for (const d of noted) delete s.notes[d]
+      for (const d of new Set([...gone.map((e) => e.date), ...noted])) out.schedule.push(d)
       break
     }
     case 'event.restore': {
-      // Takes a clearing back: every event returns to its own day.
+      // Takes a clearing back: every event and note returns to its own day.
       manager()
-      const list = Array.isArray(a.list) ? a.list : []
-      if (!list.length) no('אין מה להחזיר')
+      const list = Array.isArray(a.list) ? a.list : [], notes = Object.entries(a.notes && typeof a.notes === 'object' ? a.notes : {})
+      if (!list.length && !notes.length) no('אין מה להחזיר')
       if (s.events.length + list.length > LIMITS.events) no('הגעתם למספר המרבי')
       const back = list.map((x) => ({ id: ctx.id(), ...eventOf(x && typeof x === 'object' ? x : {}, x?.date) }))
       s.events.push(...back)
-      for (const d of new Set(back.map((e) => e.date))) out.schedule.push(d)
+      for (const [d, words] of notes) setNote(date(d), words)
+      for (const d of new Set([...back.map((e) => e.date), ...notes.map(([d]) => d)])) out.schedule.push(d)
       break
     }
     case 'event.shift': {
@@ -553,21 +630,31 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       const ask = a.ask === undefined ? undefined : ((['read', 'choose', 'count'] as const).find((x) => x === a.ask) ?? no('הבקשה מהצוות לא תקינה'))
       const p: Post = { id: ctx.id(), text: ask === 'count' ? text(a.text, 1000) || 'מצבה' : text(a.text, 1000, 'טקסט'), by: me, at: ctx.now }
       if (ask) { p.ask = ask; p.got = ask === 'count' ? { [me]: 0 } : {} } // whoever counts is there
-      if (ask === 'choose') {
+      if (ask === 'read' && a.did === true) p.did = true
+      if (ask === 'choose' && a.one === true) {
+        const hours = (Array.isArray(a.options) ? a.options : []).map(time)
+        if (hours.length < 2) no('צריך לפחות שני תורים')
+        if (hours.length > TURNS) no(`אפשר עד ${TURNS} תורים`)
+        if (new Set(hours).size !== hours.length) no('יש שני תורים באותה שעה')
+        const day = date(a.day)
+        if (day < today) no('היום של התורים כבר עבר')
+        Object.assign(p, { one: true, day, options: hours })
+      } else if (ask === 'choose') {
         const options = (Array.isArray(a.options) ? a.options : []).map((x) => text(x, 24)).filter(Boolean)
         if (options.length < 2) no('צריך לפחות שתי תשובות')
         if (options.length > ANSWERS) no(`אפשר עד ${ANSWERS} תשובות`)
         if (new Set(options).size !== options.length) no('יש שתי תשובות זהות')
         p.options = options
       }
+      if (ask && !p.one && a.until) p.until = nextAt(time(a.until), ctx.now)
       const list = key ? s.spaces[key].posts : s.posts
       list.unshift(p); list.splice(LIMITS.posts); out.id = p.id
       const from = key ? `מ${naatName(key)}` : isMamash(s, me) ? 'מהממ״ש' : 'לצוות'
       out.push.push({
         // What the ממ״ש writes takes the place of the group's messages: it reaches everyone who has notifications on.
         to: everyone(), kind: key && ask !== 'count' ? 'posts' : 'always',
-        title: ask === 'count' ? 'מצבה' : ask === 'choose' ? `שאלה ${from}` : key ? naatName(key) : `עדכון ${from}`,
-        body: ask === 'count' && p.text === 'מצבה' ? 'נכנסים ולוחצים "נמצא"' : short(p.text), go: `post-${p.id}`, tag: `post-${p.id}`,
+        title: (ask === 'count' ? 'מצבה' : p.one ? `תורים ${from}` : ask === 'choose' ? `שאלה ${from}` : key ? naatName(key) : `עדכון ${from}`) + (p.until ? ` · עד ${timeOf(clock(p.until).minutes)}` : ''),
+        body: ask === 'count' && p.text === 'מצבה' ? 'נכנסים ולוחצים "נמצא"' : brief(p.text), go: `post-${p.id}`, tag: `post-${p.id}`,
       })
       break
     }
@@ -576,15 +663,44 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       if (!p.ask) no('העדכון הזה לא מחכה לתשובה')
       // In a count, whoever runs it can mark someone who stands there without a phone.
       const who = a.member === undefined || a.member === me ? me : p.ask === 'count' && runsPost(s, me, p, key) ? member(a.member).id : denied()
-      const got = (p.got ??= {})
+      const got = (p.got ??= {}), turn = turnNow(p)
       if (a.choice === null) delete got[who]
       else {
         const n = Number(a.choice)
-        if (!Number.isInteger(n) || n < 0 || n >= optionsOf(p).length) no('התשובה לא קיימת')
+        if (!Number.isInteger(n) || n < (p.one ? NO_TURN : 0) || n >= optionsOf(p).length) no('התשובה לא קיימת')
+        if (p.one && n >= 0) {
+          if (n < (p.turn ?? 0)) no('התור הזה כבר עבר. אפשר לבחור אחר')
+          if (Object.entries(got).some(([id, x]) => x === n && id !== who)) no('התור הזה כבר נתפס. אפשר לבחור אחר', 409)
+        }
         got[who] = n
       }
+      // Once they have begun, someone who gives up their turn calls the next.
+      if (p.turn !== undefined) callTurn(p, turn?.id)
+      // The last answer before the hour: its writer hears at once, and not again when the hour comes.
+      if (p.until && p.step !== 2 && !missing(s, p).length) { p.step = 2; if (p.by !== me) out.push.push(outcome(s, p)) }
       // Everyone sees how many chose each answer. Who has read is on fewer screens.
       if (p.ask !== 'choose') out.tell = [...new Set([me, who, p.by, ...(key ? [s.naats[key]] : []), ...managers(s)])].filter((id): id is Id => !!id)
+      break
+    }
+    case 'post.turn': {
+      // `to`: the first turn that is not over. Whoever is in it says so when they finish, and the next is called.
+      const { p, key } = post(a.id), n = Number(a.to)
+      if (!p.one || !Number.isInteger(n) || n < 0 || n > p.options!.length) no('התור לא קיים')
+      const turn = turnNow(p), mine = p.got?.[me]
+      const finished = turn?.id === me && n === turn.at + 1, mistaken = mine !== undefined && n === mine && p.turn === mine + 1
+      if (!finished && !mistaken && !runsPost(s, me, p, key)) denied()
+      const on = n > (p.turn ?? 0)
+      p.turn = n
+      if (on) callTurn(p, turn?.id)
+      break
+    }
+    case 'post.edit': {
+      const { p, key } = post(a.id)
+      if (!runsPost(s, me, p, key)) denied()
+      const words = p.ask === 'count' ? text(a.text, 1000) || 'מצבה' : text(a.text, 1000, 'טקסט')
+      if (words !== p.text) { p.text = words; p.edited = ctx.now }
+      // Another hour starts its reminder over. Without `until` the hour stays as it is.
+      if (p.ask && !p.one && a.until !== undefined) { delete p.step; delete p.until; p.edited = ctx.now; if (a.until) p.until = nextAt(time(a.until), ctx.now) }
       break
     }
     case 'post.remind': {
@@ -594,7 +710,7 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       if (!to.length) no('כולם כבר ענו')
       if (p.reminded && ctx.now - p.reminded < REMIND_MS) no('כבר נשלחה תזכורת. אפשר שוב בעוד כמה דקות')
       p.reminded = ctx.now
-      out.push.push({ to, kind: 'always', title: p.ask === 'count' ? 'תזכורת: מצבה' : 'תזכורת: מחכים לתשובה שלך', body: short(p.text), go: `post-${p.id}`, tag: `post-${p.id}` })
+      out.push.push({ to, kind: 'always', title: p.ask === 'count' ? 'תזכורת: מצבה' : p.one ? 'תזכורת: לבחור תור' : 'תזכורת: מחכים לתשובה שלך', body: brief(p.text), go: `post-${p.id}`, tag: `post-${p.id}` })
       out.tell = [me]
       break
     }
@@ -665,21 +781,92 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
   return out
 }
 
-/** One notification for a burst of schedule edits. Null when only past days changed. */
-export function schedulePush(s: State, dates: string[], by: Id[], now: number): Push | null {
+/** A day as it was before a burst of edits. */
+export type DayWas = { events: Event[]; note: string }
+export const dayWas = (s: State, day: string): DayWas => ({ events: dayEvents(s.events, day), note: s.notes[day] ?? '' })
+const content = (e: Event) => [e.start, e.end, e.title, e.place, e.note].join('\n')
+const letters = (words: string) => words.replace(/[^א-תA-Za-z0-9]/g, '')
+/** Two ways of writing one activity: near each other, with a real word in common. */
+const alike = (a: Event, b: Event) => {
+  const words = (e: Event) => e.title.split(/[^א-תA-Za-z0-9]+/).filter((w) => w.length > 3)
+  return Math.abs(minutesOf(a.start) - minutesOf(b.start)) <= 60 && words(a).some((w) => words(b).includes(w))
+}
+const howLong = (m: number) => (m === 60 ? 'שעה' : m === 120 ? 'שעתיים' : m % 60 ? (m > 60 ? `${Math.floor(m / 60)}:${pad(m % 60)} שעות` : `${m} דקות`) : `${m / 60} שעות`)
+
+/** What changed in a day, a line for each change. Null when there is more to it than a notification can say. */
+export function changes(was: DayWas, is: DayWas): string[] | null {
+  // First what stayed, then the same activity with something else about it, and what is left was added or taken off.
+  const old = [...was.events], pairs: [Event, Event][] = []
+  const match = (rest: Event[], by: (a: Event, b: Event) => boolean, keep: boolean) => rest.filter((e) => {
+    const near = old.filter((o) => by(o, e)).sort((a, b) => Math.abs(minutesOf(a.start) - minutesOf(e.start)) - Math.abs(minutesOf(b.start) - minutesOf(e.start)))[0]
+    if (!near) return true
+    old.splice(old.indexOf(near), 1)
+    if (keep) pairs.push([near, e])
+    return false
+  })
+  let rest = match(is.events, (a, b) => content(a) === content(b), false)
+  rest = match(rest, (a, b) => a.id === b.id, true)
+  rest = match(rest, (a, b) => letters(a.title) !== '' && letters(a.title) === letters(b.title), true)
+  rest = match(rest, alike, true)
+  rest = match(rest, (a, b) => a.start === b.start, true)
+  const lines: [string, string][] = []
+  const by = (a: Event, b: Event) => (minutesOf(b.start) - minutesOf(a.start) + 2160) % 1440 - 720
+  const moved = pairs.filter(([a, b]) => by(a, b) && content({ ...a, start: '', end: '' }) === content({ ...b, start: '', end: '' }) && by(a, b) === (minutesOf(b.end) - minutesOf(a.end) + 2160) % 1440 - 720)
+  const together = moved.length > 2 && moved.every(([a, b]) => by(a, b) === by(...moved[0]!))
+  if (together) {
+    const [a, b] = moved.sort(([x], [y]) => byStart(x, y))[0]!, m = by(a, b)
+    lines.push([a.start, `${m > 0 ? 'הכול נדחה' : 'הכול הוקדם'} ב־${howLong(Math.abs(m))}, מ־${a.start} והלאה`])
+  }
+  for (const [a, b] of pairs) {
+    if (together && moved.some(([x]) => x === a)) continue
+    // The same thing written a little differently is no news.
+    const news = a.start !== b.start ? `${b.title}: ${b.start} במקום ${a.start}`
+      : letters(a.title) !== letters(b.title) && !alike(a, b) ? `${b.start}: ${b.title} במקום ${a.title}`
+      : a.place !== b.place && b.place ? `${b.title}: ${b.place}`
+      : a.end !== b.end ? `${b.title}: עד ${b.end}`
+      : a.note !== b.note && b.note ? `${b.title}: ${b.note.split('\n')[0]}` : ''
+    if (news) lines.push([b.start, news])
+  }
+  for (const e of rest) lines.push([e.start, `נוסף: ${e.start} ${e.title}`])
+  for (const e of old) lines.push([e.start, `בוטל: ${e.start} ${e.title}`])
+  if (was.note !== is.note && is.note) {
+    const had = was.note.split('\n'), fresh = is.note.split('\n').filter((l) => l.trim() && !had.includes(l))
+    if (fresh.length) lines.push(['99', `דגש: ${fresh[0]}${fresh.length > 1 ? ` (ועוד ${fresh.length - 1})` : ''}`])
+  }
+  return lines.length > 4 ? null : lines.sort((a, b) => a[0].localeCompare(b[0])).map(([, words]) => (words.length > 90 ? `${words.slice(0, 89)}…` : words))
+}
+
+/**
+ * One notification for a burst of schedule edits. It says what changed when it is one day and a few things.
+ * Null when only past days changed, or when everything came back to what it was.
+ */
+export function schedulePush(s: State, dates: string[], by: Id[], now: number, before: Record<string, DayWas> = {}): Push | null {
   const { date: today, minutes } = clock(now)
-  const days = [...new Set(dates)].filter((d) => d >= today).sort()
+  // What is already over today is no news.
+  const ahead = (day: string, d: DayWas): DayWas => ({ ...d, events: d.events.filter((e) => day > today || endOf(e) > minutes) })
+  const stood = (day: string) => !!before[day] && JSON.stringify([before[day]!.events.map(content), before[day]!.note]) === JSON.stringify([dayWas(s, day).events.map(content), dayWas(s, day).note])
+  const days = [...new Set(dates)].filter((d) => d >= today && !stood(d)).sort()
   if (!days.length) return null
-  const names = days.map((d) => (d === today ? 'היום' : d === addDays(today, 1) ? 'מחר' : `${Number(d.slice(8))}.${Number(d.slice(5, 7))}`))
-  let body = `השתנה הלוז של ${names.slice(0, 3).join(', ')}`
-  if (days[0] === today) {
-    const { next } = nowAndNext(s.events, today, minutes)
-    if (next) body += `\nהבא בתור: ${next.start} ${next.title}`
+  const word = (d: string) => (d === today ? 'היום' : d === addDays(today, 1) ? 'מחר' : `${Number(d.slice(8))}.${Number(d.slice(5, 7))}`)
+  const day = days[0]!, was = before[day] && ahead(day, before[day]!), is = ahead(day, dayWas(s, day))
+  const { next } = nowAndNext(s.events, today, minutes)
+  let title = 'הלוז עודכן', body = `השתנה הלוז של ${days.map(word).slice(0, 3).join(', ')}`
+  if (day === today && next) body += `\nהבא בתור: ${next.start} ${next.title}`
+  if (days.length === 1 && was) {
+    const first = is.events[0], lines = changes(was, is)
+    if (!before[day]!.events.length && first) { title = `הלוז של ${word(day)} מוכן`; body = `${day === today ? 'הבא בתור' : 'מתחילים'}: ${first.start} ${first.title}${is.note ? '\nיש גם דגשים ליום' : ''}` }
+    else if (!is.events.length && before[day]!.events.length && !dayWas(s, day).events.length) { title = `הלוז של ${word(day)} נמחק`; body = 'כשיהיה לוז חדש תגיע התראה' }
+    else {
+      title = `הלוז של ${word(day)} השתנה`
+      if (lines?.length) body = lines.join('\n')
+      else if (day !== today && first) body = `מתחילים: ${first.start} ${first.title}`
+      else body = next ? `הבא בתור: ${next.start} ${next.title}` : 'כדאי להיכנס ולראות'
+    }
   }
   // Alone, an editor needs no news of their own edit; two editors do of each other's.
   const skip = by.length === 1 ? by[0] : null
   const to = s.members.map((m) => m.id).filter((id) => id !== skip)
-  return to.length ? { to, kind: 'schedule', title: 'הלוז עודכן', body, go: `schedule-${days[0]}`, tag: 'schedule' } : null
+  return to.length ? { to, kind: 'schedule', title, body, go: `schedule-${day}`, tag: 'schedule' } : null
 }
 
 export const wants = (s: State, id: Id, kind: Push['kind']) => kind === 'always' || !!s.members.find((m) => m.id === id)?.prefs[kind]

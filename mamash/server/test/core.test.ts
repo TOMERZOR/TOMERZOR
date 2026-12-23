@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readDay } from '../../shared/read-day.ts'
-import { act, clock, create, freeNaats, hasPassing, isTime, mamashAt, join, nowAndNext, phone, schedulePush, showPhone, showSeconds, toSeconds, upgrade, view, waiting, weekOf, addDays, type Action, type State } from '../../shared/core.ts'
+import { dayFor, meets, readDay, settle } from '../../shared/read-day.ts'
+import { act, changes, clock, create, dayWas, freeNaats, hasPassing, isTime, mamashAt, join, nextAt, nextStep, nowAndNext, NO_TURN, phone, runSteps, schedulePush, showPhone, showSeconds, toSeconds, upgrade, view, waiting, weekOf, addDays, type Action, type State } from '../../shared/core.ts'
 
 let n = 0
 const NOW = Date.parse('2026-12-23T08:00:00Z') // 10:00 in Israel, a Wednesday
@@ -271,6 +271,143 @@ test('reading a pasted schedule', () => {
   for (const t of ['', 'אין פה כלום', '23/12/2026', '052-1234567']) assert.deepEqual(readDay(t).list, [])
 })
 
+test('the message of the evening, as people really write it', () => {
+  const show = (t: string) => { const r = readDay(t); return [...r.list.map((e) => `${e.start}-${e.end}${e.open ? '?' : ''} ${e.title}${e.place && ` @${e.place}`}${e.note && ` #${e.note.replace(/\n/g, ' / ')}`}`), ...(r.notes ? [`= ${r.notes.replace(/\n/g, ' / ')}`] : [])] }
+  // Round hours in a pair, dashes that touch the words, what to bring in brackets, and what is for the whole day.
+  assert.deepEqual(show(`*לו״ז יום ראשון:*
+06:30–07:00- השכמה
+
+07:00–08:00-תה
+8:45-11- שיעור ראשון
+11:00 *הרצאה*(באולם להביא דף ועט)
+12:30-13 צהריים (קבוצה א)
+16:00-17:00 תרגול (להביא כובע)
+21-22:10 חזרות
+22:30 סיכום
+22:30-23:00 זמן חופשי
+
+דגשים למחר
+לבוא עם כובע
+⁨@דנה⁩  9:20 בשער
+
+תורנים מגיעים רק לתרגול ב21:00 ולסיכום <ההודעה נערכה>`), [
+    '06:30-07:00 השכמה', '07:00-08:00 תה', '08:45-11:00 שיעור ראשון', '11:00-12:30 הרצאה @באולם #להביא דף ועט', '12:30-13:00 צהריים @קבוצה א', '16:00-17:00 תרגול #להביא כובע',
+    '21:00-22:10 חזרות', '22:30-23:30? סיכום', '22:30-23:00 זמן חופשי', '= לבוא עם כובע / @דנה  9:20 בשער /  / תורנים מגיעים רק לתרגול ב21:00 ולסיכום'])
+  // The schedule itself inside the notes, its hours after the names; and what comes before the first hour.
+  assert.deepEqual(show('הכנות:\nרשימת חוסרים - דנה\n\nדגשים:\nהשער נסגר ב16:40\nתרגול 17:10-18:20\nבדיקה 19:30-21\n\nסדר החדרים:\nחדר 1 - רון, גל'),
+    ['17:10-18:20 תרגול', '19:30-21:00 בדיקה', '= הכנות: / רשימת חוסרים - דנה /  / השער נסגר ב16:40 /  / סדר החדרים: / חדר 1 - רון, גל'])
+  // Lines without an hour belong to the activity above them, and after an empty line at the end to the day.
+  assert.deepEqual(show('עדכון ל״וז:\n14:00-16:00 תחנות\n\nקבוצה 1 בחצר\nטווח פתוח עד 15:30 בלבד\n\n16:00 סיכום\nליד הבמה\n\n*לא לשכוח מים*'),
+    ['14:00-16:00 תחנות #קבוצה 1 בחצר / טווח פתוח עד 15:30 בלבד', '16:00-17:00? סיכום #ליד הבמה', '= לא לשכוח מים'])
+  // A title of the message is dropped, a real line is not, and a link stays whole.
+  assert.deepEqual(show('*עדכון לתרגול*\n13:00-14:00 תרגול'), ['13:00-14:00 תרגול'])
+  assert.deepEqual(show('לבוא עם כובע\n13:00-14:00 תרגול\n\nhttps://example.com/a_b_c'), ['13:00-14:00 תרגול', '= לבוא עם כובע /  / https://example.com/a_b_c'])
+  assert.deepEqual(show('[19/12/2026, 23:29:05] דנה: לוז למחר\n08:00-09:00 שיעור'), ['08:00-09:00 שיעור'])
+  // Two round numbers are hours only where they fit.
+  assert.deepEqual(show('6:30-7:00 השכמה\n7-8 ארוחה\n3-4 אנשים להעמסה\n10-15 דקות הפסקה\n9-10: שיעור\n20-21.12 טיול'),
+    ['06:30-07:00 השכמה', '07:00-08:00 ארוחה #3-4 אנשים להעמסה / 10-15 דקות הפסקה', '09:00-10:00 שיעור #20-21.12 טיול'])
+  // Another day ends it, also in the middle; a sentence that begins with a day does not.
+  assert.equal(readDay('יום שני\n08:00 א\nיום שלישי:\n09:00 ב').more, true)
+  assert.deepEqual(show('08:00-09:00 א\n\nדגשים\nיום חמישי מגיעים מוקדם'), ['08:00-09:00 א', '= יום חמישי מגיעים מוקדם'])
+})
+
+test('which day a text is for', () => {
+  const at = (date: string, minutes: number) => ({ date, minutes })
+  const day = (t: string, now: { date: string; minutes: number }, shown = now.date) => dayFor(readDay(t), shown, now)
+  const sunday = at('2026-12-20', 23 * 60)
+  assert.equal(day('לו״ז יום שני\n08:00 א', sunday), '2026-12-21')
+  assert.equal(day('יום ראשון\n08:00 א', sunday), '2026-12-20')
+  assert.equal(day('לוז ליום ד׳\n08:00 א', sunday), '2026-12-23')
+  assert.equal(day('לוז צוות 5 · יום רביעי, 23 בדצמבר\n08:00 א', sunday), '2026-12-23')
+  assert.equal(day('2.1 יום שבת\n08:00 א', sunday), '2027-01-02')
+  assert.equal(day('לוז למחר\n08:00 א', sunday, '2026-12-25'), '2026-12-21')
+  // Without a name: in the evening it is tomorrow's, during the day it is a correction of today, and another day that is open stays.
+  assert.equal(day('06:30 א', sunday), '2026-12-21')
+  assert.equal(day('06:30 א', at('2026-12-20', 434)), '2026-12-20')
+  assert.equal(day('11:30 א', at('2026-12-20', 754)), '2026-12-20')
+  assert.equal(day('06:30 א', sunday, '2026-12-24'), '2026-12-24')
+})
+
+test('a correction takes the place of the hours it covers, and of the same activity elsewhere', () => {
+  const E = (id: string, start: string, end: string, title: string) => ({ id, date: '2026-12-23', start, end, title, place: '', note: '' })
+  const there = [E('1', '07:00', '08:30', 'ארוחה'), E('2', '08:30', '09:00', 'מסדר ובדיקה'), E('3', '09:00', '10:20', 'תרגול צוותי'), E('4', '10:30', '11:30', 'שיעור'), E('5', '13:00', '18:00', 'סדנה'), E('6', '22:00', '23:00', 'סיכום'), E('7', '22:00', '23:00', 'זמן חופשי')]
+  const gone = (t: string) => { const lines = settle(readDay(t).list, there); return { lines: lines.map((l) => `${l.start}-${l.end}`), gone: meets(lines, there).filter((x) => x.gone).map((x) => x.event.id), stays: meets(lines, there).filter((x) => !x.gone).map((x) => x.event.id) } }
+  // A last line without an end takes the end of what it replaces.
+  assert.deepEqual(gone('8:45 מסדר\n9:05 תחילת תרגול'), { lines: ['08:45-09:05', '09:05-10:20'], gone: ['2', '3'], stays: [] })
+  // Moved: the other one at that hour stays, and so does something long that is only touched.
+  assert.deepEqual(gone('22:55 סיכום'), { lines: ['22:55-23:55'], gone: ['6'], stays: ['7'] })
+  assert.deepEqual(gone('16:40-18:00 ריצה'), { lines: ['16:40-18:00'], gone: [], stays: ['5'] })
+  assert.deepEqual(gone('12:00 הפסקה'), { lines: ['12:00-13:00'], gone: [], stays: [] })
+  assert.deepEqual(gone('12:30 הפסקה'), { lines: ['12:30-13:00'], gone: [], stays: [] })
+  // A day from morning to evening takes the place of all of it, also of what falls between its hours. One thing that was put there before stays.
+  const whole = '06:30-07:00 השכמה\n07:30-08:00 תה\n10:30-12:00 הרצאה\n14:00-15:00 תרגול\n20:00-21:00 שיחה'
+  assert.deepEqual(gone(whole).gone, there.map((e) => e.id))
+  const few = [E('8', '09:00', '10:00', 'פגישה'), E('9', '14:00', '14:30', 'טלפון')]
+  assert.deepEqual(meets(readDay(whole).list, few).map((x) => [x.event.id, x.gone]), [['9', true]])
+})
+
+test('a day written at once: the lines, what they replace and the notes, and taken back the same way', () => {
+  const { s: s0, a, b } = team()
+  const L = (start: string, end: string, title: string) => ({ start, end, title, place: '', note: '' })
+  const D = '2026-12-24', of = (s: State) => s.events.filter((e) => e.date === D).map((e) => `${e.start} ${e.title}`).sort()
+  let s = run(s0, a, 'day.write', { date: D, list: [L('08:00', '09:00', 'א'), L('09:00', '10:00', 'ב')], note: 'להביא מים\nכובע' }).state
+  s = run(s, a, 'event.add', { ...E1, title: 'אחר' }).state
+  assert.deepEqual([of(s), s.notes[D]], [['08:00 א', '09:00 ב'], 'להביא מים\nכובע'])
+  const before = s, old = s.events.find((e) => e.title === 'ב')!, other = s.events.find((e) => e.title === 'אחר')!
+  // An activity of another day is never taken by mistake.
+  const r = run(s, a, 'day.write', { date: D, list: [L('09:30', '10:00', 'ב')], instead: [old.id, other.id], note: '' })
+  s = r.state
+  assert.deepEqual([of(s), s.notes[D], r.schedule, s.events.some((e) => e.title === 'אחר')], [['08:00 א', '09:30 ב'], undefined, [D], true])
+  s = run(s, a, 'day.write', { date: D, list: dayWas(before, D).events, instead: 'day', note: before.notes[D] }).state
+  assert.deepEqual([of(s), s.notes[D]], [of(before), before.notes[D]])
+  // Without a note in it, the notes stay. All or nothing, and only for whoever runs the schedule.
+  assert.equal(run(s, a, 'day.write', { date: D, list: [L('11:00', '12:00', 'ג')] }).state.notes[D], before.notes[D])
+  fails(() => run(s, a, 'day.write', { date: D, list: [L('11:00', '12:00', 'ג'), L('x', '12:00', 'ד')] }), 400)
+  fails(() => run(s, b, 'day.write', { date: D, list: [] }), 403)
+  fails(() => run(s, b, 'day.note', { date: D, text: 'x' }), 403)
+  // Notes go with the day they are about, and come back with it.
+  assert.equal(run(s, a, 'day.note', { date: D, text: 'חדש' }).state.notes[D], 'חדש')
+  assert.equal(view(s, b, NOW).notes[D], before.notes[D])
+  const cleared = run(s, a, 'event.clear', { date: D }).state
+  assert.deepEqual([of(cleared), cleared.notes[D]], [[], undefined])
+  assert.equal(run(cleared, a, 'event.restore', { list: [], notes: { [D]: before.notes[D] } }).state.notes[D], before.notes[D])
+  assert.deepEqual(run(s, a, 'event.clear').state.notes, {})
+  assert.deepEqual(run(run(s0, a, 'day.note', { date: D, text: 'x' }).state, a, 'event.clear', { date: D }).schedule, [D], 'notes alone are something to clear')
+  fails(() => run(s, a, 'event.restore', { list: [], notes: { 'not a day': 'x' } }), 400)
+})
+
+test('the schedule notification says what changed', () => {
+  const t = team()
+  const add = (s: State, date: string, start: string, end: string, title: string, more = {}) => run(s, t.a, 'event.add', { date, start, end, title, place: '', note: '', ...more }).state
+  const T = '2026-12-23', D = '2026-12-24'
+  let s = add(add(add(add(t.s, T, '08:00', '09:00', 'בוקר'), T, '11:00', '12:00', 'מסדר ובדיקה'), T, '12:00', '13:00', 'צהריים'), T, '14:00', '16:00', 'מטווח')
+  const say = (next: State, day = T, from = s) => { const p = schedulePush(next, [day], [t.a], NOW, { [day]: dayWas(from, day) }); return p && [p.title, ...p.body.split('\n')] }
+  const id = (title: string) => s.events.find((e) => e.title === title)!.id
+  const e = (title: string, change: object) => run(s, t.a, 'event.update', { ...s.events.find((x) => x.title === title)!, ...change }).state
+  assert.deepEqual(say(e('צהריים', { start: '12:20', end: '13:10' })), ['הלוז של היום השתנה', 'צהריים: 12:20 במקום 12:00'])
+  assert.deepEqual(say(e('צהריים', { end: '13:20' })), ['הלוז של היום השתנה', 'צהריים: עד 13:20'])
+  assert.deepEqual(say(e('צהריים', { place: 'במגרש' })), ['הלוז של היום השתנה', 'צהריים: במגרש'])
+  assert.deepEqual(say(e('צהריים', { note: 'להביא מים\nועוד' })), ['הלוז של היום השתנה', 'צהריים: להביא מים'])
+  assert.deepEqual(say(e('צהריים', { title: 'שיחה' })), ['הלוז של היום השתנה', '12:00: שיחה במקום צהריים'])
+  assert.deepEqual(say(add(run(s, t.a, 'event.delete', { id: id('מטווח') }).state, T, '17:00', '18:00', 'ריצה')), ['הלוז של היום השתנה', 'בוטל: 14:00 מטווח', 'נוסף: 17:00 ריצה'])
+  assert.deepEqual(say(run(s, t.a, 'event.shift', { id: id('מסדר ובדיקה'), minutes: 15 }).state), ['הלוז של היום השתנה', 'הכול נדחה ב־15 דקות, מ־11:00 והלאה'])
+  // Written again by a correction, with new ids and other words, it is still the same activity.
+  assert.deepEqual(say(run(s, t.a, 'day.write', { date: T, list: [{ start: '11:20', end: '12:00', title: 'מסדר' }], instead: [id('מסדר ובדיקה')] }).state), ['הלוז של היום השתנה', 'מסדר: 11:20 במקום 11:00'])
+  assert.deepEqual(say(run(s, t.a, 'day.note', { date: T, text: 'לבוא עם כובע\nמים' }).state), ['הלוז של היום השתנה', 'דגש: לבוא עם כובע (ועוד 1)'])
+  // What is over is no news, and neither is a change that was taken back.
+  assert.deepEqual(say(run(s, t.a, 'event.delete', { id: id('בוקר') }).state), ['הלוז של היום השתנה', 'הבא בתור: 11:00 מסדר ובדיקה'])
+  assert.equal(say(run(run(s, t.a, 'event.delete', { id: id('מטווח') }).state, t.a, 'event.restore', { list: [s.events.find((x) => x.title === 'מטווח')!] }).state), null)
+  // Too much to tell; a new day; a day that was cleared; several days; and a job kept by an older server.
+  const many = run(s, t.a, 'day.write', { date: T, list: ['א', 'ב', 'ג', 'ד'].map((title, i) => ({ start: `1${i + 5}:30`, end: `1${i + 6}:00`, title })), instead: 'day' }).state
+  assert.deepEqual(say(many), ['הלוז של היום השתנה', 'הבא בתור: 15:30 א'])
+  const fresh = run(add(s, D, '06:30', '07:00', 'השכמה'), t.a, 'day.note', { date: D, text: 'x' }).state
+  assert.deepEqual(say(fresh, D), ['הלוז של מחר מוכן', 'מתחילים: 06:30 השכמה', 'יש גם דגשים ליום'])
+  assert.deepEqual(say(run(s, t.a, 'event.clear', { date: T }).state), ['הלוז של היום נמחק', 'כשיהיה לוז חדש תגיע התראה'])
+  assert.equal(schedulePush(fresh, [T, D], [t.a], NOW, { [T]: { events: [], note: '' }, [D]: dayWas(s, D) })!.body, 'השתנה הלוז של היום, מחר\nהבא בתור: 11:00 מסדר ובדיקה')
+  assert.equal(schedulePush(s, [T], [t.a], NOW)!.title, 'הלוז עודכן')
+  assert.deepEqual(changes({ events: [], note: '' }, { events: [], note: '' }), [])
+})
+
 // ---------- updates ----------
 const DAY = 86_400_000
 
@@ -408,4 +545,87 @@ test('what was saved before updates asked for answers goes on as it was', () => 
   const r = run(s, admin, 'post.add', { text: 'חדש', ask: 'read' })
   assert.equal(r.push[0]!.title, 'עדכון לצוות', 'the administrator is not the ממ״ש now')
   assert.equal(view(r.state, b, NOW).posts[0]!.waits, true, 'the first members are asked')
+})
+
+test('an hour to answer until: a reminder before it, and word to the writer', () => {
+  const { s: s0, admin, a, b, c } = team()
+  const r = run(s0, a, 'post.add', { text: 'למלא את הטופס', ask: 'read', did: true, until: '11:00' })
+  assert.equal(r.push[0]!.title, 'עדכון מהממ״ש · עד 11:00')
+  const U = NOW + 3_600_000, p = (s: State) => s.posts[0]!
+  assert.deepEqual([p(r.state).until, p(r.state).did, nextStep(r.state)], [U, true, U - 900_000])
+  assert.equal(nextAt('09:30', NOW), NOW + 23.5 * 3_600_000, 'an hour that has passed is tomorrow')
+  assert.ok(!('step' in view(r.state, a, NOW).posts[0]!))
+  let s = run(r.state, b, 'post.answer', { id: r.id, choice: 0 }).state
+  assert.equal(runSteps(s, U - 900_001), null)
+  const first = runSteps(s, U - 900_000)!
+  assert.deepEqual(first.push.map((x) => [x.title, x.body, [...x.to].sort(), x.kind]), [['תזכורת: לבצע עד 11:00', 'למלא את הטופס', [admin, c].sort(), 'always']])
+  fails(() => run(first.state, a, 'post.remind', { id: r.id }, U - 800_000), 400)
+  assert.equal(nextStep(first.state), U)
+  const last = runSteps(first.state, U)!
+  assert.deepEqual(last.push.map((x) => [x.title, x.to]), [['חסרות 2 תשובות', [a]]])
+  assert.equal(nextStep(last.state), Infinity)
+  // Everyone has answered before the hour: told at once, and nothing more when it comes.
+  s = run(first.state, admin, 'post.answer', { id: r.id, choice: 0 }).state
+  const done = run(s, c, 'post.answer', { id: r.id, choice: 0 })
+  assert.deepEqual([done.push.map((x) => [x.title, x.to]), nextStep(done.state)], [[['כולם ביצעו', [a]]], Infinity])
+  // Near: halfway. Late, as after a break: only the end. Without a question there is nothing to wait for.
+  const near = run(s0, a, 'post.add', { text: 'x', ask: 'read', until: '10:10' }).state
+  assert.equal(nextStep(near), NOW + 300_000)
+  assert.deepEqual(runSteps(near, NOW + 700_000)!.push.map((x) => x.title), ['חסרות 3 תשובות'])
+  assert.equal(p(run(s0, a, 'post.add', { text: 'x', until: '11:00' }).state).until, undefined)
+  fails(() => run(s0, a, 'post.add', { text: 'x', ask: 'read', until: '25:00' }), 400)
+})
+
+test('putting an update right after it was sent', () => {
+  const { s: s0, a, b } = team()
+  const r = run(s0, a, 'post.add', { text: 'ב־8 בשער', ask: 'read', until: '11:00' })
+  const s = run(r.state, b, 'post.answer', { id: r.id, choice: 0 }).state
+  fails(() => run(s, b, 'post.edit', { id: r.id, text: 'x' }), 403)
+  fails(() => run(s, a, 'post.edit', { id: r.id, text: ' ' }), 400)
+  const e = run(s, a, 'post.edit', { id: r.id, text: 'ב־9 בשער' }, NOW + 60_000)
+  assert.deepEqual([e.state.posts[0]!.text, e.state.posts[0]!.edited, e.state.posts[0]!.until, e.state.posts[0]!.got, e.push], ['ב־9 בשער', NOW + 60_000, NOW + 3_600_000, { [b]: 0 }, []])
+  const later = run(runSteps(e.state, NOW + 2_700_000)!.state, a, 'post.edit', { id: r.id, text: 'ב־9 בשער', until: '12:00' }, NOW + 2_800_000).state
+  assert.deepEqual([later.posts[0]!.until, nextStep(later)], [NOW + 7_200_000, NOW + 6_300_000])
+  assert.equal(nextStep(run(later, a, 'post.edit', { id: r.id, text: 'x', until: null }).state), Infinity)
+  // Another hour that is near is counted from the change, so nobody is reminded the moment it is made.
+  assert.equal(nextStep(run(later, a, 'post.edit', { id: r.id, text: 'x', until: '11:00' }, NOW + 3_000_000).state), NOW + 3_300_000)
+})
+
+test('turns: one for each, seen by all, and whoever finishes calls the next', () => {
+  const { s: s0, admin, a, b, c } = team()
+  const ask = { text: 'שיחות', ask: 'choose', one: true, day: '2026-12-24' }
+  const r = run(s0, a, 'post.add', { ...ask, options: ['11:00', '11:15', '11:30', '11:45'] })
+  assert.equal(r.push[0]!.title, 'תורים מהממ״ש')
+  const go = (s: State, me: string, choice: number | null, now = NOW) => run(s, me, 'post.answer', { id: r.id, choice }, now)
+  let s = go(r.state, b, 1).state
+  fails(() => go(s, c, 1), 409)
+  fails(() => go(s, c, 4), 400)
+  fails(() => run(s, a, 'post.answer', { id: r.id, choice: 0, member: c }), 403)
+  s = go(s, c, 0).state
+  // Everyone sees who is when. Who has not chosen yet, only whoever runs it.
+  const seen = view(s, b, NOW).posts[0]!
+  assert.deepEqual([seen.got, seen.mine, seen.waits, seen.missing, seen.counts], [{ [b]: 1, [c]: 0 }, 1, false, undefined, undefined])
+  assert.deepEqual(view(s, a, NOW).posts[0]!.missing, [admin])
+  // Someone who needs none is not asked again; the writer may take one too; moving frees the one before.
+  s = go(s, admin, NO_TURN).state
+  assert.equal(waiting(s, admin, NOW), 0)
+  s = go(go(s, a, 3).state, a, 2).state
+  assert.deepEqual(s.posts[0]!.got, { [b]: 1, [c]: 0, [admin]: NO_TURN, [a]: 2 })
+  // They go by their order: only whoever is in says it is over, and the next one hears.
+  const turn = (st: State, me: string, to: number) => run(st, me, 'post.turn', { id: r.id, to })
+  fails(() => turn(s, b, 2), 403)
+  const one = turn(s, c, 1)
+  assert.deepEqual(one.push.map((p) => [p.title, p.body, p.to]), [['התור שלך', 'שיחות', [b]]])
+  fails(() => go(one.state, admin, 0), 400)
+  const back = turn(one.state, c, 0)
+  assert.deepEqual([back.state.posts[0]!.turn, back.push], [0, []], 'pressed by mistake')
+  assert.deepEqual(turn(one.state, a, 2).push, [], 'it is their own turn')
+  // Giving up a turn that has come calls the next one as well.
+  assert.deepEqual(go(one.state, b, null).push.map((p) => p.to), [[a]])
+  assert.deepEqual(go(s, b, null).push, [], 'they have not begun')
+  assert.deepEqual(turn(turn(one.state, b, 2).state, a, 3).push, [], 'and at the end there is no one')
+  // After their day nobody is asked.
+  assert.equal(waiting(r.state, b, NOW + DAY), 1)
+  assert.equal(waiting(r.state, b, NOW + 2 * DAY), 0)
+  for (const bad of [{ options: ['11:00'] }, { options: ['11:00', '11:00'] }, { options: ['11:00', 'x'] }, { options: ['11:00', '12:00'], day: '2026-12-22' }, { options: Array.from({ length: 41 }, (_, i) => `1${Math.floor(i / 60)}:${String(i).padStart(2, '0')}`) }]) fails(() => run(s0, a, 'post.add', { ...ask, ...bad }), 400)
 })

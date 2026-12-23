@@ -97,7 +97,7 @@ function App({ onLeave }: { onLeave: () => void }) {
   useAdded(waiting, (now) => {
     // At the top of these two it shows itself.
     if ((place.tab === 'schedule' || place.tab === 'updates') && window.scrollY < 80) return
-    toast.info(now.length > 1 ? `${now.length} עדכונים חדשים` : now[0].ask === 'count' ? 'מצבה' : `עדכון חדש ${now[0].key ? `מ${naatName(now[0].key)}` : 'לצוות'}`)
+    toast.info(now.length > 1 ? `${now.length} עדכונים חדשים` : now[0].ask === 'count' ? 'מצבה' : now[0].one ? 'נפתחה הרשמה לתורים' : `עדכון חדש ${now[0].key ? `מ${naatName(now[0].key)}` : 'לצוות'}`)
   })
 
   const isDeep = place.tab === 'settings' || place.naat !== null
@@ -120,7 +120,7 @@ function App({ onLeave }: { onLeave: () => void }) {
 
   const layers = useMemo<GlassSearchLayer[]>(() => [
     { value: 'people', label: 'אנשים', icon: <Icon icon={UserGroupIcon} />, items: v.members.map((m) => ({ value: m.id, label: m.name, description: v.mamash.id === m.id ? 'ממ״ש' : NAATS.filter((n) => v.naats[n.key] === m.id).map((n) => naatName(n.key)).join(', ') || showPhone(m.phone), keywords: [showPhone(m.phone), showPhone(m.phone).replace(/-/g, ''), ...(v.mamash.id === m.id ? ['ממש', 'ממ״ש'] : [])] })) },
-    { value: 'events', label: 'לוז', icon: <Icon icon={Calendar03Icon} />, items: v.events.filter((e) => e.date >= addDays(today, -7)).sort((a, b) => Number(a.date < today) - Number(b.date < today) || a.date.localeCompare(b.date) || a.start.localeCompare(b.start)).map((e) => ({ value: e.id, label: e.title, description: `${dayName(e.date, today)} ${e.start}${e.place ? ` · ${e.place}` : ''}`, keywords: [e.place, e.note].filter(Boolean) })) },
+    { value: 'events', label: 'לוז', icon: <Icon icon={Calendar03Icon} />, items: v.events.filter((e) => e.date >= addDays(today, -7)).sort((a, b) => Number(a.date < today) - Number(b.date < today) || a.date.localeCompare(b.date) || a.start.localeCompare(b.start)).map((e) => ({ value: e.id, label: e.title, description: `${dayName(e.date, today)} ${e.start}${e.place ? ` · ${e.place}` : ''}`, keywords: [e.place, e.note].filter(Boolean) })).concat(Object.entries(v.notes ?? {}).filter(([d]) => d >= addDays(today, -7)).sort().map(([d, note]) => ({ value: d, label: note.split('\n')[0]!.slice(0, 80), description: `דגשים · ${dayName(d, today)}`, keywords: [note, 'דגשים'] }))) },
     { value: 'updates', label: 'עדכונים', icon: <Icon icon={Megaphone01Icon} />, items: updates.map((p) => ({ value: p.id, label: p.text.split('\n')[0]!.slice(0, 80), description: `${p.key ? naatName(p.key) : v.members.find((m) => m.id === p.by)?.name ?? v.team.name} · ${ago(p.at)}`, keywords: [p.text] })) },
     { value: 'tasks', label: 'משימות', icon: <Icon icon={CheckListIcon} />, items: v.tasks.map((t) => ({ value: t.id, label: t.title, description: t.done ? 'בוצע' : t.due ? `עד ${dayName(t.due, today)}` : 'פתוחה', keywords: [t.note, ...t.who.map((id) => v.members.find((m) => m.id === id)?.name ?? '')].filter(Boolean) })) },
     { value: 'places', label: 'נע״תים ועוד', icon: <Icon icon={Dumbbell01Icon} />, items: [
@@ -132,7 +132,7 @@ function App({ onLeave }: { onLeave: () => void }) {
   const found = (item: { value: string }, layer: { value: string }) => {
     ;(document.activeElement as HTMLElement | null)?.blur()
     if (layer.value === 'people') go({ tab: 'team', naat: null, focus: item.value })
-    else if (layer.value === 'events') { const e = v.events.find((x) => x.id === item.value); if (e) go({ tab: 'schedule', naat: null, day: e.date, focus: e.id }) }
+    else if (layer.value === 'events') { const e = v.events.find((x) => x.id === item.value); go({ tab: 'schedule', naat: null, day: e?.date ?? item.value, focus: e?.id ?? 'note' }) }
     else if (layer.value === 'updates') go({ tab: 'updates', naat: null, focus: item.value })
     else if (layer.value === 'tasks') go({ tab: 'tasks', naat: null, filter: 'all', focus: item.value })
     else if (item.value === 'settings') go({ tab: 'settings', naat: null })
@@ -155,7 +155,7 @@ function App({ onLeave }: { onLeave: () => void }) {
       </header>
 
       <main key={`${place.tab}-${place.naat ?? ''}`} data-from={side} className="arrive flex-1">
-        {place.tab === 'schedule' && <Schedule day={place.day} setDay={(day) => go({ day })} focus={place.focus} onAll={() => go({ tab: 'updates' })} onSettings={() => go({ tab: 'settings' })} />}
+        {place.tab === 'schedule' && <Schedule day={place.day} setDay={(day) => go({ day })} focus={place.focus} onUpdates={(focus) => go({ tab: 'updates', focus: focus ?? null })} onSettings={() => go({ tab: 'settings' })} />}
         {place.tab === 'updates' && <Updates focus={place.focus} />}
         {place.tab === 'tasks' && <Tasks filter={place.filter} setFilter={(filter) => go({ filter })} focus={place.focus} />}
         {place.tab === 'team' && <People focus={place.focus} />}

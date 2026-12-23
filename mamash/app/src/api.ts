@@ -1,4 +1,4 @@
-import { act as run, addDays, AppError, clock, create, isManager, view as viewOf, type Action, type Id, type NaatKey, type State, type View } from '../../shared/core.ts'
+import { act as run, addDays, AppError, clock, create, isManager, timeOf, view as viewOf, type Action, type Id, type NaatKey, type State, type View } from '../../shared/core.ts'
 
 export type Reply = { view: View | null; id?: Id }
 export type Backend = {
@@ -120,6 +120,8 @@ export function demo(): Backend {
     ['18:30', '19:15', 'ארוחת ערב', 'חדר אוכל', ''], ['19:30', '20:30', 'סיכום יום', 'כיתה 2', ''], ['20:30', '22:00', 'שעת ט״ש', '', ''], ['22:30', '05:30', 'שינה', 'מגורים', ''],
   ]
   for (const d of [-1, 0, 1, 2]) for (const [start, end, title, place, note] of d === 2 ? days.slice(0, 7) : days) go('event.add', { date: addDays(today, d), start, end, title, place, note })
+  go('day.note', { date: today, text: 'לשיעור באים עם עט ומחברת.\nהחדרים נבדקים אחרי ארוחת הבוקר.' })
+  go('day.note', { date: addDays(today, 1), text: 'מסדר הבוקר על מדי א׳.\nמי שחסר לו ציוד פונה עוד היום לנע״ת לוגיסטיקה.' })
   go('task.add', { title: 'להזמין אוטובוס לניווט', area: 'logistics', who: [p[6]], due: today })
   go('task.add', { title: 'לאסוף טפסים למרפאה', area: 'medical', who: [me], due: addDays(today, 1) })
   go('task.add', { title: 'להכין מצגת על ערכי צה״ל', area: 'education', who: [p[4], p[7]], due: addDays(today, 3), note: 'עד 10 דקות, כולל דיון' })
@@ -137,12 +139,14 @@ export function demo(): Backend {
   say({ key: 'nav', text: 'המפות לניווט מחכות אצלי בחדר, לאסוף עד הערב.', ask: 'read' }, p[1], 1500, [me, ...p.slice(2)].map((x) => [x, 0]))
   say({ text: 'מחר יוצאים לשטח ב־06:00 מהרחבה.\nלבוא עם נשק, אפוד, שלושה ליטר מים וארוחת קרב.\nמי שחסר לו ציוד פונה עוד היום לנע״ת לוגיסטיקה.', ask: 'read' }, me, 95, p.slice(0, 6).map((x) => [x, 0]))
   say({ key: 'pt', text: 'מחר ריצת נפחים. לבוא עם נעלי ספורט ושני ליטר מים.', ask: 'read' }, p[0], 40, p.slice(1, 4).map((x) => [x, 0]))
+  say({ key: 'infosec', text: 'להחליף את קוד הנעילה בטלפון לקוד של שש ספרות.', ask: 'read', did: true, until: timeOf(clock(now()).minutes + 100) }, p[3], 26, [p[0], p[1], p[4], p[6]].map((x) => [x, 0]))
+  say({ key: 'logistics', text: 'מכונת הכביסה פנויה לנו מחר אחר הצהריים.', ask: 'choose', one: true, day: addDays(today, 1), options: Array.from({ length: 9 }, (_, i) => timeOf(960 + i * 20)) }, p[6], 18, [[p[1], 0], [p[0], 1], [p[5], 3], [p[7], 4]])
   say({ key: 'education', text: 'מתי נוח לכם מפגש ההכנה לשיעורים?', ask: 'choose', options: ['היום בערב', 'מחר בצהריים'] }, p[4], 12, [[p[0], 0], [p[2], 1], [p[3], 0], [p[6], 0]])
   const wait = () => new Promise((r) => setTimeout(r, 120))
   // The made-up people read what is written here, one after the other.
   let heard = () => {}
-  const read = (id: Id) => p.slice(0, 6).forEach((who, i) => setTimeout(() => {
-    try { go('post.answer', { id, choice: i === 3 ? 1 : 0 }, who) } catch { try { go('post.answer', { id, choice: 0 }, who) } catch { /* deleted meanwhile */ } }
+  const read = (id: Id, turns: boolean) => p.slice(0, 6).forEach((who, i) => setTimeout(() => {
+    try { go('post.answer', { id, choice: turns ? i : i === 3 ? 1 : 0 }, who) } catch { try { go('post.answer', { id, choice: 0 }, who) } catch { /* deleted meanwhile */ } }
     heard()
   }, 1500 + i * 900))
   const see = () => { const v = viewOf(s, me, now()); return { ...v, ...(isManager(s, me) && { quiet: [p[3], p[7]].filter((id) => s.members.some((m) => m.id === id)) }) } }
@@ -153,7 +157,7 @@ export function demo(): Backend {
     load: async () => see(),
     act: async (a) => {
       await wait()
-      try { const id = go(a.type, a); if (a.type === 'post.add' && a.ask) read(id); return { view: see(), id } } catch (e) { throw e instanceof AppError ? new Refused(e.message, e.status) : e }
+      try { const id = go(a.type, a); if (a.type === 'post.add' && a.ask) read(id, !!a.one); return { view: see(), id } } catch (e) { throw e instanceof AppError ? new Refused(e.message, e.status) : e }
     },
     link: async () => `${location.origin}${location.pathname}#k=demo`,
     invite: async () => ({ link: joinLink('demo'), until: now() + 7 * 86400000 }), inviteOff: async () => {},

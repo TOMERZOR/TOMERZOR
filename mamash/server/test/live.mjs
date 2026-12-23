@@ -61,6 +61,30 @@ await act(admin, 'event.clear')
 assert.equal((await call('/state', { token: admin })).view.events.length, 0)
 if (before.length) await act(admin, 'event.restore', { list: before })
 
+// a day written at once, with its notes; a correction takes the place of one line; and all of it taken back
+const day = async () => { const { events, notes } = (await call('/state', { token: b })).view; return [events.filter((e) => e.date === today).map((e) => `${e.start} ${e.title}`).sort(), notes[today]] }
+const was = (await call('/state', { token: admin })).view.events.map(({ id: _, ...e }) => e)
+await act(admin, 'day.write', { date: today, list: [{ start: '08:00', end: '09:00', title: 'א' }, { start: '09:00', end: '10:00', title: 'ב' }], instead: 'day', note: 'להביא מים' })
+assert.deepEqual(await day(), [['08:00 א', '09:00 ב'], 'להביא מים'])
+const line = (await call('/state', { token: admin })).view.events.find((e) => e.title === 'ב')
+await act(admin, 'day.write', { date: today, list: [{ start: '09:30', end: '10:00', title: 'ב' }], instead: [line.id] })
+assert.deepEqual(await day(), [['08:00 א', '09:30 ב'], 'להביא מים'])
+assert.equal((await act(b, 'day.note', { date: today, text: 'לא' })).status, 403)
+await act(admin, 'day.write', { date: today, list: was, instead: 'day', note: '' })
+assert.deepEqual(await day(), [was.map((e) => `${e.start} ${e.title}`), undefined])
+
+// turns: two press the same one at once, and one of them gets it
+const turns = (await act(admin, 'post.add', { text: 'שיחות', ask: 'choose', one: true, day: today, options: ['20:00', '20:15', '20:30'] })).id
+const both = await Promise.all([b, joiner.token].map((token) => act(token, 'post.answer', { id: turns, choice: 0 })))
+assert.deepEqual(both.map((r) => r.status).sort(), [200, 409])
+
+// an hour to answer until: the reminder goes by itself, so another one right after it is refused
+const at = Math.ceil((Date.now() + 20_000) / 60_000) * 60_000, sentAt = Date.now()
+const hour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit' }).format(at)
+const timed = (await act(admin, 'post.add', { text: 'למלא טופס', ask: 'read', did: true, until: hour })).id
+assert.equal((await call('/state', { token: b })).view.posts.find((p) => p.id === timed).until, at)
+const reminded = new Promise((r) => setTimeout(r, sentAt + (at - sentAt) / 2 + 2500 - Date.now())).then(() => act(admin, 'post.remind', { id: timed }))
+
 // an update: b answers, the ממ״ש sees who, and only screens it is on hear about it
 assert.equal((await act(b, 'post.add', { text: 'לא', ask: 'read' })).status, 403)
 const post = (await act(admin, 'post.add', { text: 'לבוא עם מים', ask: 'read' })).id
@@ -106,6 +130,9 @@ assert.equal((await call('/pair', { body: { code: '000000' } })).status, 429)
 assert.ok((await call('/push/key', { token: b })).key.length > 80)
 assert.equal((await call('/push/on', { token: b, body: { subscription: { endpoint: 'https://evil.com', keys: {} } } })).status, 400)
 assert.equal((await call('/act', { token: b, body: [1] })).status, 400)
+
+const again = await reminded
+assert.deepEqual([again.status, /כבר נשלחה/.test(again.error)], [400, true])
 
 // taking access away closes everything
 await act(b, 'mamash.give', { id: (await call('/state', { token: admin })).view.me })

@@ -18,11 +18,12 @@
 //   POST /pair/new    -> { code }
 //   GET  /push/key    POST /push/on { subscription }    POST /push/off { endpoint }    POST /push/test
 
-import { act, AppError, clock, create, forgetPast, freeNaats, hasPassing, isManager, join, managers, schedulePush, upgrade, view, waiting, wants, type Action, type Push, type State, type View } from '../shared/core.ts'
+import { act, AppError, clock, create, dayWas, forgetPast, freeNaats, hasPassing, isManager, join, managers, nextStep, runSteps, schedulePush, upgrade, view, waiting, wants, type Action, type DayWas, type Push, type State, type View } from '../shared/core.ts'
 import { encryptPayload, vapidHeader, newVapidKeys, cleanSubscription, type Subscription, type VapidKeys } from './push.ts'
 
 type Env = { TEAM: DurableObjectNamespace; SETUP_HASH: string }
-type Jobs = { flushAt?: number; dates?: string[]; by?: string[]; purgeAt?: number }
+/** `before`: the days as they were before the edits that wait to be told. */
+type Jobs = { flushAt?: number; dates?: string[]; by?: string[]; before?: Record<string, DayWas>; purgeAt?: number }
 /** The sign-up link's key is kept as it is, so the same link can be shown and sent again until it closes. */
 type Invite = { key: string; until: number }
 type SavedSub = { m: string; sub: Subscription }
@@ -155,10 +156,10 @@ export class Team {
     }
     switch (path) {
       case '/act': {
-        const r = act(this.state, me, body as Action, { now, id: newId })
+        const was = this.state, r = act(was, me, body as Action, { now, id: newId })
         await this.save(r.state)
         for (const id of r.revoke) await this.revoke(id)
-        if (r.schedule.length || hasPassing(r.state)) await this.plan(r.schedule, me, now)
+        if (r.schedule.length || hasPassing(r.state) || nextStep(r.state) < Infinity) await this.plan(r.schedule, me, now, was)
         this.changed(r.tell)
         if (r.push.length) this.ctx.waitUntil(this.send(r.push))
         // Someone can take away their own access.
@@ -256,29 +257,38 @@ export class Team {
     }
   }
 
-  // ---------- later: schedule news, and forgetting what was only for its day ----------
+  // ---------- later: schedule news, updates with an hour, and forgetting what was only for its day ----------
 
-  async plan(dates: string[], by: string, now: number) {
+  async plan(dates: string[], by: string, now: number, was: State) {
     const jobs = (await this.storage.get<Jobs>('jobs')) ?? {}
     if (dates.length) {
+      const { date: today } = clock(now), before = (jobs.before ??= {})
+      for (const day of dates) if (day >= today && !jobs.dates?.includes(day)) before[day] ??= dayWas(was, day)
       jobs.dates = [...new Set([...(jobs.dates ?? []), ...dates])]
       jobs.by = [...new Set([...(jobs.by ?? []), by])]
       jobs.flushAt = now + QUIET
     }
     if (hasPassing(this.state!)) jobs.purgeAt ??= now + (1445 - clock(now).minutes) * 60_000
     await this.storage.put('jobs', jobs)
-    const at = Math.min(jobs.flushAt ?? Infinity, jobs.purgeAt ?? Infinity)
+    await this.arm(jobs)
+  }
+  /** There is one alarm: it is set to whatever comes first. */
+  async arm(jobs: Jobs) {
+    const at = Math.min(jobs.flushAt ?? Infinity, jobs.purgeAt ?? Infinity, nextStep(this.state!))
     if (at < Infinity) await this.storage.setAlarm(at)
   }
   async alarm() {
     if (!this.state) return
     const now = Date.now() + 500 // an alarm may run a moment early
     const jobs = (await this.storage.get<Jobs>('jobs')) ?? {}
-    let push: Push | null = null
+    const push: Push[] = []
     if (jobs.flushAt && jobs.flushAt <= now) {
-      push = schedulePush(this.state, jobs.dates ?? [], jobs.by ?? [], now)
-      delete jobs.flushAt; delete jobs.dates; delete jobs.by
+      const news = schedulePush(this.state, jobs.dates ?? [], jobs.by ?? [], now, jobs.before)
+      if (news) push.push(news)
+      delete jobs.flushAt; delete jobs.dates; delete jobs.by; delete jobs.before
     }
+    const steps = runSteps(this.state, now)
+    if (steps) { await this.save(steps.state); push.push(...steps.push) }
     if (jobs.purgeAt && jobs.purgeAt <= now) {
       await this.save(forgetPast(structuredClone(this.state), now))
       for (const [k, v] of await this.storage.list<{ until: number }>({ prefix: 'pair:' })) if (v.until < now) await this.storage.delete(k)
@@ -286,9 +296,8 @@ export class Team {
       if (hasPassing(this.state)) jobs.purgeAt = now + (1445 - clock(now).minutes) * 60_000
     }
     await this.storage.put('jobs', jobs)
-    const at = Math.min(jobs.flushAt ?? Infinity, jobs.purgeAt ?? Infinity)
-    if (at < Infinity) await this.storage.setAlarm(at)
-    if (push) await this.send([push])
+    await this.arm(jobs)
+    if (push.length) await this.send(push)
   }
 
   // ---------- notifications ----------

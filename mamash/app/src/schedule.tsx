@@ -1,51 +1,59 @@
-import { Add01Icon, Cancel01Icon, ArrowLeft01Icon, ArrowRight01Icon, Copy01Icon, Delete02Icon, Location01Icon, NoteAddIcon, MoreHorizontalIcon, WhatsappIcon } from '@hugeicons/core-free-icons'
+import { Add01Icon, ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, Cancel01Icon, Copy01Icon, Delete02Icon, Location01Icon, NoteAddIcon, NoteEditIcon, MoreHorizontalIcon, WhatsappIcon } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState } from 'react'
 import { GlassButton } from '@/components/liquid-glass'
 import { GlassMenu, GlassMenuContent, GlassMenuItem, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { addDays, dayEvents, endOf, minutesOf, nowAndNext, timeOf, type Event } from '../../shared/core.ts'
-import { readDay, type Draft } from '../../shared/read-day.ts'
+import { addDays, dayEvents, endOf, minutesOf, nowAndNext, optionsOf, timeOf, type Event, type Id } from '../../shared/core.ts'
+import { dayFor, meets, readDay, settle, type Draft } from '../../shared/read-day.ts'
 import { unsaved } from './fresh'
+import { useNews } from './news'
 import { useClock, useTeam } from './team'
-import { Chip, dayLetter, dayName, Empty, Heading, Icon, Input, longDay, Mark, Sheet, span, TextArea, useConfirm, useFound, useGlide } from './ui'
-import { Waiting } from './updates'
+import { Chip, dayLetter, dayName, Empty, Fold, Heading, Icon, Input, longDay, Mark, Sheet, span, Swap, TextArea, useConfirm, useFound, useGlide } from './ui'
+import { Body, firstLine, Waiting } from './updates'
 
-export function Schedule({ day, setDay, focus, onAll, onSettings }: { day: string; setDay: (day: string) => void; focus: string | null; onAll: () => void; onSettings: () => void }) {
+/** `onUpdates`: to the updates, or to one of them. */
+export function Schedule({ day, setDay, focus, onUpdates, onSettings }: { day: string; setDay: (day: string) => void; focus: string | null; onUpdates: (id?: Id) => void; onSettings: () => void }) {
   const { v, manager, tryAct } = useTeam()
+  const { updates } = useNews()
   const ask = useConfirm()
   const clock = useClock()
   const today = clock.date
-  const events = dayEvents(v.events, day)
+  const events = dayEvents(v.events, day), note = v.notes?.[day] ?? ''
+  /** Turns this person took on this day, until they are over. */
+  const turns = updates.filter((p) => p.one && p.day === day && p.mine !== undefined && p.mine >= (p.turn ?? 0))
   const current = nowAndNext(v.events, today, clock.minutes)
   const [form, setForm] = useState<{ event: Event | null; key: number } | null>(null)
-  const [open, setOpen] = useState<'form' | 'copy' | 'look' | 'day' | null>(null)
+  const [open, setOpen] = useState<'form' | 'copy' | 'look' | 'day' | 'note' | null>(null)
   const [builder, setBuilder] = useState(0)
+  const [noting, setNoting] = useState(0)
   const list = useGlide<HTMLOListElement>()
   useFound(focus)
 
   const edit = (event: Event | null) => { setForm({ event, key: Date.now() }); setOpen(manager ? 'form' : 'look') }
   const startDay = () => { setBuilder((n) => n || 1); setOpen('day') }
+  const editNote = () => { setNoting((n) => n + 1); setOpen('note') }
   /** One day, or everything. What was there can be put back from the toast. */
   const clear = (date?: string) => {
-    const gone = date ? events : v.events
-    const days = new Set(gone.map((e) => e.date)).size
+    const gone = date ? events : v.events, notes = Object.entries(v.notes ?? {}).filter(([d]) => !date || d === date)
+    const days = new Set([...gone.map((e) => e.date), ...notes.map(([d]) => d)]).size
     const restore = async () => {
       // In parts: one message to the server has a limit.
       for (let i = 0; i < gone.length; i += 40) if (!(await tryAct('event.restore', { list: gone.slice(i, i + 40).map(({ id: _, ...e }) => e) }))) return
+      for (let i = 0; i < notes.length; i += 10) if (!(await tryAct('event.restore', { list: [], notes: Object.fromEntries(notes.slice(i, i + 10)) }))) return
       toast.success('הלוז חזר')
     }
-    const count = gone.length === 1 ? 'פעילות אחת תימחק' : `${gone.length} פעילויות יימחקו`
+    const count = !gone.length ? 'הדגשים יימחקו' : gone.length === 1 ? 'פעילות אחת תימחק' : `${gone.length} פעילויות יימחקו`
     ask({
       title: date ? `למחוק את הלוז של ${longDay(date)}?` : 'למחוק את כל הלוז?', yes: 'מחיקה',
       body: `${count}${date || days === 1 ? '' : `, מ־${days} ימים, כולל ימים שעברו`}. זה יימחק אצל כל הצוות.`,
       run: async () => { if (await tryAct('event.clear', { date })) toast.success(date ? 'הלוז של היום הזה נמחק' : 'כל הלוז נמחק', { action: { label: 'ביטול', onAction: () => void restore() } }) },
     })
   }
-  const share = `https://wa.me/?text=${encodeURIComponent(`*לוז צוות 5 · ${longDay(day)}*\n${events.map((e) => `${e.start}–${e.end} ${e.title}${e.place ? ` (${e.place})` : ''}`).join('\n')}`)}`
+  const share = `https://wa.me/?text=${encodeURIComponent(`*לוז צוות 5 · ${longDay(day)}*\n${events.map((e) => `${e.start}–${e.end} ${e.title}${e.place ? ` (${e.place})` : ''}${e.note ? `\n${e.note}` : ''}`).join('\n')}${note ? `\n\n*דגשים*\n${note}` : ''}`)}`
 
   return (
     <>
-    <Waiting onAll={onAll} onSettings={onSettings} />
+    <Waiting onAll={() => onUpdates()} onSettings={onSettings} />
     <div className="flex flex-col gap-5">
       <Now current={current} minutes={clock.minutes} today={today} />
       <Days day={day} today={today} setDay={setDay} />
@@ -56,8 +64,9 @@ export function Schedule({ day, setDay, focus, onAll, onSettings }: { day: strin
             <GlassMenuContent align="end">
               {events.length > 0 && <GlassMenuItem onSelect={() => { location.href = share }}><Icon icon={WhatsappIcon} size={18} />שליחת הלוז בווצאפ</GlassMenuItem>}
               {manager && <GlassMenuItem onSelect={() => startDay()}><Icon icon={NoteAddIcon} size={18} />הוספת לוז שלם</GlassMenuItem>}
+              {manager && <GlassMenuItem onSelect={editNote}><Icon icon={NoteEditIcon} size={18} />דגשים ליום</GlassMenuItem>}
               {manager && v.events.length > 0 && <GlassMenuItem onSelect={() => setOpen('copy')}><Icon icon={Copy01Icon} size={18} />העתקת לוז מיום אחר</GlassMenuItem>}
-              {manager && events.length > 0 && <GlassMenuItem destructive onSelect={() => clear(day)}><Icon icon={Delete02Icon} size={18} />מחיקת הלוז של היום הזה</GlassMenuItem>}
+              {manager && (events.length > 0 || note) && <GlassMenuItem destructive onSelect={() => clear(day)}><Icon icon={Delete02Icon} size={18} />מחיקת הלוז של היום הזה</GlassMenuItem>}
               {manager && v.events.length > 0 && <GlassMenuItem destructive onSelect={() => clear()}><Icon icon={Delete02Icon} size={18} />מחיקת כל הלוז, כל הימים</GlassMenuItem>}
             </GlassMenuContent>
           </GlassMenu>
@@ -66,6 +75,28 @@ export function Schedule({ day, setDay, focus, onAll, onSettings }: { day: strin
       </Heading>
 
       <ol ref={list} key={day} className="arrive panel relative overflow-hidden py-2">
+        {turns.map((p) => (
+          <li key={p.id} data-row={`turn-${p.id}`} className="px-2 pb-1.5">
+            <button type="button" onClick={() => onUpdates(p.id)} className="press flex min-h-14 w-full items-center gap-3 rounded-[18px] bg-tint px-3.5 py-2.5 text-start">
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14px] font-semibold text-leaf">התור שלך</span>
+                <span className="block text-[16px] leading-snug break-words"><span className="font-semibold tabular-nums">{optionsOf(p)[p.mine!]}</span> {firstLine(p.text, 60)}</span>
+              </span>
+              <Icon icon={ArrowLeft01Icon} size={18} className="text-leaf" />
+            </button>
+          </li>
+        ))}
+        {note && (
+          <li data-row="note" className="px-2 pb-1.5">
+            <section aria-label="דגשים ליום" className="flex flex-col rounded-[18px] bg-tint px-3.5 py-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-[14px] font-semibold text-leaf">דגשים</h3>
+                {manager && <button type="button" onClick={editNote} className="press -my-2 -me-2 min-h-11 rounded-full px-2 text-[14px] font-medium text-leaf">עריכה</button>}
+              </div>
+              <Body text={note} className="mt-0.5 text-[16px]" />
+            </section>
+          </li>
+        )}
         {events.map((e) => {
           const isNow = current.now?.id === e.id
           const past = day < today || (day === today && endOf(e) <= clock.minutes)
@@ -103,7 +134,8 @@ export function Schedule({ day, setDay, focus, onAll, onSettings }: { day: strin
         </Sheet>
       )}
       {/* What was begun stays when the pane is closed by mistake; it starts afresh once it is saved. */}
-      {builder > 0 && <DayForm key={`${day}-${builder}`} open={open === 'day'} onClose={() => setOpen(null)} onSaved={() => setTimeout(() => setBuilder((n) => n + 1), 400)} day={day} />}
+      {builder > 0 && <DayForm key={builder} open={open === 'day'} onClose={() => setOpen(null)} onSaved={(saved) => { if (saved !== day) setDay(saved); setTimeout(() => setBuilder((n) => n + 1), 400) }} shown={day} />}
+      {noting > 0 && <NoteForm key={`note-${noting}`} open={open === 'note'} onClose={() => setOpen(null)} day={day} note={note} />}
       <CopyDay open={open === 'copy'} onClose={() => setOpen(null)} day={day} />
     </div>
     </>
@@ -115,6 +147,8 @@ function Now({ current: { now, next, left, until }, minutes, today }: { current:
   const later = now || next ? undefined : [...v.events].filter((e) => e.date > today).sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start))[0] as Event | undefined
   const empty = !v.events.some((e) => e.date === today)
   const total = now ? endOf(now) - minutesOf(now.start) : 0
+  /** What to bring is wanted before it begins, so the next one shows it too. */
+  const note = (e: Event | null | undefined, look: string) => e?.note && <p className={`line-clamp-2 text-[15px] break-words whitespace-pre-line ${look}`}>{e.note}</p>
   return (
     <section aria-label="עכשיו בלוז" className="relative overflow-hidden rounded-[28px] brand p-5">
       <Mark className="absolute -end-10 -bottom-3 w-72 opacity-[0.17]" />
@@ -126,12 +160,14 @@ function Now({ current: { now, next, left, until }, minutes, today }: { current:
         <p className="mt-1 text-[15px] text-white/85">
           {now ? <>{now.place && `${now.place} · `}עד {now.end}, נשארו {span(left)}</> : next ? <>{next.place && `${next.place} · `}{next.start} עד {next.end}</> : later ? `${dayName(later.date, today)} ב־${later.start}` : 'עוד לא נכנס לוז לימים הבאים'}
         </p>
+        {note(now ?? next, 'mt-1 text-white/85')}
         {now && (
           <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/25" role="progressbar" aria-label="כמה עבר מהפעילות" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(((total - left) / total) * 100)}>
             <div className="h-full rounded-full bg-white transition-[width] duration-700" style={{ width: `${((total - left) / total) * 100}%` }} />
           </div>
         )}
         {now && next && <p className="mt-3 text-[15px]"><span className="text-white/80">הבא בתור · </span><span className="font-semibold tabular-nums">{next.start}</span> {next.title}</p>}
+        {now && note(next, 'mt-0.5 text-white/80')}
         <span className="sr-only">{timeOf(minutes)}</span>
       </div>
     </section>
@@ -211,18 +247,46 @@ function EventForm({ open, onClose, event, day, last }: { open: boolean; onClose
   )
 }
 
-type Line = Draft & { id: number; pasted?: boolean }
-/** The whole day at once: pasted from a message, or written line after line. Every line can be put right before it is saved. */
-function DayForm({ open, onClose, onSaved, day }: { open: boolean; onClose: () => void; onSaved: () => void; day: string }) {
-  const { act, v } = useTeam()
+/** What is said about the day as a whole. */
+function NoteForm({ open, onClose, day, note }: { open: boolean; onClose: () => void; day: string; note: string }) {
+  const { act } = useTeam()
   const { date: today } = useClock()
-  const count = dayEvents(v.events, day).length
+  return (
+    <Sheet open={open} onClose={onClose} title={`דגשים ל${dayName(day, today)}`} description="מופיעים מעל הלוז של היום הזה, אצל כולם." save={(f) => act('day.note', { date: day, text: f.get('note') })}>
+      <TextArea label="מה חשוב לדעת" name="note" rows={4} tall defaultValue={note} maxLength={2000} placeholder="מה להביא, איפה נפגשים, מי אחראי" />
+    </Sheet>
+  )
+}
+
+/** Notes that came with a correction join those of the day; with a whole new day they take their place. */
+const joined = (had: string, came: string, whole: boolean) => {
+  if (!came || !had || whole) return came || had
+  const lines = had.split('\n').map((l) => l.trim())
+  const added = came.split('\n').filter((l) => l.trim() && !lines.includes(l.trim()))
+  return [had, ...added].join('\n')
+}
+type Line = Draft & { id: number; pasted?: boolean }
+/**
+ * The whole day at once, or a correction of a part of it: pasted from a message, or written line after line. Every
+ * line can be put right before it is saved, and what it takes the place of is said first.
+ */
+function DayForm({ open, onClose, onSaved, shown }: { open: boolean; onClose: () => void; onSaved: (day: string) => void; shown: string }) {
+  const { act, tryAct, v } = useTeam()
+  const { date: today, minutes } = useClock()
   const next = useRef(1)
   const line = (from: Partial<Line>): Line => ({ start: '06:00', end: '07:00', title: '', place: '', note: '', ...from, id: next.current++ })
   const [way, setWay] = useState<'paste' | 'write'>('paste')
   const [text, setText] = useState('')
   const [said, setSaid] = useState('')
   const [lines, setLines] = useState<Line[]>(() => [line({})])
+  /** The day the text names, or that was picked here. Another day opened behind this pane is meant instead. */
+  const [chosen, setChosen] = useState<string | null>(null)
+  useEffect(() => setChosen(null), [shown])
+  const day = chosen ?? shown, there = dayEvents(v.events, day), had = v.notes?.[day] ?? ''
+  const [came, setCame] = useState('')
+  const [note, setNote] = useState<string | null>(null)
+  const [picked, setPicked] = useState<Record<Id, boolean>>({})
+  const [look, setLook] = useState(false)
   const list = useGlide<HTMLOListElement>()
   const set = (id: number, change: Partial<Draft>) => setLines((all) => all.map((l) => (l.id === id ? { ...l, ...change } : l)))
   const moveStart = (l: Line, start: string) => {
@@ -237,19 +301,32 @@ function DayForm({ open, onClose, onSaved, day }: { open: boolean; onClose: () =
     requestAnimationFrame(() => document.getElementById(`line-${added.id}`)?.focus())
   }
   const read = (from: string) => {
-    const { list: found, more } = readDay(from)
-    if (!found.length) return setSaid('לא נמצאו שעות בטקסט. כל פעילות צריכה שורה עם שעה, למשל: 08:00 שיעור ניווט')
+    const found = readDay(from), n = found.list.length
+    if (!n) return setSaid('לא נמצאו שעות בטקסט. כל פעילות צריכה שורה עם שעה, למשל: 08:00 שיעור ניווט')
+    const to = dayFor(found, shown, { date: today, minutes })
     // Pasting again replaces what was pasted before, never what was written by hand.
-    setLines([...lines.filter((l) => !l.pasted && l.title.trim()), ...found.map((l) => line({ ...l, pasted: true }))]); setWay('write')
-    setSaid(`${found.length === 1 ? 'נמצאה פעילות אחת' : `נמצאו ${found.length} פעילויות`}. כדאי לעבור עליהן לפני ההוספה.${more ? ' בטקסט יש יותר מיום אחד, ונלקח רק הראשון.' : ''}`)
+    setLines([...lines.filter((l) => !l.pasted && l.title.trim()), ...settle(found.list, dayEvents(v.events, to)).map((l) => line({ ...l, pasted: true }))])
+    setChosen(to === shown ? null : to); setCame(found.notes); setNote(null); setPicked({}); setLook(false); setWay('write')
+    setSaid(`${n === 1 ? 'נמצאה פעילות אחת' : `נמצאו ${n} פעילויות`} ל${dayName(to, today)}. כדאי לעבור עליהן לפני השמירה.${found.more ? ' בטקסט יש יותר מיום אחד, ונלקח רק הראשון.' : ''}`)
   }
-  const filled = lines.filter((l) => l.title.trim())
+  const filled = lines.filter((l) => l.title.trim()), whole = filled.filter((l) => /^\d\d:\d\d$/.test(l.start) && /^\d\d:\d\d$/.test(l.end))
+  // What is pasted takes the place of what was there. What is written by hand joins it, unless said otherwise.
+  const pasted = filled.some((l) => l.pasted)
+  const met = meets(whole, there).map(({ event, gone }) => ({ event, gone: picked[event.id] ?? (pasted && gone) }))
+  const gone = met.filter((m) => m.gone).map((m) => m.event)
+  const words = note ?? joined(had, came, there.length > 0 && gone.length === there.length)
   const begun = filled.length > 0 || !!text.trim()
   useEffect(() => { if (begun) unsaved.add('day'); return () => { unsaved.delete('day') } }, [begun])
+  const save = async () => {
+    if (!filled.length && words === had) throw new Error('עוד לא נוספה אף פעילות')
+    await act('day.write', { date: day, list: filled.map(({ start, end, title, place, note }) => ({ start, end, title, place, note })), instead: gone.map((e) => e.id), note: words })
+    const back = async () => { if (await tryAct('day.write', { date: day, list: there.map(({ id: _, date: __, ...e }) => e), instead: 'day', note: had })) toast.success('הלוז חזר למה שהיה') }
+    toast.success(gone.length ? 'הלוז עודכן' : 'הלוז נוסף', { action: { label: 'ביטול', onAction: () => void back() } })
+    onSaved(day)
+  }
   return (
-    <Sheet open={open} onClose={onClose} title={`הלוז של ${dayName(day, today)}`} description={count ? `ביום הזה כבר יש ${count} פעילויות. מה שיתווסף כאן מצטרף אליהן.` : longDay(day)}
-      saveLabel={filled.length > 1 ? `הוספת ${filled.length} פעילויות` : 'הוספה ללוז'}
-      save={way === 'write' ? async () => { await act('event.addDay', { date: day, list: filled.map(({ start, end, title, place, note }) => ({ start, end, title, place, note })) }); toast.success('הלוז נוסף'); onSaved() } : undefined}>
+    <Sheet open={open} onClose={onClose} title={<Swap>{`הלוז של ${dayName(day, today)}`}</Swap>} description={<Swap>{longDay(day)}</Swap>}
+      saveLabel={gone.length ? 'עדכון הלוז' : filled.length > 1 ? `הוספת ${filled.length} פעילויות` : 'הוספה ללוז'} save={way === 'write' ? save : undefined}>
       <div role="group" aria-label="איך מכניסים" className="flex gap-2">
         <Chip on={way === 'paste'} onClick={() => { setWay('paste'); setSaid('') }}>הדבקת לוז כתוב</Chip>
         <Chip on={way === 'write'} onClick={() => { setWay('write'); setSaid('') }}>כתיבה</Chip>
@@ -257,12 +334,30 @@ function DayForm({ open, onClose, onSaved, day }: { open: boolean; onClose: () =
       {said && <p role="status" key={said} className="arrive px-1 text-[15px] font-medium">{said}</p>}
       {way === 'paste' ? (
         <div key="paste" className="arrive flex flex-col gap-3">
-          <TextArea label="מדביקים כאן את הלוז, כל פעילות בשורה" rows={7} value={text} placeholder={'05:30-06:00 השכמה\n06:00-07:00 אימון בוקר (מגרש)\n07:15 ארוחת בוקר'}
+          <TextArea label="מדביקים כאן את ההודעה כמו שהיא" rows={8} value={text} placeholder={'06:00-07:00 אימון בוקר (מגרש)\n07:15 ארוחת בוקר\n\nדגשים\nלהביא מים'}
             onChange={(e) => { setText(e.target.value); setSaid('') }} />
+          <p className="-mt-1 px-1 text-[14px] opacity-70">גם עדכון של חלק מהיום. מוחלפות רק השעות שבטקסט, והשאר נשאר.</p>
           <button type="button" disabled={!text.trim()} onClick={() => read(text)} className="press min-h-12 rounded-full bg-green font-semibold text-white disabled:opacity-40">המשך לבדיקה</button>
         </div>
       ) : (
         <div key="write" className="arrive flex flex-col gap-3">
+          <div>
+          <Input label="לאיזה יום" type="date" value={day} onChange={(e) => { if (e.target.value) setChosen(e.target.value) }} required />
+          <Fold open={met.length > 0}>
+            <div className="mt-3 rounded-[20px] bg-current/6 px-3.5 py-1">
+              <button type="button" aria-expanded={look} onClick={() => setLook(!look)} className="press flex min-h-12 w-full items-center gap-2 text-start text-[15px]">
+                <span className="min-w-0 flex-1"><Swap>{!gone.length ? 'בשעות האלה כבר כתוב משהו, והוא נשאר' : gone.length === there.length && gone.length > 2 ? `במקום כל מה שכתוב ביום הזה (${gone.length})` : `במקום ${gone.slice(0, 3).map((e) => firstLine(e.title, 28)).join(', ')}${gone.length > 3 ? ` ועוד ${gone.length - 3}` : ''}`}</Swap></span>
+                <Icon icon={ArrowDown01Icon} size={18} className={`shrink-0 transition-transform duration-300 ${look ? 'rotate-180' : ''}`} />
+              </button>
+              <Fold open={look && met.length > 0}>
+                <div className="pb-2.5">
+                  <p className="mb-2 text-[14px] opacity-70">מה שמסומן יוחלף. לחיצה משאירה אותו.</p>
+                  <div className="flex flex-wrap gap-2">{met.map(({ event: e, gone }) => <Chip key={e.id} on={gone} onClick={() => setPicked({ ...picked, [e.id]: !gone })}><span className="tabular-nums">{e.start}</span>{firstLine(e.title, 26)}</Chip>)}</div>
+                </div>
+              </Fold>
+            </div>
+          </Fold>
+          </div>
           <ol ref={list} className="relative flex flex-col gap-3">
             {lines.map((l, i) => (
               <li key={l.id} data-row={l.id} className="rounded-[20px] bg-current/6 p-2.5">
@@ -281,6 +376,7 @@ function DayForm({ open, onClose, onSaved, day }: { open: boolean; onClose: () =
             ))}
           </ol>
           <button type="button" onClick={() => addAfter(lines[lines.length - 1])} className="press flex min-h-12 items-center justify-center gap-2 rounded-full bg-current/8 font-semibold"><Icon icon={Add01Icon} size={18} />עוד פעילות</button>
+          <TextArea label="דגשים ליום" value={words} onChange={(e) => setNote(e.target.value)} maxLength={2000} placeholder="לא חובה. מה להביא, מה חשוב לדעת" />
         </div>
       )}
     </Sheet>

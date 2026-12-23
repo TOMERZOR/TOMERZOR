@@ -5,15 +5,15 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { flushSync } from 'react-dom'
 import { GlassButton } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { mamashAt, naatName, optionsOf, runsPost, type Id, type NaatKey } from '../../shared/core.ts'
+import { addDays, clock, mamashAt, minutesOf, naatName, nextAt, NO_TURN, optionsOf, remindAt, runsPost, timeOf, turnNow, TURNS, type Id, type NaatKey } from '../../shared/core.ts'
 import { unsaved } from './fresh'
 import { Dot, useNews, type Item } from './news'
 import { Reach, whatsapp } from './people'
 import { can, current, turnOn } from './push'
 import { messageOf, useClock, useTeam } from './team'
-import { ago, Avatar, Chip, EASE, Empty, Fold, Heading, Icon, Input, NAAT_ICONS, Sheet, Swap, TextArea, useConfirm, useFound, useGlide } from './ui'
+import { ago, Avatar, Chip, dayName, EASE, Empty, Fold, Heading, Icon, Input, NAAT_ICONS, Sheet, Swap, TextArea, useConfirm, useFound, useGlide } from './ui'
 
-const firstLine = (text: string, max = 80) => { const line = text.split('\n')[0]!; return line.length > max ? `${line.slice(0, max - 1)}…` : line }
+export const firstLine = (text: string, max = 80) => { const line = text.split('\n')[0]!; return line.length > max ? `${line.slice(0, max - 1)}…` : line }
 
 // ---------- One update ----------
 
@@ -26,7 +26,7 @@ const Words = ({ text }: { text: string }) => text.split(PRESSED).map((part, i) 
 })
 
 /** Long words are cut after a few lines, and open on a press. */
-function Body({ text }: { text: string }) {
+export function Body({ text, className = 'mt-3 text-[17px]' }: { text: string; className?: string }) {
   const words = useRef<HTMLParagraphElement>(null)
   const [cut, setCut] = useState(false)
   const [open, setOpen] = useState(false)
@@ -45,29 +45,45 @@ function Body({ text }: { text: string }) {
   }
   return (
     <>
-      <p ref={words} className={`mt-3 text-[17px] leading-relaxed break-words whitespace-pre-line ${open ? '' : 'line-clamp-8'}`}><Words text={text} /></p>
+      <p ref={words} className={`${className} leading-relaxed break-words whitespace-pre-line ${open ? '' : 'line-clamp-8'}`}><Words text={text} /></p>
       {cut && !open && <button type="button" onClick={all} className="press -mb-2 -ms-2 min-h-11 self-start rounded-full px-2 text-[15px] font-medium text-leaf">להמשך הקריאה</button>}
     </>
   )
 }
+
+/** What each kind of update says about who has answered. */
+const ASKED = {
+  read: { some: 'קראו', all: 'כולם קראו', not: 'עוד לא קראו', title: 'מי קרא' },
+  did: { some: 'ביצעו', all: 'כולם ביצעו', not: 'עוד לא ביצעו', title: 'מי ביצע' },
+  choose: { some: 'ענו', all: 'כולם ענו', not: 'עוד לא ענו', title: 'מה ענו' },
+  count: { some: 'נמצאים', all: 'כולם נמצאים', not: 'עוד לא ענו', title: 'מצבה' },
+  turns: { some: 'בחרו תור', all: 'כולם בחרו תור', not: 'עוד לא בחרו', title: 'תורים' },
+} as const
+const wordsOf = (p: Item) => ASKED[p.did ? 'did' : p.one ? 'turns' : p.ask!]
+/** "23:00", with the day when it is not today. */
+const hourOf = (ms: number) => { const { date, minutes } = clock(ms), today = clock(Date.now()).date; return `${date === today ? '' : `${dayName(date, today)} ב־`}${timeOf(minutes)}` }
 
 /** `brief`: only what the team sees, for the first screen. */
 function Card({ p, brief }: { p: Item; brief?: boolean }) {
   const { v, person, tryAct } = useTeam()
   const ask = useConfirm()
   const [picked, setPicked] = useState<number | null>(null)
-  const [look, setLook] = useState(false)
+  const [look, setLook] = useState<'answers' | 'edit' | null>(null)
+  const [edits, setEdits] = useState(0)
   const writer = person(p.by), mine = picked ?? p.mine, own = p.by === v.me
   const mayRun = !brief && runsPost(v, v.me, p, p.key)
-  const runs = mayRun && !!p.got
+  const runs = mayRun && !!p.missing
   const answer = async (choice: number) => {
     if (choice === mine) return
     setPicked(choice)
-    await tryAct('post.answer', { id: p.id, choice })
+    const done = await tryAct('post.answer', { id: p.id, choice })
     setPicked(null)
+    if (done && p.did) toast.success('סומן שביצעת', { action: { label: 'ביטול', onAction: () => void tryAct('post.answer', { id: p.id, choice: null }) } })
   }
   const remove = () => ask({ title: 'למחוק את העדכון?', body: firstLine(p.text, 120), yes: 'מחיקה', run: () => void tryAct('post.delete', { id: p.id }) })
+  const edit = () => { setEdits((n) => n + 1); setLook('edit') }
   const source = p.key ? naatName(p.key) : mamashAt(v, p.at) === p.by ? 'הממ״ש' : v.team.name
+  const late = !!p.until && p.until <= Date.now()
   return (
     <article aria-label={`${source}: ${firstLine(p.text)}`} className="flex flex-col p-4">
       <div className="flex items-center gap-3">
@@ -78,8 +94,9 @@ function Card({ p, brief }: { p: Item; brief?: boolean }) {
         <span className="min-w-0 flex-1">
           <span className="block text-[17px] leading-snug font-semibold">{source}</span>
           <span className="flex flex-wrap items-center gap-x-1.5 text-[14px] text-soft">
-            <span className="break-words">{writer?.name ?? 'מי שעזב את הצוות'} · {ago(p.at)}</span>
-            {p.ask === 'read' && p.mine !== undefined && !brief && <span className="swap font-medium text-leaf"><Icon icon={Tick02Icon} size={16} />קראת</span>}
+            <span className="break-words">{writer?.name ?? 'מי שעזב את הצוות'} · {ago(p.at)}{p.edited ? ' · נערך' : ''}</span>
+            {p.until && (p.waits || runs) && <span className={`font-semibold ${late && p.waits ? 'text-alarm' : late ? '' : 'text-ink'}`}>{late ? 'היה עד' : 'עד'} {hourOf(p.until)}</span>}
+            {p.ask === 'read' && p.mine !== undefined && !brief && <span className="swap font-medium text-leaf"><Icon icon={Tick02Icon} size={16} />{p.did ? 'ביצעת' : 'קראת'}</span>}
           </span>
         </span>
         {writer && !own && <a href={whatsapp(writer.phone, `לגבי העדכון "${firstLine(p.text, 60)}": `)} target="_blank" rel="noreferrer" aria-label={`שאלה בווצאפ אל ${writer.name}`} className="press grid size-11 shrink-0 place-items-center rounded-full bg-tint text-leaf"><Icon icon={WhatsappIcon} size={22} /></a>}
@@ -88,11 +105,11 @@ function Card({ p, brief }: { p: Item; brief?: boolean }) {
       {p.ask === 'read' && !own && (
         <Fold open={brief || p.mine === undefined}>
           <div className="pt-4">
-            <button type="button" onClick={() => void answer(0)} className="press flex min-h-12 w-full items-center justify-center rounded-full bg-green text-[16px] font-semibold text-white">{mine === undefined ? <Swap>קראתי</Swap> : <span key="done" className="swap gap-1.5"><Icon icon={Tick02Icon} size={18} />קראת</span>}</button>
+            <button type="button" onClick={() => void answer(0)} className="press flex min-h-12 w-full items-center justify-center rounded-full bg-green text-[16px] font-semibold text-white">{mine === undefined ? <Swap>{optionsOf(p)[0]!}</Swap> : <span key="done" className="swap gap-1.5"><Icon icon={Tick02Icon} size={18} />{p.did ? 'ביצעת' : 'קראת'}</span>}</button>
           </div>
         </Fold>
       )}
-      {(p.ask === 'choose' || p.ask === 'count') && (
+      {(p.ask === 'choose' || p.ask === 'count') && !p.one && (
         <div role="group" aria-label="התשובה שלך" className="mt-4 flex flex-wrap gap-2">
           {optionsOf(p).map((o, i) => (
             <button key={o} type="button" aria-pressed={mine === i} onClick={() => void answer(i)} className={`press flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded-full px-4 text-[16px] font-semibold whitespace-nowrap ${mine === i ? 'bg-green text-white' : 'bg-tint text-leaf'}`}>
@@ -102,86 +119,215 @@ function Card({ p, brief }: { p: Item; brief?: boolean }) {
           ))}
         </div>
       )}
+      {p.one && <Turns p={p} brief={brief} onOpen={() => setLook('answers')} />}
       {mayRun && (
         <div className="-mb-2">
           {runs ? (
             <>
               <Bar p={p} />
-              <button type="button" onClick={() => setLook(true)} className="press flex min-h-11 w-full items-center justify-between rounded-full text-[15px] font-medium"><Swap>{progress(p).words}</Swap><Icon icon={ArrowLeft01Icon} size={18} className="text-soft" /></button>
+              <button type="button" onClick={() => setLook('answers')} className="press flex min-h-11 w-full items-center justify-between rounded-full text-[15px] font-medium"><Swap>{progress(p).words}</Swap><Icon icon={ArrowLeft01Icon} size={18} className="text-soft" /></button>
             </>
-          ) : <button type="button" onClick={remove} className="press -ms-2 mt-1 min-h-11 rounded-full px-2 text-[15px] font-medium text-alarm">מחיקה</button>}
+          ) : (
+            <div className="-ms-2 mt-1 flex text-[15px] font-medium">
+              <button type="button" onClick={edit} className="press min-h-11 rounded-full px-2 text-leaf">עריכה</button>
+              <button type="button" onClick={remove} className="press min-h-11 rounded-full px-2 text-alarm">מחיקה</button>
+            </div>
+          )}
         </div>
       )}
-      {runs && <Answers p={p} open={look} onClose={() => setLook(false)} onDelete={remove} />}
+      {(runs || p.one) && <Answers p={p} runs={runs} open={look === 'answers'} onClose={() => setLook(null)} onEdit={edit} onDelete={remove} />}
+      {edits > 0 && <Edit key={edits} p={p} open={look === 'edit'} onClose={() => setLook(null)} />}
     </article>
   )
 }
 
-const ASKED = {
-  read: { some: 'קראו', all: 'כולם קראו', not: 'עוד לא קראו', title: 'מי קרא' },
-  choose: { some: 'ענו', all: 'כולם ענו', not: 'עוד לא ענו', title: 'מה ענו' },
-  count: { some: 'נמצאים', all: 'כולם נמצאים', not: 'עוד לא ענו', title: 'מצבה' },
-} as const
 /** How far it has come: in a count only those who are here, otherwise everyone who has answered. */
 function progress(p: Item) {
   const got = Object.values(p.got ?? {}), total = got.length + (p.missing?.length ?? 0)
   const n = p.ask === 'count' ? got.filter((x) => x === 0).length : got.length
-  const say = ASKED[p.ask!]
+  const say = wordsOf(p)
   return { part: total ? n / total : 0, words: total && n === total ? say.all : `${say.some} ${n} מתוך ${total}` }
 }
 const Bar = ({ p }: { p: Item }) => <div aria-hidden className="mt-4 h-1 overflow-hidden rounded-full bg-tint"><div className="h-full rounded-full bg-green transition-[width] duration-500 ease-out" style={{ width: `${progress(p).part * 100}%` }} /></div>
 
-/** Who has answered and who has not yet, each a press away from a message or a call. */
-function Answers({ p, open, onClose, onDelete }: { p: Item; open: boolean; onClose: () => void; onDelete: () => void }) {
+// ----- turns: hours that people take, one each -----
+
+/** Whose turn it is, from a little before the first one. Once they have begun they may go on past midnight. */
+export function turnAt(p: Item, now: { date: string; minutes: number }) {
+  const turn = turnNow(p)
+  if (!turn) return null
+  const begun = p.turn !== undefined
+  const on = p.day === now.date ? begun || now.minutes >= minutesOf(optionsOf(p)[turn.at]!) - 10 : begun && p.day === addDays(now.date, -1) && now.minutes < 300
+  return on ? turn : null
+}
+/** On the card: to choose one, which one is mine, and who is in now. */
+function Turns({ p, brief, onOpen }: { p: Item; brief?: boolean; onOpen: () => void }) {
   const { v, person, tryAct } = useTeam()
+  const now = useClock()
+  const hours = optionsOf(p), got = p.got ?? {}, mine = p.mine
+  const turn = turnAt(p, now), after = turn && turnNow({ ...p, turn: turn.at + 1 })
+  const over = !turn && (p.day! < now.date || (p.turn !== undefined && !turnNow(p)))
+  const free = hours.length - Math.max(p.turn ?? 0, 0) - Object.values(got).filter((n) => n >= (p.turn ?? 0)).length
+  const name = (id: Id) => (id === v.me ? 'התור שלך' : (person(id)?.name ?? ''))
+  const move = async (to: number, back: number) => {
+    if (await tryAct('post.turn', { id: p.id, to })) toast.success(after ? `עברנו אל ${after.id === v.me ? 'התור שלך' : person(after.id)?.name}` : 'התורים הסתיימו', { action: { label: 'ביטול', onAction: () => void tryAct('post.turn', { id: p.id, to: back }) } })
+  }
+  const runs = !brief && runsPost(v, v.me, p, p.key), held = mine !== undefined && mine >= (p.turn ?? 0)
+  return (
+    <div className="mt-3 flex flex-col">
+      <p className="text-[15px] text-soft">{dayName(p.day!, now.date)} מ־{hours[0]}{over ? ' · הסתיימו' : free > 0 ? ` · ${free === 1 ? 'תור אחד פנוי' : `${free} פנויים`}` : ' · אין תורים פנויים'}</p>
+      <Fold open={!!turn}>
+        <div className="pt-3">
+          <section aria-label="מי עכשיו בתור" className="rounded-[18px] bg-tint px-3.5 py-3">
+            {turn && <p className="text-[16px] leading-snug font-semibold break-words"><span className="text-leaf">עכשיו</span> <Swap>{name(turn.id)}</Swap> <span className="font-medium tabular-nums opacity-70">{hours[turn.at]}</span></p>}
+            {turn && <p className="mt-0.5 text-[15px] break-words">{after ? <>אחר כך <Swap>{name(after.id)}</Swap> <span className="tabular-nums opacity-70">{hours[after.at]}</span></> : 'זה התור האחרון'}</p>}
+            {turn && (turn.id === v.me || runs) && <button type="button" onClick={() => void move(turn.at + 1, turn.at)} className={`press mt-3 flex min-h-12 w-full items-center justify-center rounded-full text-[16px] font-semibold ${turn.id === v.me ? 'bg-green text-white' : 'bg-panel text-leaf'}`}><Swap>{turn.id === v.me ? (after ? 'סיימתי, הבא בתור' : 'סיימתי') : after ? 'הבא בתור' : 'סיום התורים'}</Swap></button>}
+          </section>
+        </div>
+      </Fold>
+      <Fold open={!over && (brief || !turn || turn.id !== v.me)}>
+        <div className="pt-3">
+          {held ? (
+            <button type="button" onClick={onOpen} className="press flex min-h-12 w-full items-center gap-2 rounded-full bg-tint px-4 text-start text-[16px] text-leaf"><span className="swap"><Icon icon={Tick02Icon} size={18} /></span><span className="min-w-0 flex-1 font-semibold">התור שלך <span className="tabular-nums"><Swap>{hours[mine]!}</Swap></span></span><span className="text-[15px] font-medium">שינוי</span></button>
+          ) : (
+            <button type="button" onClick={onOpen} className={`press flex min-h-12 w-full items-center justify-center rounded-full text-[16px] font-semibold ${p.waits ? 'bg-green text-white' : 'bg-tint text-leaf'}`}><Swap>{free > 0 && mine === undefined ? 'בחירת תור' : 'לרשימת התורים'}</Swap></button>
+          )}
+        </div>
+      </Fold>
+    </div>
+  )
+}
+/** Every hour and who took it. A press takes a free one, or moves to it. */
+function Hours({ p, onClose }: { p: Item; onClose: () => void }) {
+  const { v, person, tryAct } = useTeam()
+  const turn = turnAt(p, useClock())
+  const [busy, setBusy] = useState(false)
+  const who = new Map(Object.entries(p.got ?? {}).map(([id, n]) => [n, id]))
+  const choose = async (choice: number | null) => {
+    setBusy(true)
+    const done = await tryAct('post.answer', { id: p.id, choice })
+    setBusy(false)
+    if (!done || choice === null) return
+    toast.success(choice === NO_TURN ? 'סומן שלא צריך תור' : `התור שלך: ${optionsOf(p)[choice]}`)
+    onClose()
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      <ol aria-label="התורים" className="flex flex-col gap-1.5">
+        {optionsOf(p).map((hour, i) => {
+          const id = who.get(i), past = i < (p.turn ?? 0), mine = id === v.me
+          const words = <><span className="w-13 shrink-0 text-[16px] font-semibold tabular-nums">{hour}</span><span key={id ?? 'free'} className="swap min-w-0 flex-1 text-[16px] break-words">{mine ? 'התור שלך' : id ? person(id)?.name : past ? 'לא נתפס' : 'פנוי'}</span></>
+          const row = 'flex min-h-12 w-full items-center gap-2 rounded-2xl ps-3.5 text-start'
+          return (
+            <li key={hour}>
+              {!id && !past ? <button type="button" disabled={busy} onClick={() => void choose(i)} aria-label={`${hour}, פנוי`} className={`press ${row} bg-current/8 pe-3.5 font-medium`}>{words}<Icon icon={Add01Icon} size={18} className="opacity-70" /></button> : (
+                <div className={`${row} ${past ? 'opacity-50' : ''} ${mine && !past ? 'bg-green pe-1 text-white' : 'pe-3.5'}`}>
+                  {words}
+                  {turn?.at === i && <span className={`swap rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${mine ? 'bg-white/20' : 'bg-green text-white'}`}>עכשיו</span>}
+                  {past && id && <Icon icon={Tick02Icon} size={18} />}
+                  {mine && !past && <button type="button" disabled={busy} onClick={() => void choose(null)} aria-label="ויתור על התור" className="press grid size-11 place-items-center rounded-full"><Icon icon={Cancel01Icon} size={18} /></button>}
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+      {p.mine !== NO_TURN && p.by !== v.me && <button type="button" disabled={busy} onClick={() => void choose(NO_TURN)} className="press min-h-12 rounded-full bg-current/8 font-semibold">לא צריך תור</button>}
+    </div>
+  )
+}
+
+/** Who has answered and who has not yet, each a press away from a message or a call. In turns, everyone sees the hours. */
+function Answers({ p, runs, open, onClose, onEdit, onDelete }: { p: Item; runs: boolean; open: boolean; onClose: () => void; onEdit: () => void; onDelete: () => void }) {
+  const { v, person, tryAct } = useTeam()
+  const { date: today } = useClock()
   const list = useGlide<HTMLUListElement>()
   const [busy, setBusy] = useState(false)
-  const say = ASKED[p.ask!], missing = p.missing ?? []
+  const say = wordsOf(p), missing = p.missing ?? []
   const names = (ids: Id[]) => ids.flatMap((id) => person(id)?.name ?? []).sort((a, b) => a.localeCompare(b, 'he'))
-  const groups = optionsOf(p).map((option, i) => ({ title: p.ask === 'read' ? say.some : p.ask === 'count' ? ['נמצאים', 'לא נמצאים'][i]! : option, ids: Object.keys(p.got ?? {}).filter((id) => p.got![id] === i) }))
+  const who = (n: number) => Object.keys(p.got ?? {}).filter((id) => p.got![id] === n)
+  const groups = p.one ? [] : optionsOf(p).map((option, i) => ({ title: p.ask === 'read' ? say.some : p.ask === 'count' ? ['נמצאים', 'לא נמצאים'][i]! : option, ids: who(i) }))
   const remind = async () => { setBusy(true); if (await tryAct('post.remind', { id: p.id })) toast.success(missing.length === 1 ? 'נשלחה תזכורת' : `נשלחה תזכורת ל־${missing.length} אנשים`); setBusy(false) }
   const report = [
     p.ask === 'count' ? `*מצבה ${v.team.name} · ${new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }).format(Date.now())}*` : `*${firstLine(p.text, 120)}*`,
-    ...(p.ask === 'choose' ? [] : [progress(p).words]),
+    ...(p.one ? [`${dayName(p.day!, today)}:`, ...optionsOf(p).map((hour, i) => `${hour} ${names(who(i))[0] ?? 'פנוי'}`)] : p.ask === 'choose' ? [] : [progress(p).words]),
     ...groups.filter((g, i) => g.ids.length && (p.ask === 'choose' || (p.ask === 'count' && i > 0))).map((g) => `${g.title}${p.ask === 'choose' ? ` (${g.ids.length})` : ''}: ${names(g.ids).join(', ')}`),
     ...(missing.length ? [`${say.not}: ${names(missing).join(', ')}`] : []),
   ].join('\n')
-  const who = 'text-[15px] font-semibold'
+  const title = 'text-[15px] font-semibold'
   return (
-    <Sheet open={open} onClose={onClose} title={say.title} description={p.ask === 'count' && p.text === 'מצבה' ? undefined : firstLine(p.text)}>
-      <div>
-        <Fold open={missing.length > 0}>
-          <section aria-label={say.not} className="pb-5">
-            <h3 className={who}>{say.not} <span className="tabular-nums opacity-70">{missing.length}</span></h3>
-            <ul ref={list} className="relative mt-1">
-              {missing.map((id) => {
-                const m = person(id)
-                return m && (
-                  <li key={id} data-row={id} className="flex min-h-14 items-center gap-2">
-                    <span className="min-w-0 flex-1"><span className="block leading-snug font-medium break-words">{m.name}{id === v.me && <span className="font-normal opacity-70"> (אני)</span>}</span>{v.quiet?.includes(id) && <span className="block text-[13px] opacity-70">בלי התראות</span>}</span>
-                    {p.ask === 'count' && <button type="button" onClick={() => void tryAct('post.answer', { id: p.id, choice: 0, member: id })} aria-label={`${m.name}: נמצא`} className="press min-h-11 rounded-full bg-current/8 px-3.5 text-[15px] font-medium">נמצא</button>}
-                    {id !== v.me && <Reach person={m} text={p.ask === 'count' ? 'מחכים לך במצבה. צריך ללחוץ "נמצא" בממ״ש קל.' : `${p.text}\n\nזה מחכה לך בממ״ש קל.`} />}
-                  </li>
-                )
-              })}
-            </ul>
-            <button type="button" disabled={busy} onClick={remind} className="press mt-2 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-current/8 font-semibold disabled:opacity-60"><Icon icon={Notification01Icon} />שליחת תזכורת</button>
-          </section>
-        </Fold>
-        <div className="flex flex-col gap-4">
-          {groups.filter((g) => g.ids.length || p.ask === 'choose').map((g) => (
-          <section key={g.title} aria-label={g.title}>
-            <h3 className={who}>{g.title} <span className="tabular-nums opacity-70">{g.ids.length}</span></h3>
-            {p.ask === 'count' ? (
-              // Marked by mistake: a press on the name takes the mark away.
-              <div className="mt-2 flex flex-wrap gap-2">{g.ids.map((id) => <button key={id} type="button" onClick={() => void tryAct('post.answer', { id: p.id, choice: null, member: id })} aria-label={`ביטול הסימון של ${person(id)?.name}`} className="press swap min-h-9 gap-1 rounded-full bg-current/8 ps-3 pe-2 text-[15px]">{person(id)?.name}<Icon icon={Cancel01Icon} size={14} className="opacity-60" /></button>)}</div>
-            ) : <p className="mt-0.5 text-[16px] opacity-80">{names(g.ids).join(', ') || 'עוד אף אחד'}</p>}
-          </section>
-        ))}</div>
-      </div>
-      <a href={`https://wa.me/?text=${encodeURIComponent(report)}`} target="_blank" rel="noreferrer" className="press flex min-h-12 items-center justify-center gap-2 rounded-full bg-green font-semibold text-white"><Icon icon={WhatsappIcon} />שליחת הסיכום בווצאפ</a>
-      <button type="button" onClick={() => { onClose(); onDelete() }} className="press min-h-11 self-start rounded-full px-3 text-[15px] font-medium text-alarm">מחיקת העדכון</button>
+    <Sheet open={open} onClose={onClose} title={p.one ? `תורים · ${dayName(p.day!, today)}` : say.title} description={p.ask === 'count' && p.text === 'מצבה' ? undefined : firstLine(p.text)}>
+      {p.one && <Hours p={p} onClose={onClose} />}
+      {runs && (
+        <div>
+          <Fold open={missing.length > 0}>
+            <section aria-label={say.not} className={p.one ? 'pt-2' : 'pb-5'}>
+              <h3 className={title}>{say.not} <span className="tabular-nums opacity-70">{missing.length}</span></h3>
+              <ul ref={list} className="relative mt-1">
+                {missing.map((id) => {
+                  const m = person(id)
+                  return m && (
+                    <li key={id} data-row={id} className="flex min-h-14 items-center gap-2">
+                      <span className="min-w-0 flex-1"><span className="block leading-snug font-medium break-words">{m.name}{id === v.me && <span className="font-normal opacity-70"> (אני)</span>}</span>{v.quiet?.includes(id) && <span className="block text-[13px] opacity-70">בלי התראות</span>}</span>
+                      {p.ask === 'count' && <button type="button" onClick={() => void tryAct('post.answer', { id: p.id, choice: 0, member: id })} aria-label={`${m.name}: נמצא`} className="press min-h-11 rounded-full bg-current/8 px-3.5 text-[15px] font-medium">נמצא</button>}
+                      {id !== v.me && <Reach person={m} text={p.ask === 'count' ? 'מחכים לך במצבה. צריך ללחוץ "נמצא" בממ״ש קל.' : `${p.text}\n\nזה מחכה לך בממ״ש קל.`} />}
+                    </li>
+                  )
+                })}
+              </ul>
+              <button type="button" disabled={busy} onClick={remind} className="press mt-2 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-current/8 font-semibold disabled:opacity-60"><Icon icon={Notification01Icon} />שליחת תזכורת</button>
+            </section>
+          </Fold>
+          <div className="flex flex-col gap-4">
+            {groups.filter((g) => g.ids.length || p.ask === 'choose').map((g) => (
+            <section key={g.title} aria-label={g.title}>
+              <h3 className={title}>{g.title} <span className="tabular-nums opacity-70">{g.ids.length}</span></h3>
+              {p.ask === 'count' ? (
+                // Marked by mistake: a press on the name takes the mark away.
+                <div className="mt-2 flex flex-wrap gap-2">{g.ids.map((id) => <button key={id} type="button" onClick={() => void tryAct('post.answer', { id: p.id, choice: null, member: id })} aria-label={`ביטול הסימון של ${person(id)?.name}`} className="press swap min-h-9 gap-1 rounded-full bg-current/8 ps-3 pe-2 text-[15px]">{person(id)?.name}<Icon icon={Cancel01Icon} size={14} className="opacity-60" /></button>)}</div>
+              ) : <p className="mt-0.5 text-[16px] opacity-80">{names(g.ids).join(', ') || 'עוד אף אחד'}</p>}
+            </section>
+          ))}</div>
+        </div>
+      )}
+      {runs && <a href={`https://wa.me/?text=${encodeURIComponent(report)}`} target="_blank" rel="noreferrer" className="press flex min-h-12 items-center justify-center gap-2 rounded-full bg-green font-semibold text-white"><Icon icon={WhatsappIcon} />{p.one ? 'שליחת הרשימה בווצאפ' : 'שליחת הסיכום בווצאפ'}</a>}
+      {runs && (
+        <div className="flex gap-1 text-[15px] font-medium">
+          <button type="button" onClick={() => { onClose(); onEdit() }} className="press min-h-11 rounded-full px-3">עריכת העדכון</button>
+          <button type="button" onClick={() => { onClose(); onDelete() }} className="press min-h-11 rounded-full px-3 text-alarm">מחיקת העדכון</button>
+        </div>
+      )}
     </Sheet>
+  )
+}
+
+/** Putting right what was written. Nobody is disturbed again. */
+function Edit({ p, open, onClose }: { p: Item; open: boolean; onClose: () => void }) {
+  const { act } = useTeam()
+  const was = p.until && p.until > Date.now() ? timeOf(clock(p.until).minutes) : ''
+  const [until, setUntil] = useState(was)
+  return (
+    <Sheet open={open} onClose={onClose} title="עריכת העדכון" description="מה שכתוב משתנה אצל כולם, בלי התראה נוספת."
+      save={(f) => act('post.edit', { id: p.id, text: f.get('text'), ...(until !== was && { until: until || null }) })}>
+      <TextArea label="מה חדש" name="text" rows={4} tall required={p.ask !== 'count'} maxLength={1000} defaultValue={p.ask === 'count' && p.text === 'מצבה' ? '' : p.text} />
+      {p.ask && !p.one && <Until value={until} onChange={setUntil} same={until === was} />}
+    </Sheet>
+  )
+}
+
+/** An hour to answer until, which nobody has to follow up on: the reminder goes by itself. `same`: it was there before. */
+function Until({ value, onChange, same }: { value: string; onChange: (hour: string) => void; same?: boolean }) {
+  const { minutes } = useClock()
+  const until = value ? nextAt(value, Date.now()) : 0
+  return (
+    <div>
+      <div className="flex min-h-12 items-center gap-2">
+        {/* An hour from now, on a round quarter. */}
+        <Chip on={!!value} onClick={() => onChange(value ? '' : timeOf(Math.ceil((minutes + 60) / 15) * 15))}>לענות עד שעה</Chip>
+        {value && <span className="swap flex-1"><input type="time" required aria-label="עד איזו שעה" value={value} onChange={(e) => onChange(e.target.value || value)} className="field" /></span>}
+      </div>
+      <Fold open={!!value && !same}><p className="px-1 pt-2 text-[14px] opacity-70">{until ? `תזכורת תישלח לבד ב־${timeOf(clock(remindAt(Date.now(), until)).minutes)}, רק למי שעוד לא לחץ. ב־${hourOf(until)} יגיע אליך סיכום.` : ''}</p></Fold>
+    </div>
   )
 }
 
@@ -306,38 +452,77 @@ function useNudge() {
 
 const ASKS = [
   { value: 'read', label: 'קראתי', hint: 'כל אחד לוחץ "קראתי", ורואים מי עוד לא.' },
+  { value: 'did', label: 'ביצעתי', hint: 'כל אחד לוחץ "ביצעתי" כשסיים, ורואים מי עוד לא.' },
   { value: 'yesno', label: 'כן או לא', hint: 'כל אחד בוחר כן או לא, ורואים מי ענה מה.' },
-  { value: 'count', label: 'מצבה', hint: 'כל אחד לוחץ "נמצא" או "לא נמצא". המצבה נמחקת בסוף היום.' },
   { value: 'own', label: 'תשובות אחרות', hint: 'עד 6 תשובות קצרות, עם פסיק ביניהן.' },
+  { value: 'count', label: 'מצבה', hint: 'כל אחד לוחץ "נמצא" או "לא נמצא". המצבה נמחקת בסוף היום.' },
+  { value: 'turns', label: 'תורים', hint: 'כל אחד בוחר שעה פנויה. מי שמסיים לוחץ, והבא בתור מקבל התראה.' },
 ] as const
-type Draft = { text: string; own: string; ask: (typeof ASKS)[number]['value'] }
-const EMPTY: Draft = { text: '', own: '', ask: 'read' }
+type Draft = { text: string; own: string; ask: (typeof ASKS)[number]['value']; until: string; day: string; from: string; to: string; every: number }
+const EMPTY: Draft = { text: '', own: '', ask: 'read', until: '', day: '', from: '', to: '', every: 15 }
+const EVERY = [5, 10, 15, 20, 30]
+/** From the first hour until the last, which may be after midnight. */
+function hoursOf({ from, to, every }: Draft) {
+  if (!from || !to) return []
+  const a = minutesOf(from), long = (minutesOf(to) - a + 1440) % 1440
+  return Array.from({ length: Math.ceil(long / every) }, (_, i) => timeOf(a + i * every))
+}
 /** What was begun stays when the pane is closed, and while one looks something up on another screen. */
 const drafts = new Map<NaatKey | null, Draft>()
 /** Writing an update: the words, and what the team presses. */
 export function Compose({ open, onClose, naat }: { open: boolean; onClose: () => void; naat: NaatKey | null }) {
-  const { act } = useTeam()
+  const { act, v } = useTeam()
+  const { date: today, minutes } = useClock()
   const [draft, setDraft] = useState(() => drafts.get(naat) ?? EMPTY)
-  const { text, own, ask } = draft
+  const { text, own, ask, until, day, from, to, every } = draft
   const change = (next: Partial<Draft>) => {
     const to = { ...draft, ...next }
     setDraft(to); drafts.set(naat, to)
     unsaved[to.text.trim() ? 'add' : 'delete'](`update-${naat}`)
   }
+  /** Turns start with room for the whole team: from the next round hour, or in the evening from tomorrow morning. */
+  const pick = (ask: Draft['ask']) => {
+    if (ask !== 'turns' || (from && day >= today)) return change({ ask })
+    const late = minutes >= 21 * 60, first = late ? 8 * 60 : (Math.floor(minutes / 60) + 1) * 60
+    change({ ask, day: late ? addDays(today, 1) : today, from: timeOf(first), to: timeOf(first + every * Math.min(TURNS, Math.max(2, v.members.length))) })
+  }
+  const hours = hoursOf(draft)
   const save = async () => {
     const options = ask === 'yesno' ? ['כן', 'לא'] : own.split(/[,\n]/)
-    await act('post.add', { key: naat ?? undefined, text, ...(ask === 'yesno' || ask === 'own' ? { ask: 'choose', options } : { ask }) })
+    if (ask === 'turns' && (hours.length < 2 || hours.length > TURNS)) throw new Error(hours.length < 2 ? 'צריך לפחות שני תורים. כדאי לבדוק את השעות' : `אפשר עד ${TURNS} תורים, וכאן יש ${hours.length}`)
+    await act('post.add', {
+      key: naat ?? undefined, text, ...(until && ask !== 'turns' && { until }),
+      ...(ask === 'turns' ? { ask: 'choose', one: true, day, options: hours } : ask === 'yesno' || ask === 'own' ? { ask: 'choose', options } : ask === 'did' ? { ask: 'read', did: true } : { ask }),
+    })
     change(EMPTY)
     toast.success('נשלח לכל הצוות')
   }
   return (
     <Sheet open={open} onClose={onClose} title={naat ? `עדכון מ${naatName(naat)}` : 'עדכון לצוות'} description="יגיע כהתראה לכל הצוות." saveLabel="פרסום" save={save}>
-      <TextArea label="מה חדש" name="text" rows={4} tall required={ask !== 'count'} maxLength={1000} value={text} onChange={(e) => change({ text: e.target.value })} placeholder={ask === 'count' ? 'אפשר להשאיר ריק' : undefined} />
+      <TextArea label={ask === 'turns' ? 'למה התורים' : 'מה חדש'} name="text" rows={4} tall={ask !== 'turns'} required={ask !== 'count'} maxLength={1000} value={text} onChange={(e) => change({ text: e.target.value })} placeholder={ask === 'count' ? 'אפשר להשאיר ריק' : ask === 'turns' ? 'שיחות אישיות, מכונת כביסה' : undefined} />
       <fieldset>
         <legend className="mb-1.5 px-1 text-[14px] font-medium">מה הצוות לוחץ</legend>
-        <div className="flex flex-wrap gap-2">{ASKS.map((x) => <Chip key={x.value} on={ask === x.value} onClick={() => change({ ask: x.value })}>{x.label}</Chip>)}</div>
+        <div className="flex flex-wrap gap-2">{ASKS.map((x) => <Chip key={x.value} on={ask === x.value} onClick={() => pick(x.value)}>{x.label}</Chip>)}</div>
         <p className="mt-2 px-1 text-[14px] opacity-70"><Swap>{ASKS.find((x) => x.value === ask)!.hint}</Swap></p>
         <Fold open={ask === 'own'}><div className="px-0.5 pt-3 pb-0.5"><Input label="התשובות" value={own} onChange={(e) => change({ own: e.target.value })} required={ask === 'own'} maxLength={160} placeholder="בוקר, צהריים, ערב" /></div></Fold>
+        <Fold open={ask === 'turns'}>
+          <div className="flex flex-col gap-3 px-0.5 pt-3 pb-0.5">
+            <div role="group" aria-label="באיזה יום" className="flex gap-2">
+              <Chip on={day === today} onClick={() => change({ day: today })}>היום</Chip>
+              <Chip on={day === addDays(today, 1)} onClick={() => change({ day: addDays(today, 1) })}>מחר</Chip>
+            </div>
+            <div className="flex gap-3">
+              <Input label="משעה" type="time" value={from} onChange={(e) => change({ from: e.target.value })} required={ask === 'turns'} />
+              <Input label="עד שעה" type="time" value={to} onChange={(e) => change({ to: e.target.value })} required={ask === 'turns'} />
+            </div>
+            <div>
+              <p id="every" className="mb-1.5 px-1 text-[14px] font-medium">כמה דקות כל תור</p>
+              <div role="group" aria-labelledby="every" className="flex flex-wrap gap-2">{EVERY.map((n) => <Chip key={n} on={every === n} onClick={() => change({ every: n })}>{n}</Chip>)}</div>
+            </div>
+            <p className="px-1 text-[14px] opacity-70"><Swap>{hours.length ? `${hours.length === 1 ? 'תור אחד' : `${hours.length} תורים`}. האחרון מתחיל ב־${hours[hours.length - 1]}. בצוות יש ${v.members.length} אנשים.` : 'בוחרים מתי מתחילים ומתי מסיימים.'}</Swap></p>
+          </div>
+        </Fold>
+        <Fold open={ask !== 'turns'}><div className="px-0.5 pt-4 pb-0.5"><Until value={until} onChange={(until) => change({ until })} /></div></Fold>
       </fieldset>
     </Sheet>
   )

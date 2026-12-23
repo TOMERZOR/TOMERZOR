@@ -2,7 +2,7 @@
 // yet on this phone. Each is a small mark on its place until it is dealt with.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { NAATS, type Id, type NaatKey, type Task, type Update, type View } from '../../shared/core.ts'
+import { NAATS, turnNow, type Id, type NaatKey, type Task, type Update, type View } from '../../shared/core.ts'
 import { SEEN, useTeam } from './team'
 
 /** An update and where it was written: a נע״ת, or with no key the ממ״ש's own. */
@@ -56,6 +56,7 @@ export function NewsProvider({ children }: { children: ReactNode }) {
     void navigator.serviceWorker?.getRegistration().then((r) => r?.getNotifications?.()).then((list) => list?.forEach((n) => { if (done.has(n.tag)) n.close() })).catch(() => {})
   }, [api, updates, waiting.length])
 
+  useAdded(useMemo(() => updates.filter((p) => p.one && p.turn !== undefined && turnNow(p)?.id === v.me), [updates, v.me]), ([p]) => toast.info(`התור שלך: ${p!.text.split('\n')[0]!.slice(0, 60)}`))
   useAdded(fresh, (now) => toast.info(now.length === 1 ? `משימה חדשה: ${now[0].title}` : `${now.length} משימות חדשות`))
 
   const value = useMemo(() => ({ fresh, see, updates, waiting }), [fresh, see, updates, waiting])

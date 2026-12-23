@@ -147,7 +147,7 @@ function App({ onLeave }: { onLeave: () => void }) {
       <header className="relative z-30 pb-5">
         <h1 className="sr-only">ממ״ש קל</h1>
         <div className="bar" onFocus={follow} onBlur={follow} onTransitionRun={follow}>
-          <div className="flex w-[88px] flex-col items-center gap-0.5"><Logo className="h-[26px] w-full" /><span className="text-[14px] leading-none font-bold">צוות 5</span></div>
+          <div className="flex w-[88px] flex-col items-center gap-0.5"><Logo className="h-[27px] w-full" /><span className="text-[14px] leading-none font-bold">צוות 5</span></div>
           <div className="bar-search"><GlassSearch label="חיפוש" placeholder="חיפוש" layers={layers} limit={6} empty="לא נמצא כלום" className="w-full" onAction={found} /></div>
           <GlassButton size="lg" className="w-12 !px-0" aria-label={place.tab === 'settings' ? 'סגירת ההגדרות' : 'הגדרות'} icon={<span key={place.tab === 'settings' ? 'close' : 'open'} className="swap"><Icon icon={place.tab === 'settings' ? Cancel01Icon : Settings02Icon} /></span>} onClick={() => (place.tab === 'settings' ? leaveDeep() : go({ tab: 'settings', naat: null }))} />
         </div>
@@ -186,7 +186,7 @@ function Gate({ title, body, children }: { title: string; body: string; children
     <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5 pt-[calc(var(--top)+40px)] pb-10">
       <Rays />
       <div className="arrive">
-        <Logo className="mx-auto h-[86px] w-[290px] max-w-full" />
+        <Logo className="mx-auto h-[88px] w-[290px] max-w-full" />
         <h1 className="mt-4 text-center text-[34px] leading-tight font-bold tracking-tight">{title}</h1>
         <p className="brand mx-auto mt-2 w-fit rounded-full px-4 py-1 text-[16px] font-bold">צוות 5</p>
         <p className="mx-auto mt-2 max-w-80 text-center text-[17px] text-soft">{body}</p>

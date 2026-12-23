@@ -15,7 +15,7 @@ export const Logo = ({ className }: { className: string }) => <span role="img" a
 /** The same emblem as white lines, for the brand surface. */
 export const Mark = ({ className }: { className: string }) => (
   <svg aria-hidden viewBox="104 50 1013 275" className={className} fill="none" stroke="currentColor" strokeWidth="9" strokeLinejoin="round">
-    {['', 'matrix(-1 0 0 1 1221 0)'].map((t) => <path key={t} transform={t || undefined} d="M116 191C160 146 220 112 290 95C335 85 385 83 424 95C430 128 456 160 487 180C482 212 492 236 504 259C490 278 480 298 472 317C446 297 402 296 374 317C356 286 330 268 288 267C262 265 240 272 221 281C213 236 178 198 116 191ZM286 95V267M356 86V290" />)}
+    {['', 'matrix(-1 0 0 1 1221 0)'].map((t) => <path key={t} transform={t || undefined} d="M116 191C160 146 220 112 290 95C335 85 385 83 424 95C430 128 456 160 487 180C482 212 492 236 504 259C490 278 480 298 472 317C446 297 402 296 374 317C356 286 330 268 288 267C262 265 240 272 221 281C213 236 178 198 116 191Z" />)}
     <path d="M610.5 63L729 134C716 208 676 262 610.5 303C545 262 505 208 492 134ZM523 160C556 110 665 110 698 160C665 210 556 210 523 160Z" />
     <ellipse cx="610.5" cy="160" rx="25" ry="37" />
   </svg>

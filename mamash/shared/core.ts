@@ -13,7 +13,8 @@ export type Task = {
   id: Id; title: string; note: string; area: Id | null; naat: NaatKey | null; who: Id[]
   due: string | null; done: boolean; doneBy: Id | null; doneAt: number | null; by: Id; at: number
 }
-export type Metric = { id: Id; name: string }
+/** `time`: minutes and seconds. When nobody chose, a run is a time (see `isTime`). */
+export type Metric = { id: Id; name: string; time?: boolean }
 /** values[metric][member][week] */
 export type Values = Record<Id, Record<Id, Record<string, number>>>
 export type Tracker = { id: Id; title: string; kind: 'number' | 'check'; metrics: Metric[]; values: Values }
@@ -211,6 +212,15 @@ export function join(before: State, input: { name: unknown; phone: unknown; naat
   const push: Push[] = [{ to: leaders, kind: 'always', title: 'הצטרפות לצוות', body: key ? `${m.name} · ${naatName(key)}` : m.name, go: 'team', tag: `join-${m.id}` }]
   return { state: s, push, schedule: [], revoke: [], id: m.id }
 }
+
+// ---------- times in the tables ----------
+// A time is kept as it reads, minutes.seconds: 14.24 is 14:24. Results written before times existed
+// were written that way, and turning a column into times or back never touches what is in it.
+const RUN = /ריצ/
+export const soundsLikeTime = (name: string) => RUN.test(name)
+export const isTime = (t: Pick<Tracker, 'kind'>, m: Metric) => t.kind === 'number' && (m.time ?? soundsLikeTime(m.name))
+export const toSeconds = (value: number) => { const n = Math.round(value * 100); return Math.floor(n / 100) * 60 + (n % 100) }
+export const showSeconds = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 
 export type Action = { type: string; [key: string]: unknown }
 const LIMITS = { members: 60, events: 4000, tasks: 1500, areas: 20, trackers: 12, metrics: 12, posts: 100 }
@@ -458,7 +468,7 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       if (!names.length) no('צריך לפחות עמודת מעקב אחת')
       if (names.length > LIMITS.metrics) no(`אפשר עד ${LIMITS.metrics} עמודות`)
       if (new Set(names).size !== names.length) no('יש שתי עמודות באותו שם')
-      const t: Tracker = { id: ctx.id(), title: text(a.title, 40, 'שם לטבלה'), kind: a.kind === 'check' ? 'check' : 'number', metrics: names.map((name) => ({ id: ctx.id(), name })), values: {} }
+      const t: Tracker = { id: ctx.id(), title: text(a.title, 40, 'שם לטבלה'), kind: a.kind === 'check' ? 'check' : 'number', metrics: names.map((name) => ({ id: ctx.id(), name, ...(a.kind === 'time' && { time: true }) })), values: {} }
       list.push(t); out.id = t.id
       break
     }
@@ -472,8 +482,13 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       full(t.metrics, 'metrics')
       const name = text(a.name, 24, 'שם')
       if (t.metrics.some((m) => m.name === name)) no('כבר יש עמודה בשם הזה')
-      const m = { id: ctx.id(), name }
+      const m: Metric = { id: ctx.id(), name, ...(typeof a.time === 'boolean' && { time: a.time }) }
       t.metrics.push(m); out.id = m.id
+      break
+    }
+    case 'metric.time': {
+      const m = tracker(a.key, a.id).metrics.find((x) => x.id === a.metric) ?? no('העמודה לא נמצאה', 404)
+      m.time = a.time === true
       break
     }
     case 'metric.delete': {
@@ -485,14 +500,15 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
     }
     case 'tracker.set': {
       const t = tracker(a.key, a.id)
-      const metric = t.metrics.find((m) => m.id === a.metric)?.id ?? no('העמודה לא נמצאה', 404)
+      const metric = t.metrics.find((m) => m.id === a.metric) ?? no('העמודה לא נמצאה', 404)
       const who = member(a.member).id, week = Number(a.week)
       if (!Number.isInteger(week) || week < 1 || week > s.team.weeks) no('השבוע לא תקין')
-      const row = ((t.values[metric] ??= {})[who] ??= {})
+      const row = ((t.values[metric.id] ??= {})[who] ??= {})
       if (a.value === null || a.value === undefined || a.value === '') delete row[week]
       else {
         const n = Number(a.value)
         if (!Number.isFinite(n) || n < 0 || n > 99999) no('הערך לא תקין')
+        if (isTime(t, metric) && Math.round(n * 100) % 100 > 59) no('בזמן יש עד 59 שניות')
         row[week] = t.kind === 'check' ? (n ? 1 : 0) : Math.round(n * 100) / 100
         if (t.kind === 'check' && !row[week]) delete row[week]
       }

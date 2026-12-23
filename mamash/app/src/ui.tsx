@@ -129,7 +129,7 @@ export const Select = ({ label, ...rest }: { label: string } & SelectHTMLAttribu
 /** Round choices in a wrapping row. */
 export function Chip({ on, children, ...rest }: { on: boolean; children: ReactNode; onClick: () => void; disabled?: boolean; 'aria-label'?: string; 'data-row'?: string }) {
   return (
-    <button type="button" aria-pressed={on} {...rest} className={`press inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-[15px] font-medium whitespace-nowrap disabled:opacity-40 ${on ? 'bg-green text-white' : 'bg-current/8'}`}>
+    <button type="button" aria-pressed={on} {...rest} className={`press relative inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-[15px] font-medium whitespace-nowrap disabled:opacity-40 ${on ? 'bg-green text-white' : 'bg-current/8'}`}>
       {on ? <span className="contents text-white">{children}</span> : children}
     </button>
   )

@@ -24,6 +24,7 @@
   --color-leaf: var(--leaf);
   --color-tint: var(--tint);
   --color-alarm: var(--alarm);
+  --color-news: var(--news);
 }
 :root {
   color-scheme: light;
@@ -37,6 +38,7 @@
   --leaf: #1a6e30;
   --tint: #dcebdd;
   --alarm: #b3261e;
+  --news: #d92d20;
   --ray: #2a8f41;
   --edge: #111411;
   --glass-surface: var(--panel);
@@ -52,6 +54,7 @@
   --leaf: #6fd088;
   --tint: #1d3423;
   --alarm: #ff8a80;
+  --news: #ff5247;
   --ray: #1b5a2b;
   --edge: #35a04d;
 }

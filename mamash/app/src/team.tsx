@@ -21,7 +21,8 @@ const Context = createContext<Team | null>(null)
 export const useTeam = () => useContext(Context)!
 
 const CACHE = 'mamash.view'
-export const forget = () => { try { localStorage.removeItem(CACHE); localStorage.removeItem('mamash.token') } catch { /* private mode */ } }
+export const SEEN = 'mamash.seen'
+export const forget = () => { try { localStorage.removeItem(CACHE); localStorage.removeItem(SEEN); localStorage.removeItem('mamash.token') } catch { /* private mode */ } }
 /** The last view this phone saw, only if it belongs to the same link. */
 const cached = (key: string): View | null => { try { const c = JSON.parse(localStorage.getItem(CACHE) ?? 'null'); return c?.key === key ? c.view : null } catch { return null } }
 

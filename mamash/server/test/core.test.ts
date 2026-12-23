@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readDay } from '../../shared/read-day.ts'
-import { act, clock, create, freeNaats, join, nowAndNext, phone, schedulePush, showPhone, view, weekOf, addDays, type Action, type State } from '../../shared/core.ts'
+import { act, clock, create, freeNaats, isTime, join, nowAndNext, phone, schedulePush, showPhone, showSeconds, toSeconds, view, weekOf, addDays, type Action, type State } from '../../shared/core.ts'
 
 let n = 0
 const NOW = Date.parse('2026-12-23T08:00:00Z') // 10:00 in Israel, a Wednesday
@@ -73,6 +73,22 @@ test('now and next, across midnight too', () => {
   assert.deepEqual(((r) => [r.now?.id, r.left])(nowAndNext(list, '2026-12-22', 1410)), ['23:00', 90])
 })
 
+test('times: a run is minutes and seconds, and choosing never changes what is written', () => {
+  const { s: start, a, c } = team()
+  let s = run(start, a, 'metric.add', { key: 'pt', id: start.spaces.pt.trackers[0]!.id, name: 'ריצת 3 קילומטר' }).state
+  const pt = () => s.spaces.pt.trackers[0]!, m = () => pt().metrics.at(-1)!
+  const base = { key: 'pt', id: pt().id, metric: m().id }, set = { ...base, member: c, week: 1 }
+  assert.ok(isTime(pt(), m())); assert.ok(!isTime(pt(), pt().metrics[0]!)); assert.ok(!isTime({ kind: 'check' }, m()))
+  s = run(s, a, 'tracker.set', { ...set, value: 14.24 }).state
+  assert.equal(showSeconds(toSeconds(pt().values[m().id]![c]![1]!)), '14:24')
+  assert.equal(showSeconds(toSeconds(14.5)), '14:50'); assert.equal(showSeconds(toSeconds(0.07)), '0:07')
+  fails(() => run(s, a, 'tracker.set', { ...set, value: 14.75 }), 400)
+  s = run(s, a, 'metric.time', { ...base, time: false }).state
+  assert.ok(!isTime(pt(), m())); assert.equal(pt().values[m().id]![c]![1], 14.24)
+  s = run(s, a, 'tracker.set', { ...set, value: 14.75 }).state
+  fails(() => run(s, c, 'metric.time', { ...base, time: true }), 403)
+  assert.ok(run(s, a, 'tracker.add', { key: 'pt', title: 'זמנים', kind: 'time', metrics: ['מסלול'] }).state.spaces.pt.trackers[1]!.metrics[0]!.time)
+})
 test('medic list: names only for the ממ״ש, not in the notification, gone the next day', () => {
   const { s, admin, a, b, c } = team()
   const r = run(s, b, 'medic.join', { date: '2026-12-23' })

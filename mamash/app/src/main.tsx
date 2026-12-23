@@ -7,6 +7,7 @@ import { GlassToaster } from '@/components/liquid-glass/glass-toast'
 import { addDays, clock, MEDICAL, NAATS, naatName, showPhone, type NaatKey } from '../../shared/core.ts'
 import { DEMO, demo, join, joinInfo, pair, Refused, server, setup, type Backend } from './api'
 import { Naats, NaatSpace } from './naats'
+import { Dot, NewsProvider, useNews, withNews } from './news'
 import { People } from './people'
 import { renew } from './push'
 import { Schedule } from './schedule'
@@ -70,6 +71,7 @@ function placeOf(go: string | null, today: string): Partial<Place> {
 
 function App({ onLeave }: { onLeave: () => void }) {
   const { v, online, api } = useTeam()
+  const { fresh } = useNews()
   const { date: today } = useClock()
   const [place, setPlace] = useState<Place>(() => ({ tab: 'schedule', naat: null, day: clock(Date.now()).date, filter: 'all', focus: null, n: 0, ...placeOf(new URLSearchParams(location.search).get('go'), clock(Date.now()).date), ...lastPlace<Place>() }))
   useEffect(() => keepPlace(place), [place])
@@ -150,7 +152,7 @@ function App({ onLeave }: { onLeave: () => void }) {
       <nav aria-label="ראשי" className="fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(env(safe-area-inset-bottom),14px)]">
         <GlassTabs size="lg" aria-label="מסך" value={(place.tab === 'settings' ? '' : place.tab) as Tab} onValueChange={(tab) => go({ tab, naat: null, ...(tab === 'schedule' && { day: today }) })}
           className="h-16 w-full max-w-md !bg-panel p-1.5! shadow-[0_8px_30px_rgb(0_0_0/0.18)] ring-1 ring-line [&>[role=radio]]:h-full [&>[role=radio]]:flex-1 [&>[role=radio]]:px-0 [&>[role=radio]]:text-[15px]"
-          highlightClassName="bg-tint" options={[{ value: 'schedule', label: 'לוז' }, { value: 'tasks', label: 'משימות' }, { value: 'team', label: 'צוות' }, { value: 'naats', label: 'נע״תים' }]} />
+          highlightClassName="bg-tint" options={[{ value: 'schedule', label: 'לוז' }, { value: 'tasks', 'aria-label': withNews('משימות', fresh.some((t) => !t.naat)), label: <>משימות<Dot silent on={fresh.some((t) => !t.naat)} className="-end-2.5 -top-1" /></> }, { value: 'team', label: 'צוות' }, { value: 'naats', 'aria-label': withNews('נע״תים', fresh.some((t) => t.naat)), label: <>נע״תים<Dot silent on={fresh.some((t) => t.naat)} className="-end-2.5 -top-1" /></> }]} />
       </nav>
     </div>
     </div>
@@ -295,7 +297,7 @@ function Root() {
         {!online && <GlassButton size="lg" material="tinted" className="mt-6 w-full bg-green text-white" onClick={retry}>ניסיון נוסף</GlassButton>}
       </Gate>
     )}>
-      <Confirms><App onLeave={() => { setJoinKey(null); leave() }} /></Confirms>
+      <NewsProvider><Confirms><App onLeave={() => { setJoinKey(null); leave() }} /></Confirms></NewsProvider>
     </TeamProvider>
   )
 }

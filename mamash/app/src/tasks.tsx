@@ -1,8 +1,9 @@
 import { Add01Icon, ArrowDown01Icon, StethoscopeIcon } from '@hugeicons/core-free-icons'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { addDays, canEditTask, canTick, MEDICAL, naatName, type NaatKey, type Task } from '../../shared/core.ts'
+import { Dot, useNews } from './news'
 import { useClock, useTeam } from './team'
 import { Avatar, Chip, dayName, Empty, Fold, GREEN, Heading, Icon, Input, PeoplePicker, Select, Sheet, Swap, TextArea, useConfirm, useFound, useGlide } from './ui'
 
@@ -11,6 +12,7 @@ const order = (a: Task, b: Task) => (a.due ?? '9').localeCompare(b.due ?? '9') |
 export function Tasks({ filter, setFilter, focus }: { filter: string; setFilter: (filter: string) => void; focus: string | null }) {
   const { v, manager, tryAct } = useTeam()
   const { date: today } = useClock()
+  const { fresh } = useNews()
   const [form, setForm] = useState<{ task: Task | null; key: number } | null>(null)
   const [open, setOpen] = useState<'task' | 'area' | null>(null)
   const ask = useConfirm()
@@ -28,8 +30,8 @@ export function Tasks({ filter, setFilter, focus }: { filter: string; setFilter:
       </Heading>
       <div ref={chips} role="group" aria-label="סינון לפי תחום" className="tidy-scroll relative -mx-4 flex gap-2 overflow-x-auto px-4 py-1">
         <Chip on={filter === 'all' || (!area && filter !== 'mine')} onClick={() => setFilter('all')}>הכול</Chip>
-        <Chip on={filter === 'mine'} onClick={() => setFilter('mine')}>שלי</Chip>
-        {v.areas.map((a) => <Chip key={a.id} data-row={a.id} on={filter === a.id} onClick={() => setFilter(a.id)}>{a.name}</Chip>)}
+        <Chip on={filter === 'mine'} onClick={() => setFilter('mine')}>שלי<Dot on={fresh.some((t) => !t.area && !t.naat)} className="end-1.5 top-0.5" /></Chip>
+        {v.areas.map((a) => <Chip key={a.id} data-row={a.id} on={filter === a.id} onClick={() => setFilter(a.id)}>{a.name}<Dot on={fresh.some((t) => t.area === a.id)} className="end-1.5 top-0.5" /></Chip>)}
         {manager && <Chip data-row="add" on={false} onClick={() => setOpen('area')} aria-label="הוספת תחום"><Icon icon={Add01Icon} size={16} />תחום</Chip>}
       </div>
 
@@ -42,7 +44,7 @@ export function Tasks({ filter, setFilter, focus }: { filter: string; setFilter:
             <span className="text-[15px] text-soft"><Swap>{v.medic[today]?.mine ? 'נרשמת להיום' : medic ? `${medic} נרשמו להיום` : 'הרשמה'}</Swap></span>
           </button>
         )}
-        <TaskList tasks={shown} onOpen={edit} focus={focus}
+        <TaskList tasks={shown} onOpen={edit} focus={focus} glance={!area && filter !== 'mine'}
           empty={<Empty bare title="אין משימות פתוחות" body={manager ? 'משימה חדשה תגיע כהתראה למי שתבחרו.' : 'כשתעלה משימה חדשה תגיע אליך התראה.'} />} />
         {area && manager && area.id !== MEDICAL && (
           <button type="button" className="press min-h-11 self-center rounded-full px-4 text-[15px] font-medium text-alarm"
@@ -59,17 +61,29 @@ export function Tasks({ filter, setFilter, focus }: { filter: string; setFilter:
 }
 export const openWords = (n: number) => (n === 0 ? 'הכול בוצע' : n === 1 ? 'משימה אחת פתוחה' : `${n} משימות פתוחות`)
 
-export function TaskList({ tasks, onOpen, empty, focus = null, inNaat }: { tasks: Task[]; onOpen: (t: Task) => void; empty: React.ReactNode; focus?: string | null; inNaat?: boolean }) {
+/** `glance`: a list of everything, where a new task stays new until it is opened. */
+export function TaskList({ tasks, onOpen, empty, focus = null, inNaat, glance = false }: { glance?: boolean; tasks: Task[]; onOpen: (t: Task) => void; empty: React.ReactNode; focus?: string | null; inNaat?: boolean }) {
   const [showDone, setShowDone] = useState(false)
   const open = tasks.filter((t) => !t.done).sort(order)
   const done = tasks.filter((t) => t.done).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0))
   const list = useGlide<HTMLUListElement>(), finished = useGlide<HTMLUListElement>()
   const unfold = showDone || done.some((t) => t.id === focus)
   useFound(focus)
+  // Showing them here counts as seen, but they stay marked for as long as this list is open.
+  const { fresh, see } = useNews()
+  const news = tasks.filter((t) => fresh.some((f) => f.id === t.id)).map((t) => t.id), key = news.join()
+  const [kept, setKept] = useState<string[]>([])
+  useEffect(() => {
+    if (glance || !key) return
+    const ids = key.split(',')
+    setKept((old) => [...old, ...ids]); see(ids)
+  }, [glance, key, see])
+  const isNew = (t: Task) => news.includes(t.id) || kept.includes(t.id)
+  const openTask = (t: Task) => { see([t.id]); onOpen(t) }
   return (
     <>
       <ul ref={list} className="panel relative overflow-hidden py-1">
-        {open.map((t) => <Row key={t.id} t={t} onOpen={onOpen} inNaat={inNaat} />)}
+        {open.map((t) => <Row key={t.id} t={t} isNew={isNew(t)} onOpen={openTask} inNaat={inNaat} />)}
         {!open.length && <li data-row="empty">{empty}</li>}
       </ul>
       <Fold open={done.length > 0}>
@@ -84,7 +98,7 @@ export function TaskList({ tasks, onOpen, empty, focus = null, inNaat }: { tasks
   )
 }
 
-function Row({ t, onOpen, inNaat }: { t: Task; onOpen: (t: Task) => void; inNaat?: boolean }) {
+function Row({ t, onOpen, inNaat, isNew = false }: { isNew?: boolean; t: Task; onOpen: (t: Task) => void; inNaat?: boolean }) {
   const { v, person, tryAct } = useTeam()
   const { date: today } = useClock()
   // The mark answers the finger at once; the list follows when the server has it.
@@ -101,6 +115,7 @@ function Row({ t, onOpen, inNaat }: { t: Task; onOpen: (t: Task) => void; inNaat
         <span className="min-w-0 flex-1">
           <span className={`block text-[17px] leading-snug font-semibold break-words ${t.done ? 'text-soft line-through decoration-1' : ''}`}>{t.title}</span>
           <span className="mt-0.5 flex flex-wrap gap-x-2 text-[14px] text-soft">
+            {isNew && <span className="font-semibold text-news">חדשה</span>}
             {where && <span>{where}</span>}
             {t.due && !t.done && <span className={late ? 'font-semibold text-alarm' : ''}>{late ? `באיחור, עד ${dayName(t.due, today)}` : `עד ${dayName(t.due, today)}`}</span>}
             {t.done && t.doneBy && <span>בוצע: {person(t.doneBy)?.name ?? 'מי שעזב את הצוות'}</span>}

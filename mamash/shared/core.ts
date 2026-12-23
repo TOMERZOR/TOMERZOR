@@ -191,6 +191,27 @@ export function view(s: State, me: Id, now: number): View {
   return { ...s, me, today, medic, members: s.members.map(({ prefs, ...m }) => (m.id === me ? { ...m, prefs } : m)) }
 }
 
+/** What the sign-up page may know before anyone has signed up: which נע״תים are still free. No names. */
+export const freeNaats = (s: State) => NAATS.filter((n) => !s.naats[n.key]).map((n) => n.key)
+
+/** Someone signs up by the team's link: their name, phone and the נע״תים that are theirs. */
+export function join(before: State, input: { name: unknown; phone: unknown; naats?: unknown }, ctx: Ctx): Result {
+  const s: State = structuredClone(before)
+  if (s.members.length >= LIMITS.members) no('הצוות מלא. דברו עם הממ״ש')
+  const m: Member = { id: ctx.id(), name: text(input.name, 40, 'שם'), phone: phone(input.phone), prefs: { ...PREFS } }
+  // Never lets the link's holder in as someone who is already there.
+  if (s.members.some((x) => x.phone === m.phone)) no('המספר הזה כבר רשום בצוות. בקשו מהממ״ש קישור אישי', 409)
+  const keys = [...new Set(Array.isArray(input.naats) ? input.naats : [])].map((key) => NAATS.find((n) => n.key === key)?.key ?? no('הנע״ת לא קיים', 404))
+  for (const key of keys) {
+    if (s.naats[key]) no(`${naatName(key)} כבר תפוס. אפשר לבחור אחר, או לדבר עם הממ״ש`, 409)
+    s.naats[key] = m.id
+  }
+  s.members.push(m)
+  const leaders = [...new Set([s.mamash.id, ...s.members.filter((x) => x.admin).map((x) => x.id)])]
+  const push: Push[] = [{ to: leaders, kind: 'always', title: 'הצטרפות לצוות', body: [m.name, ...keys.map(naatName)].join(' · '), go: 'team', tag: `join-${m.id}` }]
+  return { state: s, push, schedule: [], revoke: [], id: m.id }
+}
+
 export type Action = { type: string; [key: string]: unknown }
 const LIMITS = { members: 60, events: 4000, tasks: 1500, areas: 20, trackers: 12, metrics: 12, posts: 100 }
 

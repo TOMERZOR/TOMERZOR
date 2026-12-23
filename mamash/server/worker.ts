@@ -6,25 +6,32 @@
 //   GET  /health
 //   POST /setup       { key, name, phone, courseStart, weeks } -> { token }   once, with the setup key
 //   POST /pair        { code } -> { token }       the one-time code that moves a person to their Home Screen app
+//   POST /join/info   { key } -> { free }         the נע״תים still free, for someone holding the team's sign-up link
+//   POST /join        { key, name, phone, naats } -> { token }   signs up
 //   GET  /ws          WebSocket; the first message is { token }, then { t: 'changed' } on every change
 //  with Authorization: Bearer <token>:
 //   GET  /state       what this person may see
 //   POST /act         { type, ... } -> { view, id }       see shared/core.ts
 //   POST /link        { id } -> { token }         a new personal link for someone (ממ״ש, administrator)
+//   POST /invite      -> { key, until }           the team's sign-up link; made if there is none (ממ״ש, administrator)
+//   POST /invite/off                              closes it
 //   POST /pair/new    -> { code }
 //   GET  /push/key    POST /push/on { subscription }    POST /push/off { endpoint }    POST /push/test
 
-import { act, AppError, clock, create, isManager, schedulePush, view, wants, type Action, type Push, type State } from '../shared/core.ts'
+import { act, AppError, clock, create, freeNaats, isManager, join, schedulePush, view, wants, type Action, type Push, type State } from '../shared/core.ts'
 import { encryptPayload, vapidHeader, newVapidKeys, cleanSubscription, type Subscription, type VapidKeys } from './push.ts'
 
 type Env = { TEAM: DurableObjectNamespace; SETUP_HASH: string }
 type Jobs = { flushAt?: number; dates?: string[]; by?: string[]; purgeAt?: number }
+/** The sign-up link's key is kept as it is, so the same link can be shown and sent again until it closes. */
+type Invite = { key: string; until: number }
 type SavedSub = { m: string; sub: Subscription }
 
 const MAX_BODY = 32 * 1024
 const QUIET = 40_000 // a burst of schedule edits becomes one notification this long after the last one
 const PAIR_MS = 10 * 60_000
 const PAIR_TRIES = 20
+const INVITE_MS = 7 * 86_400_000
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
@@ -75,6 +82,10 @@ export class Team {
     const id = await this.storage.get<string>(`tok:${await hash(token)}`)
     return id && this.state?.members.some((m) => m.id === id) ? id : null
   }
+  async invite(now: number) {
+    const saved = await this.storage.get<Invite>('invite')
+    return saved && saved.until > now ? saved : null
+  }
   async revoke(member: string) {
     const gone: string[] = []
     for (const [k, v] of await this.storage.list<string>({ prefix: 'tok:' })) if (v === member) gone.push(k)
@@ -114,6 +125,16 @@ export class Team {
       await this.save(create(body as never, { now, id: newId }))
       return json({ token: await this.issue(this.state!.mamash.id) })
     }
+    if ((path === '/join/info' || path === '/join') && request.method === 'POST') {
+      const invite = await this.invite(now)
+      if (!this.state || !invite || (await hash(String(body.key ?? ''))) !== (await hash(invite.key))) throw new AppError('קישור ההרשמה כבר לא פעיל. בקשו מהממ״ש קישור חדש', 403)
+      if (path === '/join/info') return json({ free: freeNaats(this.state) })
+      const r = join(this.state, body as never, { now, id: newId })
+      await this.save(r.state)
+      this.changed()
+      this.ctx.waitUntil(this.send(r.push))
+      return json({ token: await this.issue(r.id!) })
+    }
     if (path === '/pair' && request.method === 'POST') return this.pair(String(body.code ?? ''), now)
 
     const me = await this.who(request.headers.get('Authorization')?.replace(/^Bearer /, ''))
@@ -140,6 +161,17 @@ export class Team {
         if (!target) throw new AppError('האדם לא נמצא בצוות', 404)
         if (!isManager(this.state, me) || (target.admin && target.id !== me)) throw new AppError('אין לך הרשאה לפעולה הזאת', 403)
         return json({ token: await this.issue(target.id) })
+      }
+      case '/invite': {
+        if (!isManager(this.state, me)) throw new AppError('אין לך הרשאה לפעולה הזאת', 403)
+        let invite = await this.invite(now)
+        if (!invite) await this.storage.put('invite', (invite = { key: random(18), until: now + INVITE_MS }))
+        return json(invite)
+      }
+      case '/invite/off': {
+        if (!isManager(this.state, me)) throw new AppError('אין לך הרשאה לפעולה הזאת', 403)
+        await this.storage.delete('invite')
+        return json({ ok: true })
       }
       case '/pair/new': {
         const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, '0')

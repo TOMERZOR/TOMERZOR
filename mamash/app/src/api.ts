@@ -1,4 +1,4 @@
-import { act as run, addDays, AppError, clock, create, view as viewOf, type Action, type Id, type State, type View } from '../../shared/core.ts'
+import { act as run, addDays, AppError, clock, create, view as viewOf, type Action, type Id, type NaatKey, type State, type View } from '../../shared/core.ts'
 
 export type Reply = { view: View | null; id?: Id }
 export type Backend = {
@@ -8,6 +8,9 @@ export type Backend = {
   load(): Promise<View>
   act(a: Action): Promise<Reply>
   link(id: Id): Promise<string>
+  /** The team's sign-up link and until when it is open. */
+  invite(): Promise<{ link: string; until: number }>
+  inviteOff(): Promise<void>
   pairCode(): Promise<string>
   pushKey(): Promise<string>
   push(path: 'on' | 'off' | 'test', body: object): Promise<void>
@@ -41,6 +44,9 @@ async function call(path: string, token?: string, body?: object) {
 
 export const setup = async (body: object): Promise<string> => (await call('/setup', undefined, body)).token
 export const pair = async (code: string): Promise<string> => (await call('/pair', undefined, { code })).token
+export const joinInfo = async (key: string): Promise<NaatKey[]> => (await call('/join/info', undefined, { key })).free
+export const join = async (body: object): Promise<string> => (await call('/join', undefined, body)).token
+const joinLink = (key: string) => `${location.origin}${location.pathname}#join=${key}`
 export const personalLink = (token: string) => `${location.origin}${location.pathname}#k=${token}`
 
 export function server(token: string): Backend {
@@ -50,6 +56,8 @@ export function server(token: string): Backend {
     load: async () => (await call('/state', token)).view,
     act: (a) => call('/act', token, a),
     link: async (id) => personalLink((await call('/link', token, { id })).token),
+    invite: async () => { const { key, until } = await call('/invite', token, {}); return { link: joinLink(key), until } },
+    inviteOff: async () => { await call('/invite/off', token, {}) },
     pairCode: async () => (await call('/pair/new', token, {})).code,
     pushKey: async () => (await call('/push/key', token)).key,
     push: async (path, body) => { await call(`/push/${path}`, token, body) },
@@ -136,6 +144,7 @@ export function demo(): Backend {
       try { const id = go(a.type, a); return { view: viewOf(s, me, now()), id } } catch (e) { throw e instanceof AppError ? new Refused(e.message, e.status) : e }
     },
     link: async () => `${location.origin}${location.pathname}#k=demo`,
+    invite: async () => ({ link: joinLink('demo'), until: now() + 7 * 86400000 }), inviteOff: async () => {},
     pairCode: async () => nope(), pushKey: async () => nope(), push: async () => nope(),
     watch: () => () => {},
   }

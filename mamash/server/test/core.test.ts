@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { act, clock, create, nowAndNext, phone, schedulePush, showPhone, view, weekOf, addDays, type Action, type State } from '../../shared/core.ts'
+import { act, clock, create, freeNaats, join, nowAndNext, phone, schedulePush, showPhone, view, weekOf, addDays, type Action, type State } from '../../shared/core.ts'
 
 let n = 0
 const NOW = Date.parse('2026-12-23T08:00:00Z') // 10:00 in Israel, a Wednesday
@@ -190,4 +190,20 @@ test('preferences are private and each person sees their own', () => {
   const v = view(r, a, NOW)
   assert.deepEqual(v.members.filter((m) => m.prefs).map((m) => m.id), [a])
   assert.deepEqual(view(r, b, NOW).members.find((m) => m.id === b)!.prefs, { schedule: true, tasks: false, posts: true })
+})
+
+test('signing up by the team link', () => {
+  const { s, admin, a, b } = team()
+  const taken = run(s, a, 'naat.assign', { key: 'pt', id: b }).state
+  assert.ok(!freeNaats(taken).includes('pt') && freeNaats(taken).includes('nav'))
+  const r = join(taken, { name: ' דנה ', phone: '050-9999999', naats: ['nav', 'safety', 'nav'] }, ctx())
+  assert.equal(r.state.members.at(-1)!.name, 'דנה')
+  assert.equal(r.state.members.at(-1)!.admin, undefined)
+  assert.deepEqual([r.state.naats.nav, r.state.naats.safety], [r.id, r.id])
+  assert.deepEqual(new Set(r.push[0]!.to), new Set([a, admin]))
+  assert.equal(join(taken, { name: 'נועה', phone: '0509999998' }, ctx()).push[0]!.body, 'נועה')
+  fails(() => join(taken, { name: 'מתחזה', phone: '0500000001' }, ctx()), 409)
+  fails(() => join(taken, { name: 'רוני', phone: '0509999997', naats: ['pt'] }, ctx()), 409)
+  fails(() => join(taken, { name: '', phone: '0509999997' }, ctx()), 400)
+  fails(() => join(taken, { name: 'רוני', phone: '0509999997', naats: ['x'] }, ctx()), 404)
 })

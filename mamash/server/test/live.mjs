@@ -18,6 +18,20 @@ const bId = (await act(admin, 'member.add', { name: 'בית', phone: '0500000002
 const b = (await call('/link', { token: admin, body: { id: bId } })).token
 assert.equal((await call('/link', { token: b, body: { id: bId } })).status, 403)
 
+// the team's sign-up link
+assert.equal((await call('/invite', { token: b, body: {} })).status, 403)
+const { key } = await call('/invite', { token: admin, body: {} })
+assert.equal((await call('/invite', { token: admin, body: {} })).key, key)
+assert.equal((await call('/join/info', { body: { key: 'nope' } })).status, 403)
+assert.equal((await call('/join/info', { body: { key } })).free.length, 7)
+const joiner = await call('/join', { body: { key, name: 'נרשמת', phone: '0500000003', naats: ['nav'] } })
+const seen = (await call('/state', { token: joiner.token })).view
+assert.equal(seen.naats.nav, seen.me)
+assert.equal((await call('/join', { body: { key, name: 'מתחזה', phone: '0500000001' } })).status, 409)
+await call('/invite/off', { token: admin, body: {} })
+assert.equal((await call('/join', { body: { key, name: 'מאוחר', phone: '0500000004' } })).status, 403)
+assert.notEqual((await call('/invite', { token: admin, body: {} })).key, key)
+
 // live updates
 const heard = []
 const ws = new WebSocket(B.replace('http', 'ws') + '/ws')

@@ -5,7 +5,7 @@ import { GlassButton, GlassTabs, setGlassTempo } from '@/components/liquid-glass
 import { GlassSearch, type GlassSearchLayer } from '@/components/liquid-glass/glass-search'
 import { GlassToaster } from '@/components/liquid-glass/glass-toast'
 import { addDays, clock, MEDICAL, NAATS, naatName, showPhone, type NaatKey } from '../../shared/core.ts'
-import { DEMO, demo, pair, server, setup, type Backend } from './api'
+import { DEMO, demo, join, joinInfo, pair, Refused, server, setup, type Backend } from './api'
 import { Naats, NaatSpace } from './naats'
 import { People } from './people'
 import { renew } from './push'
@@ -13,7 +13,7 @@ import { Schedule } from './schedule'
 import { CourseFields, Settings } from './settings'
 import { Tasks } from './tasks'
 import { forget, messageOf, TeamProvider, useClock, useTeam } from './team'
-import { dayName, Icon, Input, Logo } from './ui'
+import { Chip, dayName, Icon, Input, Logo } from './ui'
 import './styles.css'
 
 setGlassTempo('quick')
@@ -179,6 +179,42 @@ function Enter({ message, onToken }: { message: string; onToken: (token: string)
     </Gate>
   )
 }
+/** Signing up by the link the ממ״ש sent to the whole team. */
+function Join({ joinKey, onToken, onClosed }: { joinKey: string; onToken: (token: string) => void; onClosed: (why: string) => void }) {
+  const [free, setFree] = useState<NaatKey[] | null>(null)
+  const [mine, setMine] = useState<NaatKey[]>([])
+  const [problem, setProblem] = useState('')
+  const look = useCallback(async () => {
+    setProblem('')
+    try { const next = await joinInfo(joinKey); setFree(next); setMine((old) => old.filter((k) => next.includes(k))) } catch (e) { if (e instanceof Refused) onClosed(e.message); else setProblem(messageOf(e)) }
+  }, [joinKey, onClosed])
+  useEffect(() => { void look() }, [look])
+  if (!free) {
+    return (
+      <Gate title="הרשמה לצוות" body={problem || 'רגע…'}>
+        {problem && <GlassButton size="lg" material="tinted" className="mt-6 w-full bg-green text-white" onClick={() => void look()}>ניסיון נוסף</GlassButton>}
+      </Gate>
+    )
+  }
+  return (
+    <Gate title="הרשמה לצוות" body="ממלאים פעם אחת, ורואים את הלוז, המשימות והצוות.">
+      <GateForm label="הרשמה" run={async (f) => {
+        try { onToken(await join({ key: joinKey, name: f.get('name'), phone: f.get('phone'), naats: mine })) }
+        catch (e) { if (e instanceof Refused) void look(); throw e } // someone may have just taken that נע״ת
+      }}>
+        <Input label="שם מלא" name="name" required maxLength={40} autoComplete="name" />
+        <Input label="טלפון" name="phone" type="tel" dir="ltr" required placeholder="050-1234567" autoComplete="tel" />
+        <fieldset>
+          <legend className="mb-1.5 px-1 text-[14px] font-medium">איזה נע״ת אתם?</legend>
+          <div className="flex flex-wrap gap-2">
+            <Chip on={!mine.length} onClick={() => setMine([])}>אין לי נע״ת</Chip>
+            {NAATS.map((n) => <Chip key={n.key} on={mine.includes(n.key)} disabled={!free.includes(n.key)} onClick={() => setMine(mine.includes(n.key) ? mine.filter((k) => k !== n.key) : [...mine, n.key])}>{n.name}{!free.includes(n.key) && <span className="text-[13px]">(תפוס)</span>}</Chip>)}
+          </div>
+        </fieldset>
+      </GateForm>
+    </Gate>
+  )
+}
 function Setup({ setupKey, onToken }: { setupKey: string; onToken: (token: string) => void }) {
   const { date: today } = clock(Date.now())
   return (
@@ -195,15 +231,17 @@ function Setup({ setupKey, onToken }: { setupKey: string; onToken: (token: strin
 function Root() {
   const [token, setToken] = useState<string | null>(() => (DEMO ? 'demo' : (hashOf('k') ?? stored())))
   const [setupKey, setSetupKey] = useState(() => (DEMO ? null : hashOf('setup')))
+  const [joinKey, setJoinKey] = useState(() => (DEMO ? null : hashOf('join')))
   const [message, setMessage] = useState('')
   const api = useMemo<Backend | null>(() => (token ? (DEMO ? demo() : server(token)) : null), [token])
 
   const enter = useCallback((next: string) => {
     // The link stays in the address: an icon added to an iPhone's Home Screen starts from it.
     history.replaceState(null, '', `${location.pathname}#k=${next}`)
-    setSetupKey(null); setMessage(''); setToken(next)
+    setSetupKey(null); setJoinKey(null); setMessage(''); setToken(next)
   }, [])
   const leave = useCallback((why = '') => { forget(); history.replaceState(null, '', location.pathname); setMessage(why); setToken(null) }, [])
+  const closed = useCallback((why: string) => { setJoinKey(null); history.replaceState(null, '', location.pathname); setMessage(why) }, [])
   const refused = useCallback((why: string) => {
     // An old link in the icon's address, while this phone has a newer key: use that one.
     const saved = stored()
@@ -211,13 +249,18 @@ function Root() {
     else leave(why)
   }, [token, enter, leave])
   useEffect(() => {
-    const changed = () => { const k = hashOf('k'), s = hashOf('setup'); if (k) enter(k); else if (s) setSetupKey(s) }
+    const changed = () => { const k = hashOf('k'), s = hashOf('setup'), j = hashOf('join'); if (k) enter(k); else if (s) setSetupKey(s); else if (j) setJoinKey(j) }
     if (DEMO) return
     window.addEventListener('hashchange', changed)
     return () => window.removeEventListener('hashchange', changed)
   }, [enter])
 
+  // The address becomes the personal link, so an icon added to the Home Screen opens this person's app.
+  useEffect(() => { if (token && joinKey) history.replaceState(null, '', `${location.pathname}#k=${token}`) }, [token, joinKey])
+
   if (setupKey && !DEMO) return <Setup setupKey={setupKey} onToken={enter} />
+  // Somebody who is already in and presses the team's link again simply gets the app.
+  if (!api && joinKey) return <Join joinKey={joinKey} onToken={enter} onClosed={closed} />
   if (!api) return <Enter message={message} onToken={enter} />
   return (
     <TeamProvider key={token} api={api} onRefused={refused} waiting={(online, retry) => (
@@ -225,7 +268,7 @@ function Root() {
         {!online && <GlassButton size="lg" material="tinted" className="mt-6 w-full bg-green text-white" onClick={retry}>ניסיון נוסף</GlassButton>}
       </Gate>
     )}>
-      <App onLeave={() => leave()} />
+      <App onLeave={() => { setJoinKey(null); leave() }} />
     </TeamProvider>
   )
 }

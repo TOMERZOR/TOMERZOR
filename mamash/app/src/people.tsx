@@ -1,9 +1,9 @@
-import { Add01Icon, ArrowLeft01Icon, Call02Icon, WhatsappIcon } from '@hugeicons/core-free-icons'
-import { useState } from 'react'
+import { Add01Icon, ArrowLeft01Icon, Call02Icon, UserAdd01Icon, WhatsappIcon } from '@hugeicons/core-free-icons'
+import { useEffect, useState } from 'react'
 import { GlassButton, GlassSlideToConfirm } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { NAATS, showPhone, type View } from '../../shared/core.ts'
-import { useTeam } from './team'
+import { messageOf, useTeam } from './team'
 import { Avatar, Chip, Heading, Icon, Input, Sheet, TextArea, Titles, useConfirm, useFound, useGlide } from './ui'
 
 type Person = View['members'][number]
@@ -22,7 +22,7 @@ export function Reach({ person, size = 'size-11' }: { person: Person; size?: str
 export function People({ focus }: { focus: string | null }) {
   const { v, manager, person } = useTeam()
   const [look, setLook] = useState<string | null>(null)
-  const [open, setOpen] = useState<'person' | 'add' | 'give' | null>(null)
+  const [open, setOpen] = useState<'person' | 'add' | 'give' | 'invite' | null>(null)
   const boss = person(v.mamash.id)!
   const rest = v.members.filter((m) => m.id !== boss.id).sort((a, b) => a.name.localeCompare(b.name, 'he'))
   const list = useGlide<HTMLUListElement>()
@@ -34,6 +34,13 @@ export function People({ focus }: { focus: string | null }) {
       <Heading title="צוות 5" detail={v.members.length === 1 ? 'אדם אחד' : `${v.members.length} אנשים`}>
         {manager && <GlassButton size="lg" material="tinted" className="bg-green text-white" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={() => setOpen('add')}>אדם</GlassButton>}
       </Heading>
+      {manager && (
+        <button type="button" onClick={() => setOpen('invite')} className="press panel flex min-h-16 items-center gap-4 px-4 py-3 text-start">
+          <span className="grid size-11 shrink-0 place-items-center rounded-full brand"><Icon icon={UserAdd01Icon} size={22} /></span>
+          <span className="min-w-0 flex-1"><span className="block text-[17px] font-semibold">הזמנת הצוות בקישור</span><span className="block text-[14px] text-soft">שולחים קישור אחד לכולם, וכל אחד נרשם לבד</span></span>
+          <Icon icon={ArrowLeft01Icon} className="text-soft" />
+        </button>
+      )}
 
       <section key={boss.id} data-row={boss.id} aria-label="הממ״ש הנוכחי" className="arrive panel p-5">
         <div className="flex items-center gap-4">
@@ -68,6 +75,7 @@ export function People({ focus }: { focus: string | null }) {
       )}
       <PersonSheet key={look} id={look} open={open === 'person'} onClose={() => setOpen(null)} />
       <AddPerson open={open === 'add'} onClose={() => setOpen(null)} />
+      <Invite open={open === 'invite'} onClose={() => setOpen(null)} />
       <Give open={open === 'give'} onClose={() => setOpen(null)} />
     </div>
   )
@@ -150,24 +158,62 @@ function AddPerson({ open, onClose }: { open: boolean; onClose: () => void }) {
   )
 }
 
+const copyLink = async (link: string) => { try { await navigator.clipboard.writeText(link); toast.success('הקישור הועתק') } catch { toast.error('ההעתקה לא הצליחה. אפשר ללחוץ לחיצה ארוכה על הקישור') } }
+/** The link itself, sending it in WhatsApp and copying it. */
+function SendLink({ link, href }: { link: string; href: string }) {
+  return (
+    <div className="arrive flex flex-col gap-3">
+      <p dir="ltr" className="rounded-2xl bg-current/8 px-4 py-3 text-left text-[14px] break-all select-all">{link}</p>
+      <a href={href} target="_blank" rel="noreferrer" className="press flex min-h-12 items-center justify-center gap-2 rounded-full bg-green font-semibold text-white"><Icon icon={WhatsappIcon} />שליחה בווצאפ</a>
+      <button type="button" onClick={() => void copyLink(link)} className="press min-h-12 rounded-full bg-current/8 font-semibold">העתקת הקישור</button>
+    </div>
+  )
+}
+
+/** One link for the whole team: whoever opens it signs up with a name, a phone and their נע״ת. */
+function Invite({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { api } = useTeam()
+  const [invite, setInvite] = useState<{ link: string; until: number } | null>(null)
+  const [error, setError] = useState('')
+  const [confirm, ask] = useConfirm()
+  useEffect(() => {
+    if (!open) return
+    let here = true
+    setError('')
+    api.invite().then((x) => { if (here) setInvite(x) }, (e) => { if (here) setError(messageOf(e)) })
+    return () => { here = false }
+  }, [open, api])
+  const text = invite && `נרשמים לממ״ש קל, הלוז והמשימות של צוות 5:\n${invite.link}\n\nפותחים, ממלאים שם וטלפון ובוחרים את הנע״ת שלכם. הקישור רק לאנשי הצוות.`
+  const close = async () => { try { await api.inviteOff(); setInvite(null); toast.success('קישור ההרשמה נסגר') } catch (e) { toast.error(messageOf(e)) } }
+  return (
+    <>
+      <Sheet open={open} onClose={onClose} title="הזמנת הצוות בקישור" description="כל מי שפותח את הקישור נרשם עם שם, טלפון והנע״ת שלו, ורואה את הלוז ואת הטלפונים של הצוות. שלחו אותו רק לקבוצה של הצוות.">
+        {invite ? (
+          <>
+            <SendLink link={invite.link} href={`https://wa.me/?text=${encodeURIComponent(text!)}`} />
+            <p className="px-1 text-[14px] opacity-70">פתוח להרשמה עד {new Intl.DateTimeFormat('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }).format(invite.until)}. תגיע אליך התראה על כל מי שנרשם.</p>
+            <button type="button" className="press min-h-11 self-start rounded-full px-3 text-[15px] font-medium text-alarm" onClick={() => { onClose(); ask({ title: 'לסגור את ההרשמה?', body: 'הקישור ששלחתם יפסיק לעבוד. מי שכבר נרשם נשאר בצוות.', yes: 'סגירה', run: () => void close() }) }}>סגירת ההרשמה</button>
+          </>
+        ) : <p role="status" className={error ? 'text-alarm' : 'opacity-70'}>{error || 'מכין קישור…'}</p>}
+      </Sheet>
+      {confirm}
+    </>
+  )
+}
+
 function LinkSheet({ person, open, onClose }: { person: Person; open: boolean; onClose: () => void }) {
   const { api } = useTeam()
   const [link, setLink] = useState('')
   const [busy, setBusy] = useState(false)
   const make = async () => {
     setBusy(true)
-    try { setLink(await api.link(person.id)) } catch (e) { toast.error((e as Error).message) } finally { setBusy(false) }
+    try { setLink(await api.link(person.id)) } catch (e) { toast.error(messageOf(e)) } finally { setBusy(false) }
   }
-  const copy = async () => { try { await navigator.clipboard.writeText(link); toast.success('הקישור הועתק') } catch { toast.error('ההעתקה לא הצליחה. אפשר ללחוץ לחיצה ארוכה על הקישור') } }
   const text = `היי ${person.name.split(' ')[0]}, זה הקישור האישי שלך לממ״ש קל, הלוז והמשימות של צוות 5:\n${link}\n\nהקישור פותח את האפליקציה בשם שלך, אז לא להעביר אותו.`
   return (
     <Sheet open={open} onClose={onClose} title={`קישור כניסה: ${person.name}`} description="הקישור אישי. מי שפותח אותו נכנס בשם הזה, אז שלחו אותו רק לאדם עצמו.">
       {link ? (
-        <div className="arrive flex flex-col gap-3">
-          <p dir="ltr" className="rounded-2xl bg-current/8 px-4 py-3 text-left text-[14px] break-all select-all">{link}</p>
-          <a href={whatsapp(person.phone, text)} target="_blank" rel="noreferrer" className="press flex min-h-12 items-center justify-center gap-2 rounded-full bg-green font-semibold text-white"><Icon icon={WhatsappIcon} />שליחה בווצאפ</a>
-          <button type="button" onClick={copy} className="press min-h-12 rounded-full bg-current/8 font-semibold">העתקת הקישור</button>
-        </div>
+        <SendLink link={link} href={whatsapp(person.phone, text)} />
       ) : <button type="button" disabled={busy} onClick={make} className="press min-h-12 rounded-full bg-green font-semibold text-white disabled:opacity-60">{busy ? 'רגע…' : 'יצירת קישור'}</button>}
     </Sheet>
   )

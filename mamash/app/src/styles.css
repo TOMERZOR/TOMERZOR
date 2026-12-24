@@ -139,25 +139,73 @@
   & > :not(.bar-search) { opacity: 0; scale: 0.9; pointer-events: none; }
 }
 
-/* The page of a tab arrives; what is in it is already in place. */
-.arrive { animation: arrive 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.arrive[data-from='deep'] { --x: -22px; --y: 0; }
-.arrive[data-from='back'] { --x: 22px; --y: 0; }
-@keyframes arrive { from { opacity: 0; translate: var(--x, 0) var(--y, 10px); } }
-
-/* Words, icons and small things that change in place: the new one settles in instead of blinking. */
-.swap { display: inline-flex; align-items: center; gap: inherit; animation: swap 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-@keyframes swap { from { opacity: 0; scale: 0.8; } }
+/*
+ * The page of a tab arrives; what is in it is already in place. What is opened many times a day only clears up: the more
+ * something is used, the less it should move. A step in or back out shows which way it went.
+ */
+.arrive { animation: arrive 0.14s ease-out both; }
+.arrive[data-from] { animation-duration: 0.3s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+.arrive[data-from='deep'] { --x: -22px; }
+.arrive[data-from='back'] { --x: 22px; }
+.arrive[data-from='below'] { --y: 10px; }
+@keyframes arrive { from { opacity: 0; translate: var(--x, 0) var(--y, 0); } }
 /* Only fades: a table with a column that sticks must not move while it does. */
 .fade { animation: fade 0.3s ease-out both; }
 @keyframes fade { from { opacity: 0; } }
+/* Uncovered from its upper edge, and the words follow it down. */
+.reveal { animation: reveal 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+@keyframes reveal { from { clip-path: inset(0 0 100% round 20px); translate: 0 -8px; } to { clip-path: inset(-8px -8px -8px round 20px); } }
+
+/* Words and icons that change in place (Swap in motion.tsx). */
+.swap { position: relative; display: inline-flex; align-items: center; gap: inherit; }
+.swap > * { display: inline-flex; align-items: center; gap: inherit; }
+/* Something small beside a word makes its own room: a tick, a count. */
+.side { display: inline-grid; grid-template-columns: 0fr; opacity: 0; scale: 0.6; transition: grid-template-columns 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), scale 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s; }
+.side > * { min-width: 0; overflow: hidden; visibility: hidden; transition: visibility 0.3s; }
+.side[data-on='true'] { grid-template-columns: 1fr; opacity: 1; scale: 1; }
+.side[data-on='true'] > * { visibility: visible; }
+.side .tick path { stroke-dasharray: 1 2; stroke-dashoffset: 1.05; transition: stroke-dashoffset 0.3s 0.09s; }
+.side[data-on='true'] .tick path { stroke-dashoffset: 0; }
+/* The line through what has been done is drawn along it. */
+.strike { background: linear-gradient(currentColor, currentColor) no-repeat 100% 56% / 0 1px; transition: background-size 0.35s cubic-bezier(0.4, 0, 0.2, 1) 0.08s; }
+.strike[data-on='true'] { background-size: 100% 1px; }
+
+/* The weeks above the schedule, one to a page. They fade out at both sides instead of being cut. */
+.weeks { flex: 1; min-width: 0; display: flex; overflow: auto hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; padding-block: 4px; margin-block: -4px; mask-image: linear-gradient(to right, transparent, #000 6px calc(100% - 6px), transparent); }
+.weeks::-webkit-scrollbar { display: none; }
 
 /* A dialog keeps clear of the clock. */
 .sheet { top: var(--top) !important; max-height: calc(100dvh - var(--top) - 2rem) !important; }
-/* A closed dialog is gone at once: its still leaves in its place (useLeave in ui.tsx). */
+/* Only one thing is in focus. Behind a dialog the page is dimmed, blurred and a step further back. */
+[style*='--glass-dialog-dim'], .dim { backdrop-filter: blur(4px); }
+/* (On the page of an icon what is fixed ends that much above the bottom of an iPhone's screen.) */
+[data-icon] :is([style*='--glass-dialog-dim'], .dim) { bottom: calc(-1 * var(--top)); }
+.page { transition: scale 0.44s cubic-bezier(0.32, 0.72, 0, 1); }
+:root:has(.sheet[data-open]) .page { scale: 0.97; }
+/* Behind a menu, or what a search has found, it only pales. */
+main { position: relative; }
+main::after { content: ''; position: absolute; z-index: 10; inset: -20px -16px -112px; background: var(--bg); opacity: 0; pointer-events: none; transition: opacity 0.25s; }
+.bar { transition: opacity 0.25s; }
+:root:has([data-glass-popup][data-open], .bar-search :is(input:focus, [data-glass-host][data-state='open'])) main::after { opacity: 0.55; }
+:root:has([data-glass-popup][data-open]) .bar:not(:has(.bar-search :is(input:focus, [data-glass-host][data-state='open']))) { opacity: 0.45; }
+
+/* How a dialog comes out of what was pressed, and goes back into it (motion.tsx). A layer over everything: */
+.above { position: fixed; inset: 0; z-index: 2147483647; display: block; width: auto; height: auto; margin: 0; padding: 0; border: 0; overflow: visible; background: none; color: inherit; pointer-events: none; }
+/* the box that grows, */
+.growing { position: absolute; overflow: hidden; contain: layout; }
+.part { position: absolute; inset: 0; }
+/* (whose shadow is there on its own) */
+.part > * > span:empty { box-shadow: none !important; }
+/* the dialog itself, which stands behind it until it has grown, */
+.sheet[data-growing] { transition: none !important; scale: 1 !important; }
+.sheet[data-growing='yet'] { opacity: 0 !important; }
+.sheet[data-growing='grown'] { opacity: 1 !important; }
+/* and on the way out only its still: the dialog is gone at once. */
 .sheet[data-ending-style], [style*='--glass-dialog-dim'][data-ending-style] { display: none !important; }
+.over { position: fixed; inset: 0; z-index: 50; pointer-events: none; }
+.dim { position: absolute; inset: 0; background: rgb(0 0 0 / 0.4); }
 /* What had already come in does not come in again. */
-[data-leaving] * { animation: none !important; }
+:is(.growing, .over, .above) * { animation: none !important; transition: none !important; }
 
 /* Opens to the height of what is inside. */
 .fold { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.32s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.22s; }
@@ -170,9 +218,18 @@
 
 .tidy-scroll { scrollbar-width: none; }
 .tidy-scroll::-webkit-scrollbar { display: none; }
-.hidden-label label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* A box or a switch is pressed by everything around it: its words, which are there for a screen reader, lie over the whole row. */
+.whole-label label { position: absolute; inset: 0; opacity: 0; }
+.whole-label :is([role='checkbox'], [role='switch']) { z-index: 1; }
+/* A row of a menu is as tall as a finger. On a phone that lies on its side the whole menu still fits. */
+.menu-row { height: 48px; }
+@media (max-height: 430px) { .menu-row { height: 40px; } }
+/* Undo is pressed in a hurry, and the small × in a message's corner by a whole finger. */
+[data-glass-toast] [data-glass-pick] { height: 44px; padding-inline: 18px; }
+[data-glass-toast] [aria-label='Close']::after { content: ''; position: absolute; inset: -11px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .arrive, .found, .swap, .fade { animation: none; }
-  .fold, .fold > *, .bar > * { transition: none; }
+  .arrive, .found, .reveal, .fade { animation: none; }
+  .fold, .fold > *, .bar, .bar > *, .side, .side > *, .side .tick path, .strike, .page, main::after { transition: none; }
+  :root:has(.sheet[data-open]) .page { scale: none; }
 }

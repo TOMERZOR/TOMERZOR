@@ -1,11 +1,12 @@
-import { Add01Icon, ArrowDown01Icon, StethoscopeIcon } from '@hugeicons/core-free-icons'
-import { useEffect, useState } from 'react'
+import { Add01Icon, StethoscopeIcon } from '@hugeicons/core-free-icons'
+import { useEffect, useRef, useState } from 'react'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
-import { addDays, canEditTask, canTick, MEDICAL, naatName, type NaatKey, type Task } from '../../shared/core.ts'
+import { addDays, canEditTask, canTick, MEDICAL, naatName, type Id, type NaatKey, type Task } from '../../shared/core.ts'
+import { InGlass, ring, Swap, Tick, wait } from './motion'
 import { Dot, useNews } from './news'
 import { useClock, useTeam } from './team'
-import { Avatar, Chip, dayName, Empty, Fold, GREEN, Heading, Icon, Input, PeoplePicker, Select, Sheet, Swap, TextArea, useConfirm, useFound, useGlide } from './ui'
+import { Arrow, Avatar, Chip, dayName, Empty, Fold, GREEN, Heading, Icon, Input, PeoplePicker, Select, Sheet, TextArea, useConfirm, useFound, useGlide } from './ui'
 
 const order = (a: Task, b: Task) => (a.due ?? '9').localeCompare(b.due ?? '9') || a.at - b.at
 
@@ -63,9 +64,20 @@ export const openWords = (n: number) => (n === 0 ? 'הכול בוצע' : n === 1
 
 /** `glance`: a list of everything, where a new task stays new until it is opened. */
 export function TaskList({ tasks, onOpen, empty, focus = null, inNaat, glance = false }: { glance?: boolean; tasks: Task[]; onOpen: (t: Task) => void; empty: React.ReactNode; focus?: string | null; inNaat?: boolean }) {
+  const { tryAct } = useTeam()
   const [showDone, setShowDone] = useState(false)
-  const open = tasks.filter((t) => !t.done).sort(order)
-  const done = tasks.filter((t) => t.done).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0))
+  // One that has just been ticked stays where it is for a moment, to see the tick. Then it goes to the others.
+  const [held, setHeld] = useState<Record<Id, boolean>>({})
+  const timers = useRef(new Map<Id, number>())
+  const among = (t: Task) => held[t.id] ?? t.done
+  const tick = (t: Task, done: boolean) => {
+    setHeld((all) => ({ ...all, [t.id]: all[t.id] ?? t.done }))
+    clearTimeout(timers.current.get(t.id))
+    timers.current.set(t.id, window.setTimeout(() => setHeld(({ [t.id]: _, ...rest }) => rest), 700))
+    void tryAct('task.tick', { id: t.id, done })
+  }
+  const open = tasks.filter((t) => !among(t)).sort(order)
+  const done = tasks.filter(among).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0))
   const list = useGlide<HTMLUListElement>(), finished = useGlide<HTMLUListElement>()
   const unfold = showDone || done.some((t) => t.id === focus)
   useFound(focus)
@@ -83,37 +95,36 @@ export function TaskList({ tasks, onOpen, empty, focus = null, inNaat, glance = 
   return (
     <>
       <ul ref={list} className="panel relative overflow-hidden py-1">
-        {open.map((t) => <Row key={t.id} t={t} isNew={isNew(t)} onOpen={openTask} inNaat={inNaat} />)}
+        {open.map((t) => <Row key={t.id} t={t} isNew={isNew(t)} onOpen={openTask} onTick={tick} inNaat={inNaat} />)}
         {!open.length && <li data-row="empty">{empty}</li>}
       </ul>
       <Fold open={done.length > 0}>
         <section>
           <button type="button" aria-expanded={unfold} onClick={() => setShowDone(!unfold)} className="press flex min-h-11 items-center gap-1.5 rounded-full px-2 text-[15px] font-semibold text-soft">
-            בוצעו ({done.length})<Icon icon={ArrowDown01Icon} size={18} className={`transition-transform duration-300 ${unfold ? 'rotate-180' : ''}`} />
+            בוצעו ({done.length})<Arrow open={unfold} />
           </button>
-          <Fold open={unfold}><ul ref={finished} className="panel relative mt-2 overflow-hidden py-1">{done.slice(0, 50).map((t) => <Row key={t.id} t={t} onOpen={onOpen} inNaat={inNaat} />)}</ul></Fold>
+          <Fold open={unfold}><ul ref={finished} className="panel relative mt-2 overflow-hidden py-1">{done.slice(0, 50).map((t) => <Row key={t.id} t={t} onOpen={onOpen} onTick={tick} inNaat={inNaat} />)}</ul></Fold>
         </section>
       </Fold>
     </>
   )
 }
 
-function Row({ t, onOpen, inNaat, isNew = false }: { isNew?: boolean; t: Task; onOpen: (t: Task) => void; inNaat?: boolean }) {
-  const { v, person, tryAct } = useTeam()
+function Row({ t, onOpen, onTick, inNaat, isNew = false }: { isNew?: boolean; t: Task; onOpen: (t: Task) => void; onTick: (t: Task, done: boolean) => void; inNaat?: boolean }) {
+  const { v, person } = useTeam()
   const { date: today } = useClock()
-  // The mark answers the finger at once; the list follows when the server has it.
-  const [mark, setMark] = useState<boolean | null>(null)
-  const tick = async (done: boolean) => { setMark(done); await tryAct('task.tick', { id: t.id, done }); setMark(null) }
+  const box = useRef<HTMLSpanElement>(null)
+  const tick = (done: boolean) => { if (done) ring(box.current!.querySelector('[role=checkbox]')); onTick(t, done) }
   const late = !t.done && t.due !== null && t.due < today
   const where = inNaat ? null : t.naat ? naatName(t.naat) : v.areas.find((a) => a.id === t.area)?.name
   return (
     <li data-row={t.id} className="flex items-stretch rounded-2xl">
-      <span className="hidden-label flex w-14 shrink-0 items-start justify-center pt-4">
-        <Checkbox label={`${t.title}: בוצע`} checked={mark ?? t.done} onChange={tick} disabled={!canTick(v, v.me, t)} color={GREEN} shape="circle" size="md" />
+      <span ref={box} className="whole-label relative flex w-14 shrink-0 items-start justify-center pt-4">
+        <Checkbox label={`${t.title}: בוצע`} checked={t.done} onChange={tick} disabled={!canTick(v, v.me, t)} color={GREEN} shape="circle" size="md" />
       </span>
       <button type="button" onClick={() => onOpen(t)} className="press flex min-w-0 flex-1 items-center gap-3 py-3 pe-4 text-start">
         <span className="min-w-0 flex-1">
-          <span className={`block text-[17px] leading-snug font-semibold break-words ${t.done ? 'text-soft line-through decoration-1' : ''}`}>{t.title}</span>
+          <span className={`block text-[17px] leading-snug font-semibold break-words transition-colors duration-300 ${t.done ? 'text-soft' : ''}`}><span data-same="title" className="strike" data-on={t.done}>{t.title}</span></span>
           <span className="mt-0.5 flex flex-wrap gap-x-2 text-[14px] text-soft">
             {isNew && <span className="font-semibold text-news">חדשה</span>}
             {where && <span>{where}</span>}
@@ -141,7 +152,7 @@ export function TaskForm({ open, onClose, task, area = null, naat = null }: { op
   const inNaat = task ? task.naat : naat
   if (task && !canEditTask(v, v.me, task)) {
     return (
-      <Sheet open={open} onClose={onClose} title={task.title} description={[task.naat ? naatName(task.naat) : v.areas.find((a) => a.id === task.area)?.name, task.due && `עד ${dayName(task.due, today)}`].filter(Boolean).join(' · ') || undefined}>
+      <Sheet open={open} onClose={onClose} title={<span data-same="title">{task.title}</span>} description={[task.naat ? naatName(task.naat) : v.areas.find((a) => a.id === task.area)?.name, task.due && `עד ${dayName(task.due, today)}`].filter(Boolean).join(' · ') || undefined}>
         {task.note && <p className="text-[16px] whitespace-pre-line">{task.note}</p>}
         <p className="text-[15px]">באחריות: {task.who.length ? task.who.map((id) => person(id)?.name).join(', ') : 'כל הצוות'}</p>
       </Sheet>
@@ -149,9 +160,9 @@ export function TaskForm({ open, onClose, task, area = null, naat = null }: { op
   }
   return (
     <>
-      <Sheet open={open} onClose={onClose} title={task ? 'עריכת משימה' : 'משימה חדשה'} saveLabel={task ? 'שמירה' : 'הוספה'}
+      <Sheet open={open} onClose={onClose} title={task ? 'עריכת משימה' : 'משימה חדשה'} saveLabel={task ? 'שמירה' : 'הוספה'} done={task ? 'נשמר' : 'נוספה'}
         save={(f) => act(task ? 'task.update' : 'task.add', { id: task?.id, title: f.get('title'), note: f.get('note'), area: f.get('area') || null, naat: inNaat, who, due: due || null })}>
-        <Input label="מה צריך לעשות" name="title" defaultValue={task?.title} required maxLength={120} />
+        <Input label="מה צריך לעשות" name="title" data-same="title" defaultValue={task?.title} required maxLength={120} />
         {!inNaat && (
           <Select label="תחום" name="area" defaultValue={task ? (task.area ?? '') : (area ?? '')}>
             <option value="">בלי תחום</option>
@@ -177,7 +188,7 @@ export function TaskForm({ open, onClose, task, area = null, naat = null }: { op
 function AreaForm({ open, onClose, onAdded }: { open: boolean; onClose: () => void; onAdded: (id: string) => void }) {
   const { act } = useTeam()
   return (
-    <Sheet open={open} onClose={onClose} title="תחום חדש" description="משימות אפשר לשייך לתחום ולסנן לפיו." saveLabel="הוספה" save={async (f) => { const id = await act('area.add', { name: f.get('name') }); if (id) onAdded(id) }}>
+    <Sheet open={open} onClose={onClose} title="תחום חדש" description="משימות אפשר לשייך לתחום ולסנן לפיו." saveLabel="הוספה" done="נוסף" save={(f) => act('area.add', { name: f.get('name') })} onSaved={(id) => { if (id) onAdded(id) }}>
       <Input label="שם התחום" name="name" required maxLength={30} />
     </Sheet>
   )
@@ -187,11 +198,23 @@ function Medic() {
   const { v, mamash, person, tryAct } = useTeam()
   const { date: today } = useClock()
   const names = useGlide<HTMLUListElement>()
+  const button = useRef<HTMLDivElement>(null)
   const [which, setWhich] = useState<'today' | 'tomorrow'>('today')
-  const [busy, setBusy] = useState(false)
+  /** The day just signed up for: the button says so before it becomes the one that cancels. */
+  const [just, setJust] = useState<string | null>(null)
   const date = which === 'today' ? today : addDays(today, 1)
   const day = v.medic[date] ?? { count: 0, mine: false }
-  const press = async () => { setBusy(true); await tryAct(day.mine ? 'medic.leave' : 'medic.join', { date }); setBusy(false) }
+  const told = just === date
+  const press = async () => {
+    if (told) return
+    if (day.mine) return void tryAct('medic.leave', { date })
+    setJust(date)
+    ring(button.current!.querySelector('button'))
+    const until = performance.now() + 1200
+    if (await tryAct('medic.join', { date })) await wait(until - performance.now())
+    setJust(null)
+  }
+  const cancel = day.mine && !told
   return (
     <section data-row="medic" aria-label="מסדר חובש" className="panel p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -201,7 +224,12 @@ function Medic() {
       <p className="mt-3 text-[16px]">
         <Swap>{day.count === 0 ? 'עוד אין נרשמים' : day.count === 1 ? 'נרשם אחד' : `${day.count} נרשמים`}</Swap>
       </p>
-      <GlassButton size="lg" material="tinted" disabled={busy} onClick={press} className={`mt-4 w-full ${day.mine ? 'bg-[#b3261e] text-white' : 'bg-green text-white'}`}><Swap>{day.mine ? 'ביטול ההרשמה שלי' : 'הרשמה למסדר חובש'}</Swap></GlassButton>
+      <div ref={button}>
+        {/* (`void`: a glass button that is given a promise pales until it is kept.) */}
+        <InGlass id={told ? 'told' : cancel ? 'cancel' : 'join'} shows={told ? <><Tick size={20} />נרשמת</> : cancel ? 'ביטול ההרשמה שלי' : 'הרשמה למסדר חובש'}>
+          {(face) => <GlassButton size="lg" material="tinted" onClick={() => void press()} className={`mt-4 w-full ${cancel ? 'bg-[#b3261e] text-white' : 'bg-green text-white'}`}>{face}</GlassButton>}
+        </InGlass>
+      </div>
       <p className="mt-3 text-[14px] text-soft">{mamash ? 'רק אתם, כממ״ש, רואים את השמות. הם נמחקים בסוף היום.' : 'רק הממ״ש רואה מי נרשם. הרשימה נמחקת בסוף היום.'}</p>
       {mamash && (
         <Fold open={!!day.who?.length}>

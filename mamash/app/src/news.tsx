@@ -29,7 +29,7 @@ export function useAdded<T extends { id: Id }>(list: T[], run: (added: T[]) => v
 }
 
 export function NewsProvider({ children }: { children: ReactNode }) {
-  const { v, api } = useTeam()
+  const { v, sure, api } = useTeam()
   // A task for the whole team is everyone's. What someone wrote is not news to them.
   const mine = useMemo(() => v.tasks.filter((t) => t.who.includes(v.me) || !t.who.length), [v])
   const [seen, setSeen] = useState<Id[]>(() => {
@@ -41,7 +41,7 @@ export function NewsProvider({ children }: { children: ReactNode }) {
   const see = useCallback((ids: Id[]) => setSeen((old) => (ids.every((id) => old.includes(id)) ? old : [...new Set([...old, ...ids])])), [])
 
   // Only tasks still theirs are kept, so one that is taken away and given again is new again.
-  useEffect(() => setSeen((old) => { const kept = old.filter((id) => mine.some((t) => t.id === id)); return kept.length === old.length ? old : kept }), [mine])
+  useEffect(() => setSeen((old) => { const kept = old.filter((id) => sure.tasks.some((t) => t.id === id && (t.who.includes(sure.me) || !t.who.length))); return kept.length === old.length ? old : kept }), [sure])
   useEffect(() => {
     if (!api.demo) try { localStorage.setItem(SEEN, JSON.stringify({ me: v.me, ids: seen })) } catch { /* full or private */ }
   }, [api, v.me, seen])

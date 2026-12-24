@@ -2,10 +2,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { clock, isMamash, isManager, NAATS, type Id, type NaatKey, type View } from '../../shared/core.ts'
-import { Offline, Refused, type Backend } from './api'
+import { Offline, OFFLINE, Refused, type Backend } from './api'
+import { guess, type Guess } from './guess'
 
 type Team = {
+  /** What the screen shows: the server's view, with the presses it has not answered yet. */
   v: View
+  /** The server's view alone. */
+  sure: View
   api: Backend
   online: boolean
   manager: boolean
@@ -28,16 +32,22 @@ const cached = (key: string): View | null => { try { const c = JSON.parse(localS
 
 export const messageOf = (e: unknown) => (e instanceof Error && e.message ? e.message : 'משהו השתבש. נסו שוב')
 
-export function TeamProvider({ api, onRefused, waiting, children }: { api: Backend; onRefused: (message: string) => void; waiting: (online: boolean, retry: () => void) => ReactNode; children: ReactNode }) {
-  const [v, setV] = useState<View | null>(() => (api.demo ? null : cached(api.key)))
+export function TeamProvider({ api, onRefused, waiting, children }: { api: Backend; onRefused: (message: string) => void; waiting: (online: boolean, retry: () => Promise<void>) => ReactNode; children: ReactNode }) {
+  const [sure, setSure] = useState<View | null>(() => (api.demo ? null : cached(api.key)))
+  const [guesses, setGuesses] = useState<Guess[]>([])
+  const v = useMemo(() => sure && guesses.reduce((now, run) => run(now), sure), [sure, guesses])
   const [online, setOnline] = useState(true)
   const order = useRef({ asked: 0, shown: 0 })
+  const latest = useRef({ v, online })
+  latest.current = { v, online }
+  /** Presses that already show go to the server one after the other, so two quick ones never change places. */
+  const line = useRef({ last: Promise.resolve(), broken: 0 })
 
   const show = useCallback((next: View, ticket: number) => {
     // An older answer that arrives late never replaces a newer one.
     if (ticket < order.current.shown) return
     order.current.shown = ticket
-    setV(next); setOnline(true)
+    setSure(next); setOnline(true)
     if (!api.demo) try { localStorage.setItem('mamash.token', api.key); localStorage.setItem(CACHE, JSON.stringify({ key: api.key, view: next })) } catch { /* full or private */ }
   }, [api])
 
@@ -65,28 +75,45 @@ export function TeamProvider({ api, onRefused, waiting, children }: { api: Backe
   }, [online, refresh])
 
   const act = useCallback(async (type: string, rest: object = {}) => {
-    const ticket = ++order.current.asked
+    const { v, online } = latest.current
+    // Without a connection nothing is promised: the press waits, as the line on top says.
+    const run = v && online ? guess(v, type, rest) : null
+    if (run) setGuesses((all) => [...all, run])
+    const drop = () => { if (run) setGuesses((all) => all.filter((g) => g !== run)) }
+    const { broken } = line.current
+    const send = async () => {
+      // The connection went while this one stood in line.
+      if (run && line.current.broken !== broken) throw new Offline(OFFLINE)
+      const ticket = ++order.current.asked
+      return { ticket, ...(await api.act({ ...rest, type })) }
+    }
+    const sent = run ? line.current.last.then(send) : send()
+    if (run) line.current.last = sent.then(() => {}, () => {})
     try {
-      const r = await api.act({ ...rest, type })
-      if (r.view) show(r.view, ticket)
-      return r.id
+      const { ticket, view, id } = await sent
+      drop()
+      // Something newer is already shown, maybe from before this press: what the press did is added to it, and it is asked for again.
+      if (run && ticket < order.current.shown) { setSure((now) => now && run(now)); void refresh() } else if (view) show(view, ticket)
+      return id
     } catch (e) {
-      if (e instanceof Offline) setOnline(false)
+      drop()
+      if (e instanceof Offline) { if (run && line.current.broken === broken) line.current.broken++; setOnline(false) }
       if (e instanceof Refused && e.status === 401) onRefused(e.message)
       throw e
     }
-  }, [api, show, onRefused])
+  }, [api, show, refresh, onRefused])
   const tryAct = useCallback(async (type: string, rest?: object) => {
-    try { await act(type, rest); return true } catch (e) { toast.error(messageOf(e)); return false }
+    // (The same words from a few presses at once are one message.)
+    try { await act(type, rest); return true } catch (e) { const words = messageOf(e); toast.error(words, { id: words }); return false }
   }, [act])
 
-  const value = useMemo<Team | null>(() => v && {
-    v, api, online, act, tryAct,
+  const value = useMemo<Team | null>(() => v && sure && {
+    v, sure, api, online, act, tryAct,
     manager: isManager(v, v.me), mamash: isMamash(v, v.me),
     person: (id) => v.members.find((m) => m.id === id),
     naatsOf: (id) => NAATS.filter((n) => v.naats[n.key] === id).map((n) => n.key),
-  }, [v, api, online, act, tryAct])
-  if (!value) return waiting(online, () => void refresh())
+  }, [v, sure, api, online, act, tryAct])
+  if (!value) return waiting(online, refresh)
   return <Context.Provider value={value}>{children}</Context.Provider>
 }
 

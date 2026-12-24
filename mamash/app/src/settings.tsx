@@ -1,19 +1,19 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { GlassButton } from '@/components/liquid-glass'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { showPhone, weekOf } from '../../shared/core.ts'
 import { EditPerson } from './people'
 import { can, current, iPhone, standalone, turnOff, turnOn } from './push'
 import { messageOf, useClock, useTeam } from './team'
-import { Avatar, dayMonth, Fold, GREEN, Heading, Input, Sheet, Titles, useConfirm } from './ui'
+import { Avatar, dayMonth, Do, Fold, GREEN, Heading, Input, Sheet, Titles, useConfirm } from './ui'
 
 const Card = ({ title, children }: { title: string; children: ReactNode }) => <section className="panel p-5"><h3 className="text-[19px] font-bold">{title}</h3>{children}</section>
+/** The whole row is the switch. */
 function Toggle({ label, detail, on, set, disabled }: { label: string; detail?: string; on: boolean; set: (on: boolean) => void; disabled?: boolean }) {
   return (
-    <div className="flex min-h-14 items-center justify-between gap-4 py-1.5">
+    <div className="whole-label relative flex min-h-14 items-center justify-between gap-4 py-1.5">
       <span aria-hidden><span className="block text-[16px] font-medium">{label}</span>{detail && <span className="block text-[14px] text-soft">{detail}</span>}</span>
-      <span className="hidden-label"><Switch label={label} checked={on} onChange={set} disabled={disabled} color={GREEN} /></span>
+      <Switch label={label} checked={on} onChange={set} disabled={disabled} color={GREEN} />
     </div>
   )
 }
@@ -72,10 +72,9 @@ function Notifications() {
   const flip = async (next: boolean) => {
     setBusy(true); setOn(next)
     try {
-      if (next) { await turnOn(api); toast.success('ההתראות פועלות') } else await turnOff(api)
+      await (next ? turnOn(api) : turnOff(api))
     } catch (e) { setOn(!next); toast.error(messageOf(e)) } finally { setBusy(false) }
   }
-  const test = async () => { try { await api.push('test', {}); toast.success('נשלחה התראה לבדיקה') } catch (e) { toast.error(messageOf(e)) } }
   return (
     <Card title="התראות לטלפון">
       {able === 'demo' && <p className="mt-1 text-[16px] text-soft">בהדגמה אין התראות. הן פועלות באפליקציה עצמה.</p>}
@@ -89,7 +88,7 @@ function Notifications() {
               <Toggle label="שינויים בלוז" on={prefs.schedule} set={(x) => void tryAct('prefs.set', { schedule: x })} />
               <Toggle label="משימות חדשות" on={prefs.tasks} set={(x) => void tryAct('prefs.set', { tasks: x })} />
               <Toggle label="עדכונים מהנע״תים" on={prefs.posts} set={(x) => void tryAct('prefs.set', { posts: x })} />
-              <GlassButton size="lg" material="tinted" className="mt-3 w-full bg-tint text-leaf" onClick={test}>שליחת התראה לבדיקה</GlassButton>
+              <Do run={() => api.push('test', {})} label="שליחת התראה לבדיקה" done="נשלחה" className="mt-3 w-full bg-tint text-leaf" />
             </div>
           </Fold>
         </div>
@@ -101,7 +100,6 @@ function Notifications() {
 function HomeScreen() {
   const { api } = useTeam()
   const [code, setCode] = useState('')
-  const make = async () => { try { setCode(await api.pairCode()) } catch (e) { toast.error(messageOf(e)) } }
   const steps = iPhone()
     ? ['פותחים את הדף הזה ב־Safari', 'לוחצים על כפתור השיתוף', 'בוחרים "הוספה למסך הבית"', 'פותחים את ממ״ש קל מהאייקון ומפעילים בו התראות']
     : ['פותחים את תפריט הדפדפן', 'בוחרים "הוספה למסך הבית" או "התקנת האפליקציה"', 'פותחים את ממ״ש קל מהאייקון']
@@ -113,8 +111,8 @@ function HomeScreen() {
       {iPhone() && (
         <div className="mt-4 border-t border-line pt-4">
           <p className="text-[15px] text-soft">אם האייקון מבקש להיכנס מחדש, מקלידים בו קוד חד־פעמי:</p>
-          {code ? <p className="arrive mt-2 text-[32px] font-bold tracking-widest tabular-nums"><bdi dir="ltr" className="swap">{code.slice(0, 3)} {code.slice(3)}</bdi><span className="block text-[14px] font-normal tracking-normal text-soft">בתוקף ל־10 דקות</span></p>
-            : <button type="button" onClick={make} className="press mt-3 min-h-11 rounded-full bg-tint px-4 font-semibold text-leaf">הצגת קוד</button>}
+          <Fold open={!code}><Do run={async () => setCode(await api.pairCode())} label="הצגת קוד" done="הנה הקוד" className="mt-3 bg-tint text-leaf" /></Fold>
+          <Fold open={!!code}><p className="pt-2 text-[32px] font-bold tracking-widest tabular-nums"><bdi dir="ltr">{code.slice(0, 3)} {code.slice(3)}</bdi><span className="block text-[14px] font-normal tracking-normal text-soft">בתוקף ל־10 דקות</span></p></Fold>
         </div>
       )}
     </Card>

@@ -4,8 +4,9 @@ import { useEffect, useState } from 'react'
 import { GlassButton, GlassSlideToConfirm } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { NAATS, showPhone, type View } from '../../shared/core.ts'
+import { Swap } from './motion'
 import { messageOf, useTeam } from './team'
-import { Avatar, Chip, Fold, Heading, Icon, Input, Sheet, Swap, TextArea, Titles, useConfirm, useFound, useGlide } from './ui'
+import { Avatar, Chip, Do, Fold, Heading, Icon, Input, More, Sheet, TextArea, Titles, useConfirm, useFound, useGlide } from './ui'
 
 type Person = View['members'][number]
 export const whatsapp = (phone: string, text = '') => `https://wa.me/${phone}${text ? `?text=${encodeURIComponent(text)}` : ''}`
@@ -46,9 +47,9 @@ export function People({ focus }: { focus: string | null }) {
       <section key={boss.id} data-row={boss.id} aria-label="הממ״ש הנוכחי" className="arrive panel p-5">
         <div className="flex items-center gap-4">
           <button type="button" onClick={() => show(boss.id)} className="press flex min-w-0 flex-1 items-center gap-4 rounded-2xl text-start">
-            <Avatar name={boss.name} size={64} strong />
+            <Avatar name={boss.name} size={64} strong same />
             <span className="min-w-0">
-              <span className="block text-[22px] leading-tight font-bold break-words">{boss.name}</span>
+              <span className="block text-[22px] leading-tight font-bold break-words"><span data-same="title">{boss.name}</span></span>
               <span className="mt-1.5 block"><Titles id={boss.id} /></span>
               <span className="mt-1 block text-[14px] text-soft">מאז {since}</span>
             </span>
@@ -63,9 +64,9 @@ export function People({ focus }: { focus: string | null }) {
           {rest.map((m) => (
             <li key={m.id} data-row={m.id} className="flex items-center gap-2 pe-4">
               <button type="button" onClick={() => show(m.id)} className="press flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2.5 ps-4 text-start">
-                <Avatar name={m.name} />
+                <Avatar name={m.name} same />
                 <span className="min-w-0">
-                  <span className="block text-[17px] leading-snug font-semibold break-words">{m.name}{m.id === v.me && <span className="font-normal text-soft"> (אני)</span>}</span>
+                  <span className="block text-[17px] leading-snug font-semibold break-words"><span data-same="title">{m.name}</span>{m.id === v.me && <span className="font-normal text-soft"> (אני)</span>}</span>
                   <Titles id={m.id} />
                 </span>
               </button>
@@ -121,11 +122,11 @@ function PersonSheet({ id, open, onClose }: { id: string | null; open: boolean; 
   if (!p) return null
   const me = p.id === v.me
   const canManage = manager && !me && !p.admin
-  const row = 'press flex min-h-12 w-full items-center justify-between gap-3 text-start text-[16px] font-medium'
+  const row = 'press flex min-h-12 w-full items-center justify-between gap-3 px-1 text-start text-[16px] font-medium'
   return (
     <>
-      <Sheet open={open} onClose={onClose} title={p.name}>
-        <div className="flex flex-col gap-1.5"><Titles id={p.id} /><p className="text-[16px]"><bdi dir="ltr" className="tabular-nums">{showPhone(p.phone)}</bdi></p></div>
+      <Sheet open={open} onClose={onClose} title={<span className="flex items-center gap-3"><Avatar name={p.name} size={56} strong={v.mamash.id === p.id} same /><span className="min-w-0 text-[20px] leading-tight break-words"><span data-same="title">{p.name}</span></span></span>}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5"><p className="text-[16px]"><bdi dir="ltr" className="tabular-nums">{showPhone(p.phone)}</bdi></p><Titles id={p.id} /></div>
         {!me && (
           <>
             <TextArea label="הודעה מהירה" value={text} onChange={(e) => setText(e.target.value)} placeholder="אפשר גם להשאיר ריק ולפתוח את הצ׳אט" />
@@ -135,24 +136,27 @@ function PersonSheet({ id, open, onClose }: { id: string | null; open: boolean; 
             </div>
           </>
         )}
+        {me && <button type="button" className={`${row} border-t border-current/12`} onClick={() => { onClose(); setPart('edit') }}>עריכת שם וטלפון<Icon icon={ArrowLeft01Icon} /></button>}
         {manager && (
-          <fieldset className="border-t border-current/12 pt-3">
-            <legend className="float-start mb-2 px-1 text-[14px] font-medium">נע״ת</legend>
-            <div className="clear-both flex flex-wrap gap-2">
-              {NAATS.map((n) => {
-                const holder = v.naats[n.key]
-                return <Chip key={n.key} on={holder === p.id} onClick={() => void tryAct('naat.assign', { key: n.key, id: holder === p.id ? null : p.id })}>{n.name}{holder && holder !== p.id && <span className="text-[13px] opacity-65">({person(holder)?.name})</span>}</Chip>
-              })}
-            </div>
-          </fieldset>
-        )}
-        {(me || canManage) && (
-          <div className="border-t border-current/12 pt-1">
-            <button type="button" className={row} onClick={() => { onClose(); setPart('edit') }}>עריכת שם וטלפון<Icon icon={ArrowLeft01Icon} /></button>
-            {canManage && <button type="button" className={row} onClick={() => { onClose(); setPart('link') }}>שליחת קישור כניסה<Icon icon={ArrowLeft01Icon} /></button>}
-            {canManage && <button type="button" className={`${row} text-alarm`} onClick={() => { onClose(); ask({ title: `לנתק את ${p.name} מהאפליקציה?`, body: 'כל הקישורים והטלפונים המחוברים בשם הזה יפסיקו לעבוד. אפשר לשלוח קישור חדש אחר כך.', yes: 'ניתוק', run: async () => { if (await tryAct('member.revoke', { id: p.id })) toast.success('הגישה נותקה') } }) }}>ניתוק מכשירים</button>}
-            {canManage && v.mamash.id !== p.id && <button type="button" className={`${row} text-alarm`} onClick={() => { onClose(); ask({ title: `להסיר את ${p.name} מהצוות?`, body: 'גם התוצאות בטבלאות המעקב יימחקו. משימות פתוחות יעברו לממ״ש.', yes: 'הסרה', run: () => void tryAct('member.remove', { id: p.id }) }) }}>הסרה מהצוות</button>}
-          </div>
+          <More label="ניהול" className="border-t border-current/12 pt-1">
+            <fieldset className="px-0.5 pt-1 pb-3">
+              <legend className="mb-2 px-1 text-[14px] font-medium">נע״ת</legend>
+              <div className="flex flex-wrap gap-2">
+                {NAATS.map((n) => {
+                  const holder = v.naats[n.key]
+                  return <Chip key={n.key} on={holder === p.id} onClick={() => void tryAct('naat.assign', { key: n.key, id: holder === p.id ? null : p.id })}>{n.name}{holder && holder !== p.id && <span className="text-[13px] opacity-65">({person(holder)?.name})</span>}</Chip>
+                })}
+              </div>
+            </fieldset>
+            {canManage && (
+              <div className="border-t border-current/12 pt-1">
+                <button type="button" className={row} onClick={() => { onClose(); setPart('edit') }}>עריכת שם וטלפון<Icon icon={ArrowLeft01Icon} /></button>
+                <button type="button" className={row} onClick={() => { onClose(); setPart('link') }}>שליחת קישור כניסה<Icon icon={ArrowLeft01Icon} /></button>
+                <button type="button" className={`${row} text-alarm`} onClick={() => { onClose(); ask({ title: `לנתק את ${p.name} מהאפליקציה?`, body: 'כל הקישורים והטלפונים המחוברים בשם הזה יפסיקו לעבוד. אפשר לשלוח קישור חדש אחר כך.', yes: 'ניתוק', run: async () => { if (await tryAct('member.revoke', { id: p.id })) toast.success('הגישה נותקה') } }) }}>ניתוק מכשירים</button>
+                {v.mamash.id !== p.id && <button type="button" className={`${row} text-alarm`} onClick={() => { onClose(); ask({ title: `להסיר את ${p.name} מהצוות?`, body: 'גם התוצאות בטבלאות המעקב יימחקו. משימות פתוחות יעברו לממ״ש.', yes: 'הסרה', run: () => void tryAct('member.remove', { id: p.id }) }) }}>הסרה מהצוות</button>}
+              </div>
+            )}
+          </More>
         )}
       </Sheet>
       <EditPerson person={p} open={part === 'edit'} onClose={() => setPart(null)} />
@@ -179,8 +183,8 @@ function AddPerson({ open, onClose }: { open: boolean; onClose: () => void }) {
   const p = person(added)
   return (
     <>
-      <Sheet open={open} onClose={onClose} title="הוספה לצוות" description="אחרי ההוספה אפשר לשלוח קישור כניסה בווצאפ." saveLabel="הוספה"
-        save={async (f) => { const id = await act('member.add', { name: f.get('name'), phone: f.get('phone') }); if (id) { setAdded(id); setSending(true) } }}>
+      <Sheet open={open} onClose={onClose} title="הוספה לצוות" description="אחרי ההוספה אפשר לשלוח קישור כניסה בווצאפ." saveLabel="הוספה" done="בצוות"
+        save={(f) => act('member.add', { name: f.get('name'), phone: f.get('phone') })} onSaved={(id) => { if (id) { setAdded(id); setSending(true) } }}>
         <Input label="שם" name="name" required maxLength={40} />
         <Input label="טלפון" name="phone" type="tel" dir="ltr" placeholder="050-1234567" required />
       </Sheet>
@@ -189,14 +193,14 @@ function AddPerson({ open, onClose }: { open: boolean; onClose: () => void }) {
   )
 }
 
-const copyLink = async (link: string) => { try { await navigator.clipboard.writeText(link); toast.success('הקישור הועתק') } catch { toast.error('ההעתקה לא הצליחה. אפשר ללחוץ לחיצה ארוכה על הקישור') } }
+const copyLink = async (link: string) => { try { await navigator.clipboard.writeText(link) } catch { throw new Error('ההעתקה לא הצליחה. אפשר ללחוץ לחיצה ארוכה על הקישור') } }
 /** The link itself, sending it in WhatsApp and copying it. */
 function SendLink({ link, href }: { link: string; href: string }) {
   return (
-    <div className="arrive flex flex-col gap-3">
+    <div className="flex flex-col gap-3">
       <p dir="ltr" className="rounded-2xl bg-current/8 px-4 py-3 text-left text-[14px] break-all select-all">{link}</p>
       <a href={href} target="_blank" rel="noreferrer" className="press flex min-h-12 items-center justify-center gap-2 rounded-full bg-green font-semibold text-white"><Icon icon={WhatsappIcon} />שליחה בווצאפ</a>
-      <button type="button" onClick={() => void copyLink(link)} className="press min-h-12 rounded-full bg-current/8 font-semibold">העתקת הקישור</button>
+      <Do run={() => copyLink(link)} label="העתקת הקישור" done="הועתק" className="bg-current/8" />
     </div>
   )
 }
@@ -219,13 +223,14 @@ function Invite({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <>
       <Sheet open={open} onClose={onClose} title="הזמנת הצוות בקישור" description="כל מי שפותח את הקישור נרשם עם שם, טלפון והנע״ת שלו, ורואה את הלוז ואת הטלפונים של הצוות. שלחו אותו רק לקבוצה של הצוות.">
-        {invite ? (
-          <>
+        <Fold open={!invite}><p role="status" className={error ? 'text-alarm' : 'opacity-70'}>{error || 'מכין קישור…'}</p></Fold>
+        <Fold open={!!invite}>{invite && (
+          <div className="flex flex-col gap-4">
             <SendLink link={invite.link} href={`https://wa.me/?text=${encodeURIComponent(text!)}`} />
             <p className="px-1 text-[14px] opacity-70">פתוח להרשמה עד {new Intl.DateTimeFormat('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }).format(invite.until)}. תגיע אליך התראה על כל מי שנרשם.</p>
             <button type="button" className="press min-h-11 self-start rounded-full px-3 text-[15px] font-medium text-alarm" onClick={() => { onClose(); ask({ title: 'לסגור את ההרשמה?', body: 'הקישור ששלחתם יפסיק לעבוד. מי שכבר נרשם נשאר בצוות.', yes: 'סגירה', run: () => void close() }) }}>סגירת ההרשמה</button>
-          </>
-        ) : <p role="status" className={error ? 'text-alarm' : 'opacity-70'}>{error || 'מכין קישור…'}</p>}
+          </div>
+        )}</Fold>
       </Sheet>
     </>
   )
@@ -234,19 +239,16 @@ function Invite({ open, onClose }: { open: boolean; onClose: () => void }) {
 function LinkSheet({ person, open, onClose }: { person: Person; open: boolean; onClose: () => void }) {
   const { api } = useTeam()
   const [link, setLink] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [shown, setShown] = useState(false)
   const [was, setWas] = useState(open)
-  if (was !== open) { setWas(open); if (open) setLink('') } // every opening makes its own link
-  const make = async () => {
-    setBusy(true)
-    try { setLink(await api.link(person.id)) } catch (e) { toast.error(messageOf(e)) } finally { setBusy(false) }
-  }
+  if (was !== open) { setWas(open); if (open) { setLink(''); setShown(false) } } // every opening makes its own link
   const text = `היי ${person.name.split(' ')[0]}, זה הקישור האישי שלך לממ״ש קל, הלוז והמשימות של צוות 5:\n${link}\n\nהקישור פותח את האפליקציה בשם שלך, אז לא להעביר אותו.`
   return (
     <Sheet open={open} onClose={onClose} title={`קישור כניסה: ${person.name}`} description="הקישור אישי. מי שפותח אותו נכנס בשם הזה, אז שלחו אותו רק לאדם עצמו.">
-      {link ? (
-        <SendLink link={link} href={whatsapp(person.phone, text)} />
-      ) : <button type="button" disabled={busy} onClick={make} className="press min-h-12 rounded-full bg-green font-semibold text-white disabled:opacity-60"><Swap>{busy ? 'רגע…' : 'יצירת קישור'}</Swap></button>}
+      <div>
+        <Fold open={!shown}><Do run={async () => setLink(await api.link(person.id))} label="יצירת קישור" done="מוכן" onDone={() => setShown(true)} className="w-full bg-green text-white" /></Fold>
+        <Fold open={shown}><SendLink link={link} href={whatsapp(person.phone, text)} /></Fold>
+      </div>
     </Sheet>
   )
 }

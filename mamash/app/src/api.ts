@@ -21,6 +21,7 @@ export type Backend = {
 const API: string = import.meta.env.VITE_API ?? 'https://mamash-api.moffy-app.workers.dev'
 export const DEMO = import.meta.env.MODE === 'demo' || new URLSearchParams(location.search).has('demo')
 
+export const OFFLINE = 'אין חיבור לשרת. בדקו את האינטרנט ונסו שוב'
 export class Offline extends Error {}
 export class Refused extends Error {
   status: number
@@ -36,7 +37,7 @@ async function call(path: string, token?: string, body?: object) {
       body: body && JSON.stringify(body),
       signal: AbortSignal.timeout(15000),
     })
-  } catch { throw new Offline('אין חיבור לשרת. בדקו את האינטרנט ונסו שוב') }
+  } catch { throw new Offline(OFFLINE) }
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Refused(data.error ?? 'משהו השתבש. נסו שוב', res.status)
   return data

@@ -14,9 +14,10 @@ import { renew } from './push'
 import { Schedule } from './schedule'
 import { CourseFields, Settings } from './settings'
 import { keepFresh, keepPlace, lastPlace } from './fresh'
+import { InGlass } from './motion'
 import { Tasks } from './tasks'
 import { forget, messageOf, TeamProvider, useClock, useTeam } from './team'
-import { ago, Chip, Confirms, dayName, Icon, Input, Logo, nearTop, Swap, toTop, useLevel } from './ui'
+import { ago, Chip, Confirms, dayName, Doings, Icon, Input, Logo, nearTop, toTop, useDoing, useLevel } from './ui'
 import { Updates } from './updates'
 import './styles.css'
 
@@ -83,8 +84,16 @@ function App({ onLeave }: { onLeave: () => void }) {
   const [place, setPlace] = useState<Place>(() => ({ tab: 'schedule', naat: null, day: clock(Date.now()).date, filter: 'all', focus: null, n: 0, ...placeOf(new URLSearchParams(location.search).get('go'), clock(Date.now()).date), ...lastPlace<Place>() }))
   useEffect(() => keepPlace(place), [place])
   useLevel()
-  // How far down the person was when the app changed over to a new version.
-  useLayoutEffect(() => { if (place.top) document.querySelector('.page')!.scrollTop = place.top }, [])
+  // How far down the person was when the app changed over to a new version. What stood above comes in again a moment
+  // later (the word about notifications), and until then the phone does not make up for it by itself.
+  useLayoutEffect(() => {
+    if (!place.top) return
+    const page = document.querySelector<HTMLElement>('.page')!
+    page.style.overflowAnchor = 'none'
+    page.scrollTop = place.top
+    const later = setTimeout(() => { page.style.overflowAnchor = '' }, 2000)
+    return () => clearTimeout(later)
+  }, [])
   const [side, setSide] = useState<'deep' | 'back' | undefined>()
 
   // The phone's back gesture leaves a נע״ת or the settings, as it would in any app.
@@ -154,7 +163,9 @@ function App({ onLeave }: { onLeave: () => void }) {
         <div className="bar" onFocus={follow} onBlur={follow} onTransitionRun={follow}>
           <div className="flex w-[88px] flex-col items-center gap-0.5"><Logo className="h-[27px] w-full" /><span className="text-[14px] leading-none font-bold">צוות 5</span></div>
           <div className="bar-search"><GlassSearch label="חיפוש" placeholder="חיפוש" layers={layers} limit={6} empty="לא נמצא כלום" className="w-full" onAction={found} /></div>
-          <GlassButton size="lg" className="w-12 !px-0" aria-label={place.tab === 'settings' ? 'סגירת ההגדרות' : 'הגדרות'} icon={<span key={place.tab === 'settings' ? 'close' : 'open'} className="swap"><Icon icon={place.tab === 'settings' ? Cancel01Icon : Settings02Icon} /></span>} onClick={() => (place.tab === 'settings' ? leaveDeep() : go({ tab: 'settings', naat: null }))} />
+          <InGlass id={place.tab === 'settings' ? 'close' : 'open'} shows={<Icon icon={place.tab === 'settings' ? Cancel01Icon : Settings02Icon} />}>
+            {(face) => <GlassButton size="lg" className="w-12 !px-0" aria-label={place.tab === 'settings' ? 'סגירת ההגדרות' : 'הגדרות'} icon={face} onClick={() => (place.tab === 'settings' ? leaveDeep() : go({ tab: 'settings', naat: null }))} />}
+          </InGlass>
         </div>
         <div className="fold" data-open={!online}><div><p role="status" className="mt-3 rounded-2xl bg-ink px-4 py-2.5 text-[15px] text-bg">אין חיבור. מוצג המצב האחרון שנשמר בטלפון.</p></div></div>
       </header>
@@ -193,7 +204,7 @@ function Gate({ title, body, children }: { title: string; body: string; children
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5 pt-[calc(var(--top)+40px)] pb-10">
       <Rays />
-      <div className="arrive">
+      <div data-from="below" className="arrive">
         <Logo className="mx-auto h-[88px] w-[290px] max-w-full" />
         <h1 className="mt-4 text-center text-[34px] leading-tight font-bold tracking-tight">{title}</h1>
         <p className="brand mx-auto mt-2 w-fit rounded-full px-4 py-1 text-[16px] font-bold">צוות 5</p>
@@ -204,20 +215,31 @@ function Gate({ title, body, children }: { title: string; body: string; children
   )
 }
 function GateForm({ label, run, children }: { label: string; run: (data: FormData) => Promise<void>; children: React.ReactNode }) {
-  const [busy, setBusy] = useState(false)
+  const { doing, start } = useDoing()
   const [error, setError] = useState('')
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const data = new FormData(e.currentTarget)
-    setBusy(true); setError('')
-    try { await run(data) } catch (err) { setError(messageOf(err)); setBusy(false) }
+    setError('')
+    try { await start(() => run(data)) } catch (err) { setError(messageOf(err)) }
   }
   return (
     <form onSubmit={submit} className="panel mt-7 flex flex-col gap-4 p-5">
       {children}
       <p role="alert" className="text-[15px] font-medium text-alarm empty:hidden">{error}</p>
-      <GlassButton type="submit" size="lg" material="tinted" disabled={busy} className="w-full bg-green text-white"><Swap>{busy ? 'רגע…' : label}</Swap></GlassButton>
+      <InGlass id="face" shows={<Doings doing={doing} label={label} done="נכנסים" />}>
+        {(face) => <GlassButton type="submit" size="lg" material="tinted" disabled={doing === 'long'} className="w-full bg-green text-white">{face}</GlassButton>}
+      </InGlass>
     </form>
+  )
+}
+/** Tries again, and says so when that takes long. */
+function Again({ run }: { run: () => Promise<void> }) {
+  const { doing, start, reset } = useDoing(), label = 'ניסיון נוסף'
+  return (
+    <InGlass id="face" shows={<Doings doing={doing} label={label} done={label} />}>
+      {(face) => <GlassButton size="lg" material="tinted" className="mt-6 w-full bg-green text-white" onClick={() => void start(run).then(reset)}>{face}</GlassButton>}
+    </InGlass>
   )
 }
 function Enter({ message, onToken }: { message: string; onToken: (token: string) => void }) {
@@ -239,14 +261,13 @@ function Join({ joinKey, onToken, onClosed }: { joinKey: string; onToken: (token
   const [mine, setMine] = useState<NaatKey | null>(null)
   const [problem, setProblem] = useState('')
   const look = useCallback(async () => {
-    setProblem('')
     try { const next = await joinInfo(joinKey); setFree(next); setMine((old) => (old && next.includes(old) ? old : null)) } catch (e) { if (e instanceof Refused) onClosed(e.message); else setProblem(messageOf(e)) }
   }, [joinKey, onClosed])
   useEffect(() => { void look() }, [look])
   if (!free) {
     return (
       <Gate title="הרשמה לצוות" body={problem || 'רגע…'}>
-        {problem && <GlassButton size="lg" material="tinted" className="mt-6 w-full bg-green text-white" onClick={() => void look()}>ניסיון נוסף</GlassButton>}
+        {problem && <Again run={look} />}
       </Gate>
     )
   }
@@ -319,7 +340,7 @@ function Root() {
   return (
     <TeamProvider key={token} api={api} onRefused={refused} waiting={(online, retry) => (
       <Gate title="ממ״ש קל" body={online ? 'טוען את הלוז של הצוות…' : 'אין חיבור לשרת. בדקו את האינטרנט.'}>
-        {!online && <GlassButton size="lg" material="tinted" className="mt-6 w-full bg-green text-white" onClick={retry}>ניסיון נוסף</GlassButton>}
+        {!online && <Again run={retry} />}
       </Gate>
     )}>
       <NewsProvider><Confirms><App onLeave={() => { setJoinKey(null); leave() }} /></Confirms></NewsProvider>

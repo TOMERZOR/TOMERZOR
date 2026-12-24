@@ -1,8 +1,10 @@
-import { BookOpen01Icon, Compass01Icon, Dumbbell01Icon, LockIcon, PackageOpenIcon, Shield01Icon, Target02Icon } from '@hugeicons/core-free-icons'
+import { ArrowDown01Icon, BookOpen01Icon, Compass01Icon, Dumbbell01Icon, LockIcon, PackageOpenIcon, Shield01Icon, Target02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type InputHTMLAttributes, type ReactNode, type RefObject, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
+import { toast } from '@/components/liquid-glass/glass-toast'
 import { addDays, naatName, type Id, type NaatKey } from '../../shared/core.ts'
+import { calm, EASE, Grows, landOn, Leaves, ring, Swap, Tick, wait } from './motion'
 import { messageOf, useTeam } from './team'
 import logo from '../public/logo.svg?raw'
 
@@ -47,21 +49,21 @@ export function ago(ms: number) {
 // ---------- People ----------
 
 export const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('')
-export function Avatar({ name, size = 44, strong }: { name: string; size?: number; strong?: boolean }) {
+/** `same`: the one that goes along into the person's pane. */
+export function Avatar({ name, size = 44, strong, same }: { name: string; size?: number; strong?: boolean; same?: boolean }) {
   return (
-    <span aria-hidden className={`grid shrink-0 place-items-center rounded-full font-semibold ${strong ? 'brand' : 'bg-tint text-leaf'}`} style={{ width: size, height: size, fontSize: size * 0.36 }}>
+    <span aria-hidden data-same={same ? 'face' : undefined} className={`grid shrink-0 place-items-center rounded-full font-semibold ${strong ? 'brand' : 'bg-tint text-leaf'}`} style={{ width: size, height: size, fontSize: size * 0.36 }}>
       {initials(name)}
     </span>
   )
 }
 export function Titles({ id }: { id: Id }) {
   const { v, naatsOf } = useTeam()
-  const naats = naatsOf(id)
-  if (v.mamash.id !== id && !naats.length) return null
+  const list = useGlide<HTMLSpanElement>()
   return (
-    <span className="flex flex-wrap gap-1.5">
-      {v.mamash.id === id && <span className="swap rounded-full bg-green px-2.5 py-0.5 text-[13px] font-semibold text-white">ממ״ש</span>}
-      {naats.map((key) => <span key={key} className="swap rounded-full bg-tint px-2.5 py-0.5 text-[13px] font-medium text-leaf">{naatName(key)}</span>)}
+    <span ref={list} className="relative flex flex-wrap gap-1.5">
+      {v.mamash.id === id && <span data-row="mamash" className="rounded-full bg-green px-2.5 py-0.5 text-[13px] font-semibold text-white">ממ״ש</span>}
+      {naatsOf(id).map((key) => <span key={key} data-row={key} className="rounded-full bg-tint px-2.5 py-0.5 text-[13px] font-medium text-leaf">{naatName(key)}</span>)}
     </span>
   )
 }
@@ -69,42 +71,7 @@ export function Titles({ id }: { id: Id }) {
 // ---------- Forms ----------
 
 /** A form needs calmer glass than a picture does: more tint, and no sharp page showing through. */
-const PANE = { tint: 0.86, blur: 18, optics: { frostMix: 1 } } as const
-/**
- * The way out of a dialog. Live glass is drawn again on every step of its own motion, and a phone that is
- * busy drawing drops the few frames a closing has. So the dialog itself goes at once (`.sheet` in styles.css)
- * and a still of it, which costs nothing to move, sinks back and fades in its place with the dim behind it.
- */
-function useLeave(open: boolean, inside: RefObject<HTMLElement | null>) {
-  const was = useRef(open)
-  useLayoutEffect(() => {
-    const closing = was.current && !open
-    was.current = open
-    const pane = inside.current?.closest<HTMLElement>('.sheet')
-    if (!closing || !pane) return
-    const still = pane.cloneNode(true) as HTMLElement
-    const pairs = <T extends Element>(what: string) => { const copies = still.querySelectorAll<T>(what); return [...pane.querySelectorAll<T>(what)].map((from, i) => [from, copies[i]] as const) }
-    for (const [from, to] of pairs<HTMLCanvasElement>('canvas')) if (from.width && from.height) to.getContext('2d')?.drawImage(from, 0, 0)
-    for (const [from, to] of pairs<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('input, textarea, select')) to.value = from.value
-    for (const el of [still, ...still.querySelectorAll('*')]) for (const name of ['id', 'role', 'popover', 'data-ending-style', 'data-starting-style']) el.removeAttribute(name)
-    still.style.transition = 'none'
-    const dim = document.createElement('div')
-    dim.className = 'fixed inset-0 bg-black/30'
-    const layer = document.createElement('div')
-    layer.className = 'fixed inset-0 z-50 pointer-events-none'
-    layer.inert = true
-    layer.dataset.glassSkip = ''
-    layer.dataset.leaving = ''
-    layer.append(dim, still)
-    document.body.append(layer)
-    const timing = { duration: 300, easing: 'cubic-bezier(0.4,0,0.6,1)', fill: 'forwards' } as const
-    dim.animate([{ opacity: 1 }, { opacity: 0 }], timing)
-    const out = still.animate(calm() ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.88) translateY(14px)' }], timing)
-    out.onfinish = out.oncancel = () => layer.remove()
-  }, [open, inside])
-}
-/** Text that changes in place. */
-export const Swap = ({ children }: { children: string }) => <span key={children} className="swap">{children}</span>
+const PANE = { tint: 0.86, blur: 18, optics: { frostMix: 1 }, dim: 0.4 } as const // (the dim is written again in styles.css, for the way out)
 /** On a phone a field that takes the focus by itself opens the keyboard over the form. */
 const touch = matchMedia('(pointer: coarse)').matches
 
@@ -130,67 +97,128 @@ export const Select = ({ label, ...rest }: { label: string } & SelectHTMLAttribu
 )
 
 /** Round choices in a wrapping row. */
-export function Chip({ on, children, ...rest }: { on: boolean; children: ReactNode; onClick: () => void; disabled?: boolean; 'aria-label'?: string; 'data-row'?: string }) {
+export function Chip({ on, children, ...rest }: { on: boolean; children: ReactNode; onClick: () => void; disabled?: boolean; 'aria-label'?: string; 'aria-expanded'?: boolean; 'data-row'?: string }) {
   return (
     <button type="button" aria-pressed={on} {...rest} className={`press relative inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-[15px] font-medium whitespace-nowrap disabled:opacity-40 ${on ? 'bg-green text-white' : 'bg-current/8'}`}>
       {on ? <span className="contents text-white">{children}</span> : children}
     </button>
   )
 }
+/** Most things are for everyone, so the names wait until they are asked for. */
 export function PeoplePicker({ label, value, onChange }: { label: string; value: Id[]; onChange: (ids: Id[]) => void }) {
   const { v } = useTeam()
+  const [names, setNames] = useState(value.length > 0)
   return (
     <fieldset>
       <legend className="mb-1.5 px-1 text-[14px] font-medium">{label}</legend>
       <div className="flex flex-wrap gap-2">
-        <Chip on={!value.length} onClick={() => onChange([])}>כל הצוות</Chip>
-        {v.members.map((m) => <Chip key={m.id} on={value.includes(m.id)} onClick={() => onChange(value.includes(m.id) ? value.filter((x) => x !== m.id) : [...value, m.id])}>{m.name}</Chip>)}
+        <Chip on={!value.length} onClick={() => { onChange([]); setNames(false) }}>כל הצוות</Chip>
+        <Chip on={value.length > 0} aria-expanded={names} onClick={() => setNames(!names)}>אנשים מסוימים<Arrow open={names} /></Chip>
       </div>
+      <Fold open={names}>
+        <div className="flex flex-wrap gap-2 px-0.5 pt-3 pb-0.5">
+          {v.members.map((m) => <Chip key={m.id} on={value.includes(m.id)} onClick={() => onChange(value.includes(m.id) ? value.filter((x) => x !== m.id) : [...value, m.id])}>{m.name}</Chip>)}
+        </div>
+      </Fold>
     </fieldset>
+  )
+}
+export const Arrow = ({ open }: { open: boolean }) => <Icon icon={ArrowDown01Icon} size={18} className={`transition-transform duration-300 ${open ? 'rotate-180' : ''}`} />
+/** What is not needed every time waits behind one button. */
+export function More({ label, className = '', children }: { label: string; className?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className={className}>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press flex min-h-12 w-full items-center justify-between gap-2 rounded-full px-1 text-start text-[16px] font-medium">{label}<span className="opacity-70"><Arrow open={open} /></span></button>
+      <Fold open={open}>{children}</Fold>
+    </div>
   )
 }
 
 /**
- * A pane of glass with a form. It stays open, with everything typed, until the server has said yes;
- * what went wrong shows above the buttons.
+ * A press that the server has to do first. An answer usually comes sooner than a word about waiting could be read, so
+ * that word waits too. A second press before `reset` is not heard. `start` throws what went wrong.
  */
-export function Sheet({ open, onClose, title, description, children, save, saveLabel = 'שמירה', footer }: {
-  open: boolean; onClose: () => void; title: ReactNode; description?: ReactNode; children?: ReactNode
-  save?: (data: FormData) => Promise<unknown>; saveLabel?: string; footer?: ReactNode
-}) {
+type Doing = '' | 'sent' | 'long' | 'done'
+export function useDoing() {
+  const [doing, setDoing] = useState<Doing>('')
+  const busy = useRef(false)
+  const reset = () => { busy.current = false; setDoing('') }
+  const start = async (work: () => Promise<unknown>) => {
+    if (busy.current) return false
+    busy.current = true
+    setDoing('sent')
+    const long = setTimeout(() => setDoing('long'), 400)
+    try { await work(); setDoing('done'); return true } catch (e) { reset(); throw e } finally { clearTimeout(long) }
+  }
+  return { doing, start, reset }
+}
+/** Its words in each state: what it does, a word when it takes long, and that it worked. */
+export const Doings = ({ doing, icon, label, done }: { doing: Doing; icon?: IconSvgElement; label: string; done: string }) => (
+  <Swap id={doing === 'long' || doing === 'done' ? doing : label}>{doing === 'done' ? <><Tick size={20} />{done}</> : doing === 'long' ? 'רגע…' : <>{icon && <Icon icon={icon} />}{label}</>}</Swap>
+)
+/** A button that says in its own place that it worked, and after a moment is as it was. */
+export function Do({ run, label, done, icon, onDone, className }: { run: () => Promise<unknown>; label: string; done: string; icon?: IconSvgElement; onDone?: () => void; className: string }) {
+  const { doing, start, reset } = useDoing()
+  const press = async (button: Element) => {
+    try { if (!(await start(run))) return } catch (e) { const words = messageOf(e); toast.error(words, { id: words }); return }
+    ring(button)
+    await wait(onDone ? 1100 : 1700)
+    if (onDone) onDone(); else reset()
+  }
+  return <button type="button" onClick={(e) => void press(e.currentTarget)} className={`press flex min-h-12 items-center justify-center gap-2 rounded-full px-4 font-semibold ${className}`}><Doings doing={doing} icon={icon} label={label} done={done} /></button>
+}
+
+/**
+ * A pane of glass with a form. It stays open, with everything typed, until the server has said yes; what went wrong
+ * shows above the buttons. Once it has worked the button says so (`done`), and the pane goes back to where it came
+ * from. `onSaved` runs after that, with the id of what was added.
+ */
+type Save = { save?: (data: FormData) => Promise<Id | void>; saveLabel?: string; done?: string; onSaved?: (id?: Id) => void }
+export function Sheet({ open, onClose, title, description, children, ...form }: Save & { open: boolean; onClose: () => void; title: ReactNode; description?: ReactNode; children?: ReactNode }) {
   const pane = useRef<HTMLHeadingElement>(null)
-  useLeave(open, pane)
   return (
+    <>
+    <Leaves open={open} inside={pane} />
     <GlassDialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
       <GlassDialogContent className="sheet font-sans" {...PANE} initialFocus={touch ? () => pane.current : undefined}>
         <GlassDialogTitle ref={pane} tabIndex={-1} className="outline-none">{title}</GlassDialogTitle>
         {description && <GlassDialogDescription>{description}</GlassDialogDescription>}
-        <SheetForm save={save} saveLabel={saveLabel} footer={footer} onClose={onClose}>{children}</SheetForm>
+        <SheetForm {...form} onClose={onClose}>{children}</SheetForm>
+        <Grows />
       </GlassDialogContent>
     </GlassDialog>
+    </>
   )
 }
-function SheetForm({ save, saveLabel, footer, onClose, children }: { save?: (data: FormData) => Promise<unknown>; saveLabel: string; footer?: ReactNode; onClose: () => void; children?: ReactNode }) {
-  const [busy, setBusy] = useState(false)
+function SheetForm({ save, saveLabel = 'שמירה', done = 'נשמר', onSaved, onClose, children }: Save & { onClose: () => void; children?: ReactNode }) {
+  const { doing, start } = useDoing()
   const [error, setError] = useState('')
+  const here = useRef(true)
+  useEffect(() => { here.current = true; return () => { here.current = false } }, [])
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    if (!save || busy) return
-    const data = new FormData(e.currentTarget)
-    setBusy(true); setError('')
-    try { await save(data); onClose() } catch (err) { setError(messageOf(err)) } finally { setBusy(false) }
+    if (!save) return
+    const form = e.currentTarget, data = new FormData(form)
+    const added: { id?: Id } = {}
+    setError('')
+    try { if (!(await start(async () => { added.id = (await save(data)) ?? undefined }))) return } catch (err) { setError(messageOf(err)); return }
+    ring(form.querySelector('[type=submit]'))
+    if (added.id) landOn(form, added.id)
+    await wait(600)
+    // (Whoever closed it meanwhile may already be in another one.)
+    if (here.current) onClose()
+    onSaved?.(added.id)
   }
   const grow = useGrow()
   return (
     <form onSubmit={submit} className="flex min-h-0 flex-col">
       <div className="tidy-scroll -mx-2 min-h-0 overflow-y-auto overscroll-contain px-2 pb-1"><div ref={grow} className="flex flex-col gap-4">{children}</div></div>
-      <p role="alert" className={`text-[14px] font-medium text-alarm ${error ? 'pt-3' : ''}`}>{error && <Swap>{error}</Swap>}</p>
-      {footer ?? (
-        <GlassDialogFooter className="px-2 pb-1">
-          <GlassDialogClose>{save ? 'ביטול' : 'סגירה'}</GlassDialogClose>
-          {save && <GlassDialogClose type="submit" variant="solid" disabled={busy} className="bg-green! disabled:opacity-60"><Swap>{busy ? 'רגע…' : saveLabel}</Swap></GlassDialogClose>}
-        </GlassDialogFooter>
-      )}
+      <div role="alert"><Fold open={!!error}><p className="pt-3 text-[14px] font-medium text-alarm">{error}</p></Fold></div>
+      <GlassDialogFooter className="px-2 pb-1">
+        <GlassDialogClose>{save ? 'ביטול' : 'סגירה'}</GlassDialogClose>
+        {save && <GlassDialogClose type="submit" variant="solid" disabled={doing === 'long'} className="gap-1.5 bg-green! disabled:opacity-60"><Doings doing={doing} label={saveLabel} done={done} /></GlassDialogClose>}
+      </GlassDialogFooter>
     </form>
   )
 }
@@ -206,18 +234,19 @@ export function Confirms({ children }: { children: ReactNode }) {
   const [q, setQ] = useState<Question | null>(null)
   const [open, setOpen] = useState(false)
   const pane = useRef<HTMLHeadingElement>(null)
-  useLeave(open, pane)
   const ask = useCallback((next: Question) => { setQ(next); setOpen(true) }, [])
   return (
     <Ask.Provider value={ask}>
       {children}
+      <Leaves open={open} inside={pane} />
       <GlassDialog alert open={open} onOpenChange={setOpen}>
         <GlassDialogContent className="sheet font-sans" {...PANE}>
+          <Grows />
           <GlassDialogTitle ref={pane}>{q?.title}</GlassDialogTitle>
           <GlassDialogDescription>{q?.body}</GlassDialogDescription>
           <GlassDialogFooter>
             <GlassDialogClose>ביטול</GlassDialogClose>
-            <GlassDialogClose variant="destructive" onClick={() => q?.run()}>{q?.yes}</GlassDialogClose>
+            <GlassDialogClose variant="destructive" onClick={() => { q?.run() }}>{q?.yes}</GlassDialogClose>
           </GlassDialogFooter>
         </GlassDialogContent>
       </GlassDialog>
@@ -251,8 +280,6 @@ export function Empty({ title, body, bare, children }: { title: string; body?: s
 }
 export const Fold = ({ open, children }: { open: boolean; children: ReactNode }) => <div className="fold" data-open={open} aria-hidden={!open}><div>{children}</div></div>
 
-const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
-export const EASE = 'cubic-bezier(.2,.8,.2,1)'
 /**
  * Rows glide to their new places when a list changes, new ones fade in, removed ones fade out where they
  * stood, and the list itself grows or shrinks to fit. Give the list the ref and `relative`, and each row a
@@ -295,6 +322,7 @@ export function useGlide<T extends HTMLElement>(): RefObject<T | null> {
       if (rows.has(key) || was.row.isConnected) continue
       const ghost = was.row
       delete ghost.dataset.row
+      ghost.dataset.ghost = ''
       ghost.inert = true
       Object.assign(ghost.style, { position: 'absolute', top: `${was.top}px`, left: `${was.left}px`, width: `${was.width}px`, height: `${was.height}px`, margin: '0', pointerEvents: 'none' })
       list.append(ghost)

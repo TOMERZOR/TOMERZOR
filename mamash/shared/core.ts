@@ -31,6 +31,8 @@ export type Post = {
   until?: number; step?: 1 | 2
   /** Turns: with 'choose', every option is an hour that one person takes. `day` is when, and `turn` the first that is not over yet, once they have begun. */
   one?: true; day?: string; turn?: number
+  /** A poll where one person may choose several answers. `got` says the first of them, as for any update, and `all` every one. */
+  many?: true; all?: Record<Id, number[]>
 }
 export type Space = { trackers: Tracker[]; posts: Post[] }
 export type MedicDay = { who: Id[] }
@@ -55,11 +57,12 @@ export type State = {
 }
 
 /**
- * An update as one person sees it. `waits`: it waits for their answer. `counts`: how many chose each answer.
- * Who answered what (`got`) and who has not yet (`missing`) reach only its writer and whoever runs it. Who took
+ * An update as one person sees it. `waits`: it waits for their answer. `counts`: how many chose each answer, and
+ * `voted` how many people that is. `picks`: this person's own answers, when there may be several.
+ * Who answered what (`got`, `all`) and who has not yet (`missing`) reach only its writer and whoever runs it. Who took
  * which turn everyone sees.
  */
-export type Update = Omit<Post, 'reminded' | 'step'> & { waits?: boolean; mine?: number; counts?: number[]; missing?: Id[] }
+export type Update = Omit<Post, 'reminded' | 'step'> & { waits?: boolean; mine?: number; picks?: number[]; counts?: number[]; voted?: number; missing?: Id[] }
 /** What one person sees. Names in the medic list reach only the ממ״ש. */
 export type View = Omit<State, 'medic' | 'members' | 'posts' | 'spaces'> & {
   me: Id
@@ -166,6 +169,10 @@ export const canTick = (s: Reads, id: Id, t: Pick<Task, 'naat' | 'who'>) => canE
 // ---------- Updates ----------
 
 export const optionsOf = (p: Pick<Post, 'ask' | 'options' | 'did'>) => (p.ask === 'count' ? ['נמצא', 'לא נמצא'] : p.ask === 'choose' ? (p.options ?? []) : p.ask === 'read' ? [p.did ? 'ביצעתי' : 'קראתי'] : [])
+/** כן or לא is a question, for two buttons. Whatever else one chooses from is a poll. */
+export const isPoll = (p: Pick<Post, 'ask' | 'one' | 'options'>) => p.ask === 'choose' && !p.one && String(p.options) !== 'כן,לא'
+/** Everything this person chose. */
+export const picksOf = (p: Pick<Post, 'got' | 'all'>, id: Id): number[] => p.all?.[id] ?? (p.got?.[id] === undefined ? [] : [p.got[id]])
 /** In place of an hour: someone who needs no turn. */
 export const NO_TURN = -1
 /** Whose turn it is: the first that was taken and is not over. */
@@ -187,15 +194,16 @@ const lists = (s: State) => [s.posts, ...NAATS.map((n) => s.spaces[n.key].posts)
 export const waiting = (s: State, me: Id, now: number) => lists(s).flat().filter((p) => waits(s, p, me, now)).length
 
 function asSeen(s: State, p: Post, key: NaatKey | null, me: Id, now: number): Update {
-  const { got, reminded: _, step: __, ...rest } = p
+  const { got, all, reminded: _, step: __, ...rest } = p
   if (!p.ask) return rest
+  const chosen = Object.keys(got ?? {}).map((id) => picksOf(p, id))
   return {
     ...rest,
     waits: waits(s, p, me, now),
-    ...(got?.[me] !== undefined && { mine: got[me] }),
-    ...(p.ask === 'choose' && !p.one && { counts: optionsOf(p).map((_, i) => Object.values(got ?? {}).filter((x) => x === i).length) }),
+    ...(got?.[me] !== undefined && { mine: got[me], ...(p.many && { picks: picksOf(p, me) }) }),
+    ...(p.ask === 'choose' && !p.one && { counts: optionsOf(p).map((_, i) => chosen.filter((x) => x.includes(i)).length), voted: chosen.length }),
     ...(p.one && { got: got ?? {} }),
-    ...(runsPost(s, me, p, key) && { got: got ?? {}, missing: missing(s, p) }),
+    ...(runsPost(s, me, p, key) && { got: got ?? {}, missing: missing(s, p), ...(p.many && { all: all ?? {} }) }),
   }
 }
 
@@ -347,7 +355,8 @@ export const showSeconds = (seconds: number) => `${Math.floor(seconds / 60)}:${S
 
 export type Action = { type: string; [key: string]: unknown }
 const LIMITS = { members: 60, events: 4000, tasks: 1500, areas: 20, trackers: 12, metrics: 12, posts: 100 }
-export const ANSWERS = 6
+/** How many answers a poll may have, and how long one of them. */
+export const ANSWERS = 10, ANSWER = 60
 export const TURNS = 40
 const REMIND_MS = 10 * 60_000
 
@@ -587,7 +596,7 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       for (const t of s.tasks) if (t.who.includes(m.id)) { t.who = t.who.filter((id) => id !== m.id); if (!t.who.length) t.who = [s.mamash.id] }
       for (const d of Object.values(s.medic)) d.who = d.who.filter((id) => id !== m.id)
       for (const n of NAATS) for (const t of s.spaces[n.key].trackers) for (const v of Object.values(t.values)) delete v[m.id]
-      for (const p of lists(s).flat()) if (p.got) delete p.got[m.id]
+      for (const p of lists(s).flat()) { if (p.got) delete p.got[m.id]; if (p.all) delete p.all[m.id] }
       out.revoke.push(m.id)
       break
     }
@@ -647,11 +656,12 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
         if (day < today) no('היום של התורים כבר עבר')
         Object.assign(p, { one: true, day, options: hours })
       } else if (ask === 'choose') {
-        const options = (Array.isArray(a.options) ? a.options : []).map((x) => text(x, 24)).filter(Boolean)
+        const options = (Array.isArray(a.options) ? a.options : []).map((x) => text(x, ANSWER)).filter(Boolean)
         if (options.length < 2) no('צריך לפחות שתי תשובות')
         if (options.length > ANSWERS) no(`אפשר עד ${ANSWERS} תשובות`)
         if (new Set(options).size !== options.length) no('יש שתי תשובות זהות')
         p.options = options
+        if (a.many === true) p.many = true
       }
       if (ask && !p.one && a.until) p.until = nextAt(time(a.until), ctx.now)
       const list = key ? s.spaces[key].posts : s.posts
@@ -660,7 +670,7 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       out.push.push({
         // What the ממ״ש writes takes the place of the group's messages: it reaches everyone who has notifications on.
         to: everyone(), kind: key && ask !== 'count' ? 'posts' : 'always',
-        title: (ask === 'count' ? 'מצבה' : p.one ? `תורים ${from}` : ask === 'choose' ? `שאלה ${from}` : key ? naatName(key) : `עדכון ${from}`) + (p.until ? ` · עד ${timeOf(clock(p.until).minutes)}` : ''),
+        title: (ask === 'count' ? 'מצבה' : p.one ? `תורים ${from}` : ask === 'choose' ? `${isPoll(p) ? 'סקר' : 'שאלה'} ${from}` : key ? naatName(key) : `עדכון ${from}`) + (p.until ? ` · עד ${timeOf(clock(p.until).minutes)}` : ''),
         body: ask === 'count' && p.text === 'מצבה' ? 'נכנסים ולוחצים "נמצא"' : brief(p.text), go: `post-${p.id}`, tag: `post-${p.id}`,
       })
       break
@@ -671,15 +681,19 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       // In a count, whoever runs it can mark someone who stands there without a phone.
       const who = a.member === undefined || a.member === me ? me : p.ask === 'count' && runsPost(s, me, p, key) ? member(a.member).id : denied()
       const got = (p.got ??= {}), turn = turnNow(p)
-      if (a.choice === null) delete got[who]
+      // Where several may be chosen they come together, and none of them is no answer. (An older app sends the one.)
+      const several = p.many && Array.isArray(a.choice) ? ([...new Set(a.choice)] as number[]) : null
+      if (a.choice === null || several?.length === 0) { delete got[who]; delete p.all?.[who] }
       else {
-        const n = Number(a.choice)
-        if (!Number.isInteger(n) || n < (p.one ? NO_TURN : 0) || n >= optionsOf(p).length) no('התשובה לא קיימת')
+        const picks = several ?? [Number(a.choice)]
+        for (const n of picks) if (!Number.isInteger(n) || n < (p.one ? NO_TURN : 0) || n >= optionsOf(p).length) no('התשובה לא קיימת')
+        const n = Math.min(...picks)
         if (p.one && n >= 0) {
           if (n < (p.turn ?? 0)) no('התור הזה כבר עבר. אפשר לבחור אחר')
           if (Object.entries(got).some(([id, x]) => x === n && id !== who)) no('התור הזה כבר נתפס. אפשר לבחור אחר', 409)
         }
         got[who] = n
+        if (p.many) (p.all ??= {})[who] = picks.sort((x, y) => x - y)
       }
       // Once they have begun, someone who gives up their turn calls the next.
       if (p.turn !== undefined) callTurn(p, turn?.id)

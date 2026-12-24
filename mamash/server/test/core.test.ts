@@ -471,7 +471,8 @@ test('someone who joined later is not asked about what was there, and leaving ta
 test('a question: everyone sees how many, only who runs it sees who', () => {
   const { s: s0, a, b, c } = team()
   const ask = (options: unknown) => run(s0, a, 'post.add', { text: 'מי צריך הסעה?', ask: 'choose', options })
-  for (const bad of [undefined, ['כן'], ['כן', 'כן'], ['1', '2', '3', '4', '5', '6', '7'], ['כן', 'x'.repeat(25)]]) fails(() => ask(bad), 400)
+  for (const bad of [undefined, ['כן'], ['כן', 'כן'], Array.from({ length: 11 }, (_, i) => String(i)), ['כן', 'x'.repeat(61)]]) fails(() => ask(bad), 400)
+  assert.equal(ask(Array.from({ length: 10 }, (_, i) => String(i))).state.posts[0]!.options!.length, 10)
   fails(() => run(s0, a, 'post.add', { text: 'x', ask: 'hello' }), 400)
   const r = ask([' כן ', 'לא', ''])
   assert.equal(r.push[0]!.title, 'שאלה מהממ״ש')
@@ -483,6 +484,38 @@ test('a question: everyone sees how many, only who runs it sees who', () => {
   for (const id of [a, b, c]) assert.deepEqual(view(s, id, NOW).posts[0]!.counts, [1, 1])
   assert.ok(!('got' in view(s, b, NOW).posts[0]!))
   assert.deepEqual(view(s, a, NOW).posts[0]!.got, { [b]: 0, [c]: 1 })
+})
+
+test('a poll: one answer, unless its writer lets them choose several', () => {
+  const { s: s0, admin, a, b, c } = team()
+  const ask = (rest: object) => run(s0, a, 'post.add', { text: 'מתי ניפגש?', ask: 'choose', options: ['היום בערב', 'מחר בצהריים', 'מחר בערב'], ...rest })
+  const one = ask({ many: 'yes' }) // only a plain yes opens it to several
+  assert.equal(one.push[0]!.title, 'סקר מהממ״ש')
+  assert.equal(one.state.posts[0]!.many, undefined)
+  fails(() => run(one.state, b, 'post.answer', { id: one.id, choice: [0, 1] }), 400)
+  assert.deepEqual(view(run(one.state, b, 'post.answer', { id: one.id, choice: 2 }).state, c, NOW).posts[0]!.counts, [0, 0, 1])
+
+  const r = ask({ many: true, until: '11:00' })
+  const seen = (s: State, me: string) => view(s, me, NOW).posts[0]!
+  const go = (s: State, me: string, choice: unknown) => run(s, me, 'post.answer', { id: r.id, choice })
+  for (const bad of [[0, 3], [-1], ['0'], [null], [0.5], 3, 'x', undefined]) fails(() => go(r.state, b, bad), 400)
+  let s = go(r.state, b, [2, 0, 2]).state
+  assert.deepEqual([seen(s, b).picks, seen(s, b).mine, seen(s, b).waits], [[0, 2], 0, false])
+  s = go(s, c, [2]).state
+  for (const id of [a, b, c]) assert.deepEqual([seen(s, id).counts, seen(s, id).voted], [[1, 0, 2], 2], 'people, not presses')
+  assert.deepEqual([seen(s, a).all, seen(s, a).got, seen(s, a).missing], [{ [b]: [0, 2], [c]: [2] }, { [b]: 0, [c]: 2 }, [admin]])
+  assert.ok(!('all' in seen(s, b)) && !('got' in seen(s, b)) && !JSON.stringify(view(s, c, NOW)).includes('"all"'), 'no names')
+  // Without any of them it waits again.
+  const none = go(s, b, []).state
+  assert.deepEqual([seen(none, b).waits, seen(none, b).picks, seen(none, b).counts, seen(none, a).all], [true, undefined, [0, 0, 1], { [c]: [2] }])
+  assert.deepEqual(seen(go(s, b, null).state, a).all, { [c]: [2] })
+  // The app as it was before sends one number, and that is the answer.
+  assert.deepEqual([seen(go(s, b, 1).state, b).picks, seen(go(s, b, 1).state, b).counts], [[1], [0, 1, 1]])
+  // The writer hears that everyone has answered once, however often a choice is changed after that.
+  const last = go(s, admin, [1])
+  assert.deepEqual(last.push.map((p) => [p.title, p.to]), [['כולם ענו', [a]]])
+  assert.equal(go(last.state, admin, [1, 2]).push.length, 0)
+  assert.deepEqual(seen(run(last.state, admin, 'member.remove', { id: b }).state, a).all, { [c]: [2], [admin]: [1] })
 })
 
 test('a count: who counts is there, others can be marked, and it is forgotten with its day', () => {

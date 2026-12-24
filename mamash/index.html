@@ -24,10 +24,15 @@
       const dark = matchMedia('(prefers-color-scheme: dark)')
       const theme = () => { document.documentElement.dataset.theme = dark.matches ? 'dark' : 'light' }
       theme(); dark.addEventListener('change', theme)
+      // The page of an icon, and how tall its screen is (see `--full` in the styles).
+      if (navigator.standalone) {
+        document.documentElement.dataset.icon = ''
+        document.documentElement.style.setProperty('--tall', /iPhone/.test(navigator.userAgent) ? `${screen.height}px` : '100vh')
+      }
       if (/iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) document.querySelector('link[rel=manifest]')?.setAttribute('href', './manifest-ios.webmanifest')
     </script>
-    <script type="module" crossorigin src="./assets/index-D-MtbemC.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-GBwEPcmD.css">
+    <script type="module" crossorigin src="./assets/index-u3vMmCE3.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CrUhbemu.css">
   </head>
   <body>
     <div id="root"></div>

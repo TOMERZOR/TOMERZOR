@@ -357,10 +357,9 @@ export function useLevel() {
     }
     // Once the keyboard has gone all the way down.
     const later = () => { clearTimeout(timer); timer = window.setTimeout(look, 400) }
-    document.addEventListener('focusout', later)
-    view?.addEventListener('resize', later)
-    view?.addEventListener('scroll', later)
-    return () => { clearTimeout(timer); document.removeEventListener('focusout', later); view?.removeEventListener('resize', later); view?.removeEventListener('scroll', later) }
+    const heard = [[document, 'focusout'], [window, 'scroll'], [view, 'resize'], [view, 'scroll']] as const
+    for (const [from, type] of heard) from?.addEventListener(type, later)
+    return () => { clearTimeout(timer); for (const [from, type] of heard) from?.removeEventListener(type, later) }
   }, [])
 }
 
@@ -369,9 +368,11 @@ export function useFound(focus: string | null) {
   useLayoutEffect(() => {
     if (!focus) return
     const id = setTimeout(() => {
-      const row = document.querySelector<HTMLElement>(`[data-row="${CSS.escape(focus)}"]`)
-      if (!row) return
-      row.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' })
+      const row = document.querySelector<HTMLElement>(`[data-row="${CSS.escape(focus)}"]`), box = page()
+      if (!row || !box) return
+      // To the middle of the page. (`scrollIntoView` would move the screen around it as well.)
+      const at = row.getBoundingClientRect(), around = box.getBoundingClientRect()
+      box.scrollTo({ top: box.scrollTop + at.top - around.top + (at.height - around.height) / 2, behavior: calm() ? 'auto' : 'smooth' })
       row.classList.remove('found'); void row.offsetWidth; row.classList.add('found')
     }, 60)
     return () => clearTimeout(id)

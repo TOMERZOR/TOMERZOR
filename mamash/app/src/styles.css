@@ -29,6 +29,11 @@
 :root {
   color-scheme: light;
   --top: env(safe-area-inset-top, 0px);
+  /*
+   * The screen from edge to edge. For the page of an icon an iPhone counts `100%` without the clock's strip, and as long
+   * as the document is no taller than that it cuts the page there, that much above the bottom of the screen.
+   */
+  --full: min(var(--tall, 100%), calc(100% + var(--top)));
   --bg: #ece8e3;
   --panel: #fbf9f6;
   --ink: #141713;
@@ -109,11 +114,15 @@
  * counting on the keyboard after it had closed carried the bar and the clock's edge up with it, to the middle of the list.
  * Only the page has the bounce at its ends: the screen around it stays.
  */
-.shell { position: fixed; inset: 0; overflow: hidden; overflow: clip; }
+:root { min-height: var(--full); }
+.shell { position: fixed; isolation: isolate; inset: 0 0 auto; height: var(--full); overflow: hidden; overflow: clip; }
+/* An iPhone draws a document to its end, and what is fixed only as far as it takes the window to go. */
+[data-icon] .shell { position: absolute; }
 .page { height: 100%; overflow: hidden auto; overscroll-behavior: contain; }
 :root:has(.shell) { overscroll-behavior: none; }
 /* (As tall as the screen and no more: nothing to scroll. The glass paints nothing of what is in a box without a size.) */
-:root:has(.shell), :root:has(.shell) :is(body, #root) { height: 100%; min-height: 0; }
+:root:has(.shell) { height: var(--full); }
+:root:has(.shell) :is(body, #root) { height: 100%; min-height: 0; }
 
 /* Behind the iPhone's white clock. The page's own corners are round against it. */
 .clock { position: absolute; z-index: 40; inset: 0 0 auto; height: var(--top); background: var(--clock); pointer-events: none; }

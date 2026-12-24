@@ -12,6 +12,7 @@
 - **הרשמה בקישור**: הממ״ש שולח קישור אחד לקבוצה, וכל אחד נרשם עם שם, טלפון והנע״ת שלו. לכל אדם נע״ת אחד לכל היותר. הקישור נסגר אחרי שבוע, או בלחיצה.
 - **נע״תים**: לכל נע״ת מקום משלו עם טבלאות מעקב לאורך שבועות הקורס, משימות ועדכונים. כל טבלה יוצאת לקובץ אקסל בלחיצה: גיליון לכל מדד, עם כותרת, ממוצעים ושיפור.
 - **התראות לטלפון** על עדכון, שינוי בלוז ומשימה חדשה. באייפון הן עובדות רק אחרי הוספה למסך הבית (iOS 16.4 ומעלה). בפתיחה הראשונה מהאייקון האפליקציה מציעה להפעיל אותן. הממ״ש רואה למי עוד אין התראות.
+- **פתיחה**: האייקון מצייר את עצמו, סמל הצוות נפתח מעל השם ועף למקום שלו בראש האפליקציה. מי שהיה באפליקציה לפני כמה דקות מקבל אותה קצרה, ולחיצה מזרזת אותה.
 
 ## הצוותים
 
@@ -34,6 +35,7 @@
 | `app/` | React 19, Vite, Tailwind 4 and [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) (MIT, copied unchanged into `app/src/components/liquid-glass`) |
 | `app/logo.mjs` | Draws team 5's emblem and the app's own icon, in every team's colour. The font is Rubik (SIL OFL, `rubik-OFL.txt`) |
 | `app/src/teams.css`, `app/src/which.ts` | The other teams' colours, and whose page this is (`<html data-team>`; without it, team 5's) |
+| `app/index.html`, `app/src/opening.css`, `app/src/opening.ts` | The opening: its parts and how they move, how it looks at rest, and how it gives way to the app. It is on the page itself, so it plays before the app's code is there. It has the emblem and the icon of `logo.mjs` in parts: change them together |
 | `app/src/excel.ts` | Writes a tracking table as an `.xlsx` file, without a library. It holds the teams' colours for paper: change them together with `teams.css` |
 | `shared/core.ts` | Every rule: who may do what, what each person may see, who is notified. Used by the server and by the demo |
 | `server/` | A Cloudflare Worker with one SQLite Durable Object for every team, a WebSocket for live updates and Web Push |

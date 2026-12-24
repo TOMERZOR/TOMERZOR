@@ -9,8 +9,8 @@ const QUIET = 10_000 // this long without a touch
 /** What someone has begun to write and would lose. While there is any, the app waits. */
 export const unsaved = new Set<string>()
 
-/** A pane or a menu is open, or a field is being written in. */
-export const busy = () => !!document.querySelector('.sheet, [data-leaving], [data-glass-popup][data-open]') || !!document.activeElement?.matches('input, textarea, select')
+/** A pane or a menu is open, a field is being written in, or the app is only just opening. */
+export const busy = () => !!document.querySelector('#opening, .sheet, [data-leaving], [data-glass-popup][data-open]') || !!document.activeElement?.matches('input, textarea, select')
 
 let touched = Date.now()
 const quiet = () => {

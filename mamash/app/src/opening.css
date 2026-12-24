@@ -1,0 +1,73 @@
+/*
+ * The opening: what it looks like once everything is in its place. (What there is, and the moves that bring it there, are in
+ * index.html; opening.ts is the way out.) Only places and fading change: a phone does those by itself, also while the app
+ * starts underneath.
+ */
+#opening { position: fixed; z-index: 2147483000; inset: 0 0 auto; height: var(--full); overflow: hidden; overflow: clip; touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+#opening:not([data-pace]) { visibility: hidden; }
+/* (As the app's own frame: see `.shell`.) */
+[data-icon] #opening { position: absolute; }
+[data-icon]:has(.shell) #opening { top: 1px; }
+
+.op-page { position: absolute; inset: 0; background: var(--bg); }
+.op-middle { position: absolute; inset: var(--top) 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 24px 9vh; text-align: center; }
+.op-emblem { position: relative; width: min(74vw, 300px); aspect-ratio: 1013 / 308; }
+[data-team] .op-emblem { aspect-ratio: auto; height: 124px; }
+.op-breath, .op-sway, .op-breath > *, .op-tile svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#opening svg { overflow: visible; }
+/* (The window and the words in it are of one width: they go opposite ways, and the words stand still.) */
+.op-word { overflow: hidden; margin-top: 14px; font-size: 42px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; }
+.op-word span { display: block; padding: 0.12em 0.1em 0.16em; }
+.op-team { font-size: 17px; font-weight: 600; color: var(--soft); }
+
+/* The emblem's parts. A thin light line goes around each on the dark page, as around the emblem everywhere. */
+.op-rim { fill: none; stroke: none; stroke-width: 18; stroke-linejoin: round; }
+[data-theme='dark'] .op-rim { stroke: #ece8e3; }
+.op-letter .op-rim { stroke-width: 9; }
+.op-wing-l { transform-origin: 41% 56%; }
+.op-wing-r { transform-origin: 59% 56%; }
+.op-body { transform-origin: 50% 54%; }
+.op-eye, .op-iris { transform-origin: 50% 46.8%; }
+.op-l1 { transform-origin: 40.6% 23.4%; }
+.op-r1 { transform-origin: 58.7% 22.7%; }
+.op-l2 { transform-origin: 37.9% 14.3%; }
+.op-r2 { transform-origin: 60.9% 13%; }
+.op-inner path { fill: none; stroke: var(--on-brand); }
+.op-number path { fill: var(--on-brand); }
+.op-from { stop-color: var(--paint-2); }
+.op-to { stop-color: var(--paint-3); }
+.op-picture { object-fit: contain; }
+[data-picture] > :not(.op-picture) { visibility: hidden; }
+
+/* The app's icon, and under it who made the app. */
+/* (It is as large as it starts, and rests small: so it is sharp all along.) */
+.op-at { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); width: 120px; height: 120px; margin-left: -60px; transform: scale(0.4333); }
+.op-tile { position: absolute; inset: 0; border-radius: 30px; color: var(--icon-ink); background: linear-gradient(142.6deg, var(--icon-1) 5%, var(--icon-2) 95%); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 23px 64px rgb(0 0 0 / 0.18); }
+@supports (corner-shape: squircle) { .op-tile { corner-shape: squircle; border-radius: 30%; } }
+.op-arm { transform-origin: 22.7% 53.5%; }
+.op-feather, .op-sway { transform-origin: 39.8% 72.3%; }
+.op-credit { position: absolute; inset-inline: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); text-align: center; font-size: 12px; line-height: 16px; }
+.op-credit span { opacity: 0.45; }
+
+/* Until the app is ready the emblem breathes, and the feather sways a little. */
+.op-breath { animation: op-breath 2.6s ease-in-out var(--opening) infinite alternate; }
+.op-sway { animation: op-sway 2.8s ease-in-out var(--opening) infinite; }
+@keyframes op-breath { to { transform: scale(1.02); } }
+@keyframes op-sway { 25% { transform: rotate(5deg); } 75% { transform: rotate(-4deg); } }
+
+@media (min-width: 1024px) {
+  .op-emblem { width: 340px; }
+  [data-team] .op-emblem { height: 140px; }
+  .op-word { font-size: 48px; }
+}
+/* A phone on its side. */
+@media (max-height: 430px) {
+  .op-middle { padding-bottom: 104px; }
+  .op-emblem { width: 210px; }
+  [data-team] .op-emblem { height: 76px; }
+  .op-word { margin-top: 4px; font-size: 32px; }
+  .op-team { font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .op-breath, .op-sway { animation: none; }
+}

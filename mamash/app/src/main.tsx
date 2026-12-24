@@ -16,6 +16,7 @@ import { Schedule } from './schedule'
 import { CourseFields, Settings } from './settings'
 import { keepFresh, keepPlace, lastPlace, unsaved } from './fresh'
 import { InGlass, Swap } from './motion'
+import { opened } from './opening'
 import { Tasks } from './tasks'
 import { forget, messageOf, TeamProvider, TOKEN, useClock, useTeam } from './team'
 import { ago, Chip, Confirms, dayName, Doings, Icon, Input, Logo, nearTop, toTop, useDoing, useLevel, type Badge } from './ui'
@@ -85,6 +86,7 @@ function App({ onLeave }: { onLeave: () => void }) {
   const { date: today } = useClock()
   const [place, setPlace] = useState<Place>(() => ({ tab: 'schedule', naat: null, day: clock(Date.now()).date, filter: 'all', focus: null, n: 0, ...placeOf(new URLSearchParams(location.search).get('go'), clock(Date.now()).date), ...lastPlace<Place>() }))
   useEffect(() => keepPlace(place), [place])
+  useEffect(opened, [])
   useLevel()
   // How far down the person was when the app changed over to a new version. What stood above comes in again a moment
   // later (the word about notifications), and until then the phone does not make up for it by itself.
@@ -203,8 +205,9 @@ function App({ onLeave }: { onLeave: () => void }) {
 const hashOf = (key: string) => new URLSearchParams(location.hash.slice(1)).get(key)
 const stored = () => { try { return localStorage.getItem(TOKEN) } catch { return null } }
 
-/** `badge`: the team's name and emblem, as far as they are known here. */
-function Gate({ title, body, badge = { name: NAME }, children }: { title: string; body: string; badge?: Badge; children?: React.ReactNode }) {
+/** `badge`: the team's name and emblem, as far as they are known here. `soon`: what comes next is on its way, and the opening stays over this until then. */
+function Gate({ title, body, badge = { name: NAME }, soon, children }: { title: string; body: string; badge?: Badge; soon?: boolean; children?: React.ReactNode }) {
+  useEffect(() => { if (!soon) opened() }, [soon])
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5 pt-[calc(var(--top)+40px)] pb-10">
       <Rays />
@@ -271,7 +274,7 @@ function Join({ joinKey, onToken, onClosed }: { joinKey: string; onToken: (token
   useEffect(() => { void look() }, [look])
   if (!free) {
     return (
-      <Gate title="הרשמה לצוות" body={problem || 'רגע…'}>
+      <Gate title="הרשמה לצוות" body={problem || 'רגע…'} soon={!problem}>
         {problem && <Again run={look} />}
       </Gate>
     )
@@ -349,7 +352,7 @@ function Root() {
   if (!api) return <Enter message={message} onToken={enter} />
   return (
     <TeamProvider key={token} api={api} onRefused={refused} waiting={(online, retry) => (
-      <Gate title="ממ״ש קל" body={online ? 'טוען את הלוז של הצוות…' : 'אין חיבור לשרת. בדקו את האינטרנט.'}>
+      <Gate title="ממ״ש קל" body={online ? 'טוען את הלוז של הצוות…' : 'אין חיבור לשרת. בדקו את האינטרנט.'} soon={online}>
         {!online && <Again run={retry} />}
       </Gate>
     )}>
@@ -358,11 +361,14 @@ function Root() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(
+const start = () => createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <Root />
     {/* No gather: it redraws the page as a bent picture, and there Hebrew lines with numbers come out scrambled. */}
     <GlassToaster gather={false} tint={0.88} blur={18} optics={{ frostMix: 1 }} side="top" align="center" title="התראות" labels={{ less: 'סגירה', clear: 'ניקוי' }} />
   </StrictMode>,
 )
+// The opening is on the screen first, and the app starts underneath it.
+if (document.getElementById('opening')) requestAnimationFrame(() => setTimeout(start))
+else start()
 if (import.meta.env.PROD && !DEMO) keepFresh()

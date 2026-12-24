@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import './teams.css';
+@import './opening.css';
 
 /* Rubik (SIL Open Font License) travels with the app: the same letters on every phone, and offline. */
 @font-face {
@@ -59,6 +60,10 @@
   --ray: #2a8f41;
   --clock: #12351f;
   --edge: #111411;
+  /* The app's own icon, as logo.mjs draws it. */
+  --icon-1: #43c46b;
+  --icon-2: #0b6b32;
+  --icon-ink: #fff;
   --focus: var(--green);
   --glass-surface: var(--panel);
 }

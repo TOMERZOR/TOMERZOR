@@ -8,7 +8,8 @@ import { addDays, naatName, type Id, type NaatKey } from '../../shared/core.ts'
 import { emblemUrl } from './api'
 import { busy } from './fresh'
 import { calm, EASE, Grows, landOn, Leaves, ring, Swap, Tick, wait } from './motion'
-import { NUMBERS } from './numbers'
+import { INNER, NUMBERS, SHIELD } from './numbers'
+import { cleared } from './opening'
 import { messageOf, useTeam } from './team'
 import { colour, FIRST, NAME, NUMBER } from './which'
 import logo from '../public/logo.svg?raw'
@@ -35,14 +36,13 @@ export function Logo({ className, badge }: { className: string; badge?: Badge })
   if (emblem && emblem !== lost) return <img src={emblemUrl(emblem)} alt={`הסמל של ${name}`} crossOrigin="anonymous" decoding="async" draggable={false} onError={() => setLost(emblem)} className={`emblem object-contain ${className}`} />
   return <Shield label={`הסמל של ${name}`} className={className} />
 }
-const SHIELD = 'M146 9L284 51V153C284 223 228 273 146 301C64 273 8 223 8 153V51Z'
 function Shield({ label, className }: { label: string; className: string }) {
   const id = useId(), from = useColour('paint-2'), to = useColour('paint-3'), ink = useColour('on-brand')
   return (
     <svg role="img" aria-label={label} viewBox="0 0 292 310" className={`emblem ${className}`}>
       <defs><linearGradient id={id} x2="0" y2="1"><stop stopColor={from} /><stop offset="1" stopColor={to} /></linearGradient></defs>
       <path d={SHIELD} fill={`url(#${id})`} stroke="#111411" strokeWidth="13" strokeLinejoin="round" />
-      <path d="M146 37L258 71V153C258 207 212 247 146 272C80 247 34 207 34 153V71Z" fill="none" stroke={ink} strokeOpacity=".5" strokeWidth="7" strokeLinejoin="round" />
+      <path d={INNER} fill="none" stroke={ink} strokeOpacity=".5" strokeWidth="7" strokeLinejoin="round" />
       <path d={NUMBERS[NUMBER]} fill={ink} />
     </svg>
   )
@@ -467,14 +467,17 @@ export function useLevel() {
 export function useFound(focus: string | null) {
   useLayoutEffect(() => {
     if (!focus) return
-    const id = setTimeout(() => {
+    let id = 0
+    const look = () => {
       const row = document.querySelector<HTMLElement>(`[data-row="${CSS.escape(focus)}"]`), box = page()
       if (!row || !box) return
       // To the middle of the page. (`scrollIntoView` would move the screen around it as well.)
       const at = row.getBoundingClientRect(), around = box.getBoundingClientRect()
       box.scrollTo({ top: box.scrollTop + at.top - around.top + (at.height - around.height) / 2, behavior: calm() ? 'auto' : 'smooth' })
       row.classList.remove('found'); void row.offsetWidth; row.classList.add('found')
-    }, 60)
-    return () => clearTimeout(id)
+    }
+    let here = true
+    void cleared.then(() => { if (here) id = window.setTimeout(look, 60) })
+    return () => { here = false; clearTimeout(id) }
   }, [focus])
 }

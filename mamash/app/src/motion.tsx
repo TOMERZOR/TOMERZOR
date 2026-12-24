@@ -184,7 +184,7 @@ function placeOf(el: HTMLElement) {
   const now = page.getBoundingClientRect(), then = around.getBoundingClientRect(), k = now.width / page.offsetWidth
   return { left: then.left + page.offsetLeft + (at.left - now.left) / k, top: then.top + page.offsetTop + (at.top - now.top) / k, width: at.width / k, height: at.height / k }
 }
-const hide = (el: HTMLElement) => el.animate({ opacity: [0, 0] }, { duration: 1e9, fill: 'both' })
+export const hide = (el: HTMLElement) => el.animate({ opacity: [0, 0] }, { duration: 1e9, fill: 'both' })
 
 const glassOf = (el: Element) => el.querySelector<HTMLElement>(':scope > canvas')
 /** One of the two things in the box, at its own size, hung from the middle of the box's top. The glass of a pane or a menu is always as large as the box. */

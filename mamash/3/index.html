@@ -35,10 +35,104 @@
       }
       if (/iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) document.querySelector('link[rel=manifest]')?.setAttribute('href', './manifest-ios.webmanifest')
     </script>
-    <script type="module" crossorigin src="../assets/index-DSev5a6_.js"></script>
-    <link rel="stylesheet" crossorigin href="../assets/index-vQMiy0xZ.css">
+    <script type="module" crossorigin src="../assets/index-CJAfWqsA.js"></script>
+    <link rel="stylesheet" crossorigin href="../assets/index-BQrzmyMM.css">
   </head>
   <body>
     <div id="root"></div>
+    <!--
+      The opening. The app's icon draws itself in the middle, glides down and stays there as the sign that something is still
+      loading, while the team's emblem opens over the name. It is on the page itself, so it plays from the first paint, before
+      the app's code is here; src/opening.ts lets the app take over. Another team's emblem and name are put in by the build
+      (vite.config.ts). What everything looks like once it is in its place is in src/opening.css.
+    -->
+    <div id="opening" aria-hidden="true" data-glass-skip>
+      <div class="op-page"><div class="clock"></div></div>
+      <div class="op-middle">
+        <div class="op-emblem"><div class="op-breath">
+          <!--emblem-->
+          <svg class="op-body" viewBox="0 0 292 310"><defs><linearGradient id="op-paint" x2="0" y2="1"><stop class="op-from" /><stop class="op-to" offset="1" /></linearGradient></defs><path class="op-rim" d="M146 9L284 51V153C284 223 228 273 146 301C64 273 8 223 8 153V51Z" /><path d="M146 9L284 51V153C284 223 228 273 146 301C64 273 8 223 8 153V51Z" fill="url(#op-paint)" stroke="#111411" stroke-width="13" stroke-linejoin="round" /></svg>
+          <svg class="op-inner" viewBox="0 0 292 310"><path d="M146 37L258 71V153C258 207 212 247 146 272C80 247 34 207 34 153V71Z" stroke-opacity=".5" stroke-width="7" stroke-linejoin="round" /></svg>
+          <svg class="op-number" viewBox="0 0 292 310"><path d="M145.8 222.9Q130.3 222.9 119.4 219.2Q108.5 215.5 101.8 209.8Q95 204 91.8 197.6Q88.6 191.1 88.4 185.5Q88.4 183.8 89.6 182.6Q90.8 181.5 92.5 181.5H123.3Q125.7 181.5 127 182.3Q128.2 183.1 129.4 184.7Q130.7 187 132.9 188.5Q135.1 190.1 138.3 190.8Q141.6 191.4 146 191.4Q154 191.4 158 187.8Q162.1 184.2 162.1 178.3Q162.1 172.2 158.1 169.5Q154 166.8 146.3 166.8H124.4Q122.4 166.8 121 165.4Q119.5 164 119.5 162V149.2Q119.5 146.7 120.6 144.9Q121.7 143.1 122.9 142.3L151.1 122.4H100.8Q98.8 122.4 97.4 120.9Q95.9 119.5 95.9 117.5V95.7Q95.9 93.6 97.4 92.2Q98.8 90.8 100.8 90.8H191.2Q193.2 90.8 194.6 92.2Q196.1 93.6 196.1 95.7V115.4Q196.1 117.7 195.1 119.5Q194.1 121.2 192.8 122.1L167.7 142.5L168.4 143Q178.4 144.8 186.4 149.2Q194.4 153.5 199 161.3Q203.6 169.1 203.6 181Q203.6 193.7 196.1 203.1Q188.6 212.5 175.6 217.7Q162.6 222.9 145.8 222.9Z" /></svg>
+          <!--/emblem-->
+        </div></div>
+        <p class="op-word"><span>ממ״ש קל</span></p>
+        <p class="op-team">צוות 3</p>
+      </div>
+      <div class="op-at"><div class="op-tile">
+        <svg class="op-arm" viewBox="0 0 512 512"><path d="M116 274L204 370" fill="none" stroke="currentColor" stroke-width="50" stroke-linecap="round" /></svg>
+        <div class="op-sway">
+          <svg class="op-feather" viewBox="0 0 512 512">
+            <mask id="op-quill" maskUnits="userSpaceOnUse" x="-200" y="-400" width="400" height="500"><rect x="-200" y="-400" width="400" height="500" fill="#fff" /><g fill="none" stroke="#000" stroke-width="13" stroke-linecap="round"><path d="M-1 -84C-3 -140 -1 -186 9 -250" /><path d="M-1 -104L84 -164M1 -168L-84 -228" /></g></mask>
+            <g transform="translate(204 370) rotate(40)" stroke="currentColor"><path d="M0 0V-22" stroke-width="50" stroke-linecap="round" /><path d="M-25 -4C-78 -84 -76 -204 16 -338C82 -250 90 -104 25 -4Z" fill="currentColor" stroke-width="8" stroke-linejoin="round" mask="url(#op-quill)" /></g>
+          </svg>
+        </div>
+      </div></div>
+      <p class="op-credit"><span>פותח על ידי תומר צורף</span></p>
+    </div>
+    <script>
+      {
+        const el = document.getElementById('opening'), page = document.documentElement, asked = new URLSearchParams(location.search)
+        const saved = (box, key) => { try { return self[box].getItem(`mamash${page.dataset.team ?? ''}.${key}`) } catch { return null } }
+        // The app has just changed over to a new version by itself (src/fresh.ts), and goes on where it was.
+        if (saved('sessionStorage', 'place')) el.remove()
+        else {
+          // Whoever was here a few minutes ago gets it in half the time, and whoever comes for a notification does not wait for it.
+          const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+          const pace = calm || asked.has('go') ? 0 : Date.now() - saved('localStorage', 'opened') < 600_000 ? 0.55 : 1
+          // The team's name and the picture it put up, as this phone knows them from the last time (src/team.tsx).
+          let badge
+          try { badge = asked.has('demo') ? null : JSON.parse(saved('localStorage', 'badge')) } catch { /* the number will do */ }
+          if (badge?.name) el.querySelector('.op-team').textContent = badge.name
+          if (badge?.emblem) {
+            const picture = new Image(), drawn = el.querySelector('.op-breath')
+            // Whichever of the two it is, when it is known only after its turn has come it does not pop up.
+            const known = () => { if ((tile.getAnimations()[0]?.currentTime ?? LONG) > 1200 * pace) drawn.animate({ opacity: [0, 1] }, { duration: 300, easing: 'ease-out' }) }
+            drawn.dataset.picture = ''
+            picture.className = 'op-picture emblem'
+            picture.crossOrigin = 'anonymous'
+            picture.onload = () => { picture.dataset.here = ''; known() }
+            picture.onerror = () => { picture.remove(); delete drawn.dataset.picture; known() }
+            picture.src = badge.emblem
+            drawn.append(picture)
+          }
+          el.dataset.pace = pace
+
+          // Each move: what, from when and for how long, how, and where it comes from. All of them run from the first moment to
+          // the last, and what is not yet its turn stands still in between: so the phone has the whole of it before the app
+          // begins to start underneath, and nothing that keeps the page busy holds it up.
+          const LONG = 2650, soft = 'cubic-bezier(.25,1,.5,1)', glide = 'cubic-bezier(.65,0,.35,1)', spread = 'cubic-bezier(.3,1.08,.5,1)'
+          const middle = el.querySelector('.op-middle'), tile = el.querySelector('.op-at')
+          const up = middle.offsetTop + middle.offsetHeight / 2 - tile.offsetTop - tile.offsetHeight / 2
+          const moves = [
+            ['.op-tile', 80, 600, soft, { opacity: 0, transform: 'scale(.86)' }],
+            ['.op-arm', 260, 380, soft, { opacity: 0, transform: 'scale(.12)' }],
+            ['.op-feather', 440, 760, soft, { opacity: 0, transform: 'rotate(-38deg) scale(.24)' }],
+            ['.op-at', 1050, 900, glide, { transform: `translateY(${up}px) scale(1)` }, { transform: getComputedStyle(tile).transform }],
+            ['.op-body, .op-picture', 1200, 700, soft, { opacity: 0, transform: 'translateY(8px) scale(.82)' }],
+            ['.op-wing-l', 1320, 900, spread, { opacity: 0, transform: 'rotate(-14deg) scale(.25,.75)' }],
+            ['.op-wing-r', 1320, 900, spread, { opacity: 0, transform: 'rotate(14deg) scale(.25,.75)' }],
+            ['.op-eye', 1520, 620, soft, { opacity: 0, transform: 'scale(1,.04)' }],
+            ['.op-iris', 1700, 620, soft, { opacity: 0, transform: 'scale(.3)' }],
+            ['.op-inner', 1420, 700, soft, { opacity: 0, transform: 'scale(.8)' }],
+            ['.op-number', 1540, 720, soft, { opacity: 0, transform: 'translateY(16px)' }],
+            ['.op-l1, .op-r1', 1780, 560, soft, { opacity: 0, transform: 'scale(.3)' }],
+            ['.op-l2, .op-r2', 1880, 560, soft, { opacity: 0, transform: 'scale(.3)' }],
+            // The name is written from the right: a window goes over it, and the words stay where they are.
+            ['.op-word', 1800, 750, 'cubic-bezier(.4,0,.2,1)', { transform: 'translateX(100%)' }],
+            ['.op-word span', 1800, 750, 'cubic-bezier(.4,0,.2,1)', { transform: 'translateX(-100%)' }],
+            ['.op-team', 2000, 650, soft, { opacity: 0, transform: 'translateY(6px)' }],
+            ['.op-credit', 2100, 550, soft, { opacity: 0 }],
+          ]
+          if (pace) for (const [what, from, long, easing, start, there = { opacity: 1, transform: 'none' }] of moves) for (const part of el.querySelectorAll(what)) {
+            const end = Object.fromEntries(Object.keys(start).map((key) => [key, there[key]]))
+            part.animate([start, { ...start, offset: from / LONG, easing }, { ...end, offset: (from + long) / LONG }, end], { duration: LONG * pace, fill: 'backwards' })
+          } else for (const part of el.querySelectorAll('.op-middle, .op-at, .op-credit')) part.animate({ opacity: [0, 1] }, { duration: 240, easing: 'ease-out', fill: 'backwards' })
+          el.style.setProperty('--opening', `${LONG * pace}ms`)
+          // A finger on it says that was enough: what is left goes by quickly.
+          el.addEventListener('pointerdown', () => { el.dataset.enough = ''; for (const move of el.getAnimations({ subtree: true })) if (move.effect.getTiming().iterations === 1) move.updatePlaybackRate(5) })
+        }
+      }
+    </script>
   </body>
 </html>

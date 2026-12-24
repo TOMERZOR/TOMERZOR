@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>מיקרופון</title>
+<meta name="description" content="הטלפון הופך למיקרופון, והרמקול שמחובר אליו משמיע את הקול.">
+<meta name="theme-color" content="#25272b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="מיקרופון">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="state" aria-live="polite">כבוי</h1>
+    <p id="hint" aria-live="polite">מחברים את הרמקול לטלפון בבלוטות׳ ונוגעים במיקרופון</p>
+  </header>
+
+  <div class="mic">
+    <button id="power" type="button" aria-pressed="false" aria-label="הפעלת המיקרופון">
+      <canvas id="grille" aria-hidden="true"></canvas>
+    </button>
+    <div class="collar" aria-hidden="true"></div>
+    <div class="handle" role="group" aria-label="עוצמה">
+      <button id="up" type="button" aria-label="להגביר">+</button>
+      <output id="volume" aria-live="polite">5</output>
+      <button id="down" type="button" aria-label="להנמיך">−</button>
+    </div>
+  </div>
+
+  <label id="inputs" hidden>
+    <span>קולטים מ:</span>
+    <select id="input"></select>
+  </label>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

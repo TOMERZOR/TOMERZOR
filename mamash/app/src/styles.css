@@ -213,6 +213,10 @@ main::after { content: ''; position: absolute; z-index: 10; inset: -20px -16px -
 .fold[data-open='true'] { grid-template-rows: 1fr; opacity: 1; }
 .fold[data-open='true'] > * { visibility: visible; }
 
+/* The bell of the pane that asks for notifications rings, once. */
+.bell { transform-origin: 50% 10%; animation: bell 0.9s 0.5s ease-in-out; }
+@keyframes bell { 15% { rotate: 14deg; } 35% { rotate: -11deg; } 55% { rotate: 7deg; } 75% { rotate: -3deg; } }
+
 .found { animation: found 1.8s ease-out; }
 @keyframes found { 0%, 45% { background-color: var(--tint); } }
 
@@ -229,7 +233,7 @@ main::after { content: ''; position: absolute; z-index: 10; inset: -20px -16px -
 [data-glass-toast] [aria-label='Close']::after { content: ''; position: absolute; inset: -11px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .arrive, .found, .reveal, .fade { animation: none; }
+  .arrive, .found, .reveal, .fade, .bell { animation: none; }
   .fold, .fold > *, .bar, .bar > *, .side, .side > *, .side .tick path, .strike, .page, main::after { transition: none; }
   :root:has(.sheet[data-open]) .page { scale: none; }
 }

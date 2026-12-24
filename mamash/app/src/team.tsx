@@ -26,7 +26,9 @@ export const useTeam = () => useContext(Context)!
 
 const CACHE = 'mamash.view'
 export const SEEN = 'mamash.seen'
-export const forget = () => { try { localStorage.removeItem(CACHE); localStorage.removeItem(SEEN); localStorage.removeItem('mamash.token') } catch { /* private mode */ } }
+/** What this phone was asked about notifications (alerts.tsx): that the icon has asked, and until when nobody asks. */
+export const ASKED = 'mamash.asked', LATER = 'mamash.later'
+export const forget = () => { try { for (const key of [CACHE, SEEN, ASKED, LATER, 'mamash.token']) localStorage.removeItem(key) } catch { /* private mode */ } }
 /** The last view this phone saw, only if it belongs to the same link. */
 const cached = (key: string): View | null => { try { const c = JSON.parse(localStorage.getItem(CACHE) ?? 'null'); return c?.key === key ? c.view : null } catch { return null } }
 

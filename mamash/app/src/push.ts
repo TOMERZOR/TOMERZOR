@@ -16,7 +16,8 @@ export async function current() {
 }
 /** Call from a press: the phone asks for permission only then. */
 export async function turnOn(api: Backend) {
-  if ((await Notification.requestPermission()) !== 'granted') throw new Error('ההתראות חסומות. אפשר לאשר אותן בהגדרות הטלפון, תחת ממ״ש קל')
+  // (In Hebrew, Apple calls that screen of the settings "updates".)
+  if ((await Notification.requestPermission()) !== 'granted') throw new Error(`ההתראות חסומות. אפשר לאשר אותן ${iPhone() ? 'בהגדרות האייפון, במסך "עדכונים"' : 'בהגדרות הטלפון'}, תחת ממ״ש קל`)
   const key = bytes(await api.pushKey())
   const reg = await navigator.serviceWorker.ready
   let sub = await reg.pushManager.getSubscription()

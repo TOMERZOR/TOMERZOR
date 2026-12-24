@@ -6,11 +6,11 @@ import { flushSync } from 'react-dom'
 import { GlassButton } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { addDays, clock, mamashAt, minutesOf, naatName, nextAt, NO_TURN, optionsOf, remindAt, runsPost, timeOf, turnNow, TURNS, type Id, type NaatKey } from '../../shared/core.ts'
+import { AskAlerts, useNudge } from './alerts'
 import { unsaved } from './fresh'
 import { calm, EASE, ring, Side, Swap, Tick, wait } from './motion'
 import { Dot, useNews, type Item } from './news'
 import { Reach, whatsapp } from './people'
-import { can, current, turnOn } from './push'
 import { useClock, useTeam } from './team'
 import { ago, Avatar, Chip, dayName, Do, Empty, Fold, Heading, Icon, Input, NAAT_ICONS, nearTop, Sheet, TextArea, useConfirm, useFound, useGlide } from './ui'
 
@@ -405,6 +405,7 @@ export function Waiting({ onAll, onSettings }: { onAll: () => void; onSettings: 
   }, [answered, at])
   const more = waiting.filter((x) => x.id !== p?.id).length
   return (
+    <>
     <ul ref={list} aria-label="מחכה לך" className="relative">
       {p && <li key={p.id} data-row={p.id} className="pb-5"><div className="panel"><Card p={p} brief /></div></li>}
       {p && more > 0 && (
@@ -412,7 +413,7 @@ export function Waiting({ onAll, onSettings }: { onAll: () => void; onSettings: 
           <button type="button" onClick={onAll} className="press flex min-h-11 w-full items-center justify-center gap-1 rounded-full text-[15px] font-medium text-leaf"><Swap>{more === 1 ? 'ועוד עדכון אחד מחכה לך' : `ועוד ${more} עדכונים מחכים לך`}</Swap><Icon icon={ArrowLeft01Icon} size={18} /></button>
         </li>
       )}
-      {!waiting.length && !p && nudge.need && (
+      {!waiting.length && !p && nudge.need && nudge.need !== 'first' && (
         <li key="nudge" data-row="nudge" className="pb-5">
           <section aria-label="התראות" className="panel p-4">
             <div className="flex items-center gap-3">
@@ -431,29 +432,9 @@ export function Waiting({ onAll, onSettings }: { onAll: () => void; onSettings: 
         </li>
       )}
     </ul>
+    <AskAlerts nudge={nudge} />
+    </>
   )
-}
-
-const LATER = 'mamash.later'
-/** Whether this phone gets notifications. Without them the app cannot take the group's place, so it asks, and asks again after a few days. */
-function useNudge() {
-  const { api } = useTeam()
-  const [need, setNeed] = useState<'on' | 'install' | null>(null)
-  useEffect(() => {
-    if (api.demo) return
-    try { if (Number(localStorage.getItem(LATER)) > Date.now()) return } catch { /* private mode: asks */ }
-    let here = true
-    const able = can()
-    if (able === 'install') setNeed('install')
-    if (able === 'yes') void current().then((sub) => { if (here && !sub) setNeed('on') }, () => {})
-    return () => { here = false }
-  }, [api])
-  return {
-    need,
-    on: () => turnOn(api),
-    done: () => setNeed(null),
-    later: () => { try { localStorage.setItem(LATER, String(Date.now() + 3 * 86_400_000)) } catch { /* asks next time */ } setNeed(null) },
-  }
 }
 
 // ---------- Writing one ----------

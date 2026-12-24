@@ -7,11 +7,12 @@ const QUIET = 10_000 // this long without a touch
 /** What someone has begun to write and would lose. While there is any, the app waits. */
 export const unsaved = new Set<string>()
 
+/** A pane or a menu is open, or a field is being written in. */
+export const busy = () => !!document.querySelector('.sheet, [data-leaving], [data-glass-popup][data-open]') || !!document.activeElement?.matches('input, textarea, select')
+
 let touched = Date.now()
 const quiet = () => {
-  if (Date.now() - touched < QUIET || unsaved.size) return false
-  if (document.querySelector('.sheet, [data-leaving], [data-glass-popup][data-open]')) return false
-  if (document.activeElement?.matches('input, textarea, select')) return false
+  if (Date.now() - touched < QUIET || unsaved.size || busy()) return false
   return ![...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input:not([type=checkbox], [type=radio]), textarea')].some((el) => el.value !== el.defaultValue)
 }
 

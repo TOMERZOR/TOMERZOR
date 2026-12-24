@@ -174,7 +174,7 @@ export function Do({ run, label, done, icon, onDone, className }: { run: () => P
  * shows above the buttons. Once it has worked the button says so (`done`), and the pane goes back to where it came
  * from. `onSaved` runs after that, with the id of what was added.
  */
-type Save = { save?: (data: FormData) => Promise<Id | void>; saveLabel?: string; done?: string; onSaved?: (id?: Id) => void }
+type Save = { save?: (data: FormData) => Promise<Id | void>; saveLabel?: string; closeLabel?: string; done?: string; onSaved?: (id?: Id) => void }
 export function Sheet({ open, onClose, title, description, children, ...form }: Save & { open: boolean; onClose: () => void; title: ReactNode; description?: ReactNode; children?: ReactNode }) {
   const pane = useRef<HTMLHeadingElement>(null)
   return (
@@ -191,7 +191,7 @@ export function Sheet({ open, onClose, title, description, children, ...form }: 
     </>
   )
 }
-function SheetForm({ save, saveLabel = 'שמירה', done = 'נשמר', onSaved, onClose, children }: Save & { onClose: () => void; children?: ReactNode }) {
+function SheetForm({ save, saveLabel = 'שמירה', closeLabel = save ? 'ביטול' : 'סגירה', done = 'נשמר', onSaved, onClose, children }: Save & { onClose: () => void; children?: ReactNode }) {
   const { doing, start } = useDoing()
   const [error, setError] = useState('')
   const here = useRef(true)
@@ -216,7 +216,7 @@ function SheetForm({ save, saveLabel = 'שמירה', done = 'נשמר', onSaved,
       <div className="tidy-scroll -mx-2 min-h-0 overflow-y-auto overscroll-contain px-2 pb-1"><div ref={grow} className="flex flex-col gap-4">{children}</div></div>
       <div role="alert"><Fold open={!!error}><p className="pt-3 text-[14px] font-medium text-alarm">{error}</p></Fold></div>
       <GlassDialogFooter className="px-2 pb-1">
-        <GlassDialogClose>{save ? 'ביטול' : 'סגירה'}</GlassDialogClose>
+        <GlassDialogClose>{closeLabel}</GlassDialogClose>
         {save && <GlassDialogClose type="submit" variant="solid" disabled={doing === 'long'} className="gap-1.5 bg-green! disabled:opacity-60"><Doings doing={doing} label={saveLabel} done={done} /></GlassDialogClose>}
       </GlassDialogFooter>
     </form>

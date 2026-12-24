@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { showPhone, weekOf } from '../../shared/core.ts'
+import { answered } from './alerts'
 import { EditPerson } from './people'
 import { can, current, iPhone, standalone, turnOff, turnOn } from './push'
 import { messageOf, useClock, useTeam } from './team'
@@ -72,7 +73,7 @@ function Notifications() {
   const flip = async (next: boolean) => {
     setBusy(true); setOn(next)
     try {
-      await (next ? turnOn(api) : turnOff(api))
+      await (next ? turnOn(api) : turnOff(api).then(answered)) // (whoever turns them off is not asked at once to turn them on)
     } catch (e) { setOn(!next); toast.error(messageOf(e)) } finally { setBusy(false) }
   }
   return (

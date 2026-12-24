@@ -5,7 +5,7 @@ import { GlassButton, GlassTabs, setGlassTempo } from '@/components/liquid-glass
 import { GlassSearch, type GlassSearchLayer } from '@/components/liquid-glass/glass-search'
 import { followGlass } from '@/components/liquid-glass/glass-layer'
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
-import { addDays, clock, MEDICAL, NAATS, naatName, showPhone, type NaatKey } from '../../shared/core.ts'
+import { addDays, clock, isPoll, MEDICAL, NAATS, naatName, showPhone, type NaatKey } from '../../shared/core.ts'
 import { DEMO, demo, join, joinInfo, pair, Refused, server, setup, type Backend } from './api'
 import { EmblemPicker } from './emblem'
 import { Naats, NaatSpace } from './naats'
@@ -28,9 +28,9 @@ setGlassTempo('quick')
 /**
  * A dark edge behind the clock. An icon's page runs up to the edge of the screen, where the clock is always
  * white, and what is scrolled goes under it. In a browser, on Android and with an older icon the page starts
- * below the clock, and this is not there.
+ * below the clock, and this is not there. (An iPhone mostly keeps a press here to itself: see useLevel.)
  */
-const Clock = () => <div aria-hidden data-glass-skip="" className="clock" />
+const Clock = () => <div aria-hidden data-glass-skip="" onClick={() => toTop(true)} className="clock" />
 
 /** The glass of the top row stays with its fields while they grow and shrink. */
 const follow = (e: SyntheticEvent<HTMLElement>) => followGlass(e.currentTarget)
@@ -111,7 +111,7 @@ function App({ onLeave }: { onLeave: () => void }) {
   useAdded(waiting, (now) => {
     // At the top of these two it shows itself.
     if ((place.tab === 'schedule' || place.tab === 'updates') && nearTop()) return
-    toast.info(now.length > 1 ? `${now.length} עדכונים חדשים` : now[0].ask === 'count' ? 'מצבה' : now[0].one ? 'נפתחה הרשמה לתורים' : `עדכון חדש ${now[0].key ? `מ${naatName(now[0].key)}` : 'לצוות'}`)
+    toast.info(now.length > 1 ? `${now.length} עדכונים חדשים` : now[0].ask === 'count' ? 'מצבה' : now[0].one ? 'נפתחה הרשמה לתורים' : `${isPoll(now[0]) ? 'סקר' : 'עדכון'} חדש ${now[0].key ? `מ${naatName(now[0].key)}` : 'לצוות'}`)
   })
 
   const isDeep = place.tab === 'settings' || place.naat !== null

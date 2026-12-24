@@ -16,17 +16,26 @@ const onTracker = (v: View, key: NaatKey, id: Id, change: (t: Tracker) => Tracke
   ...v, spaces: { ...v.spaces, [key]: { ...v.spaces[key], trackers: v.spaces[key].trackers.flatMap((t) => (t.id === id ? (change(t) ?? []) : t)) } },
 })
 
-/** An update once `who` has answered it, or with null has taken the answer back. */
-function answered(v: View, p: Update, who: Id, choice: number | null): Update {
+/** What this person has chosen in an update: one answer, or several where a poll lets them. */
+export const chosen = (p: Update): number[] => p.picks ?? (p.mine === undefined ? [] : [p.mine])
+/** `one` person's part in a list of everyone's: another in its place, or with undefined none. */
+const put = <T>(all: Record<Id, T>, one: Id, part: T | undefined) => { const next = { ...all }; if (part === undefined) delete next[one]; else next[one] = part; return next }
+
+/** An update once `who` has answered it, or with null (of several, none) has taken the answer back. */
+function answered(v: View, p: Update, who: Id, choice: number | number[] | null): Update {
+  const picks = choice === null ? [] : Array.isArray(choice) ? choice : [choice], first = picks[0], none = !picks.length
   // A turn that is over or someone else's: the server will say so.
-  if (p.one && choice !== null && choice >= 0 && (choice < (p.turn ?? 0) || Object.entries(p.got ?? {}).some(([id, n]) => n === choice && id !== who))) return p
+  if (p.one && first !== undefined && first >= 0 && (first < (p.turn ?? 0) || Object.entries(p.got ?? {}).some(([id, n]) => n === first && id !== who))) return p
   const next: Update = { ...p }
-  if (p.got) { next.got = { ...p.got }; if (choice === null) delete next.got[who]; else next.got[who] = choice }
-  if (p.missing) next.missing = v.members.map((m) => m.id).filter((id) => (id === who ? choice === null && id !== p.by : p.missing!.includes(id)))
+  if (p.got) next.got = put(p.got, who, first)
+  if (p.all) next.all = put(p.all, who, none ? undefined : picks)
+  if (p.missing) next.missing = v.members.map((m) => m.id).filter((id) => (id === who ? none && id !== p.by : p.missing!.includes(id)))
   if (who === v.me) {
-    if (choice === null) delete next.mine; else next.mine = choice
-    if (p.counts) next.counts = p.counts.map((n, i) => n - Number(p.mine === i) + Number(choice === i))
-    next.waits = choice === null && p.by !== v.me && (p.one ? p.day! >= clock(Date.now()).date : Date.now() - p.at < WEEK_MS)
+    const was = chosen(p)
+    if (none) { delete next.mine; delete next.picks } else { next.mine = first; if (p.many) next.picks = picks }
+    if (p.counts) next.counts = p.counts.map((n, i) => n - Number(was.includes(i)) + Number(picks.includes(i)))
+    if (p.voted !== undefined) next.voted = p.voted - Number(was.length > 0) + Number(!none)
+    next.waits = none && p.by !== v.me && (p.one ? p.day! >= clock(Date.now()).date : Date.now() - p.at < WEEK_MS)
   }
   return next
 }

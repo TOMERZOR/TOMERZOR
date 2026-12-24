@@ -1,7 +1,9 @@
-import { Add01Icon, ArrowLeft01Icon, ArrowRight01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { Add01Icon, ArrowLeft01Icon, ArrowRight01Icon, GoogleSheetIcon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState } from 'react'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
+import { toast } from '@/components/liquid-glass/glass-toast'
 import { isTime, NAATS, naatName, runsNaat, showSeconds, soundsLikeTime, toSeconds, weekOf, type NaatKey, type Task, type Tracker } from '../../shared/core.ts'
+import { handOver, tableFile } from './excel'
 import { Swap, useKept } from './motion'
 import { Dot, useNews, withNews } from './news'
 import { TaskForm, TaskList } from './tasks'
@@ -168,6 +170,9 @@ function Table({ t, naat, runs }: { t: Tracker; naat: NaatKey; runs: boolean }) 
     if (timed) return row.length > 1 ? toSeconds(row[row.length - 1]![1]) - toSeconds(row[0]![1]) : null
     return row.length > 1 ? Math.round((row[row.length - 1]![1] - row[0]![1]) * 100) / 100 : null
   }
+  const toExcel = async () => {
+    try { if (await handOver(tableFile(t, naat, v, today, metric.id))) toast.success('הקובץ ירד') } catch { toast.error('הקובץ לא נוצר. נסו שוב') }
+  }
   const name = 'sticky start-0 z-10 bg-panel'
   return (
     <section data-row={t.id} className="panel overflow-hidden" aria-label={t.title}>
@@ -212,6 +217,9 @@ function Table({ t, naat, runs }: { t: Tracker; naat: NaatKey; runs: boolean }) 
             </tr>
           </tbody>
         </table>
+      </div>
+      <div className="border-t border-line px-3 py-1">
+        <button type="button" onClick={() => void toExcel()} className="press flex min-h-12 items-center gap-2 rounded-full px-1 text-[16px] font-medium text-leaf"><Icon icon={GoogleSheetIcon} />ייצוא לאקסל</button>
       </div>
       {runs && (
         <More label="עריכת הטבלה" className="border-t border-line px-3 py-1">

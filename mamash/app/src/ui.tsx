@@ -1,10 +1,12 @@
 import { ArrowDown01Icon, BookOpen01Icon, Compass01Icon, Dumbbell01Icon, LockIcon, PackageOpenIcon, Shield01Icon, Target02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type InputHTMLAttributes, type ReactNode, type RefObject, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { addDays, naatName, type Id, type NaatKey } from '../../shared/core.ts'
 import { emblemUrl } from './api'
+import { busy } from './fresh'
 import { calm, EASE, Grows, landOn, Leaves, ring, Swap, Tick, wait } from './motion'
 import { NUMBERS } from './numbers'
 import { messageOf, useTeam } from './team'
@@ -139,6 +141,16 @@ export function Chip({ on, children, ...rest }: { on: boolean; children: ReactNo
     </button>
   )
 }
+/** The whole row is the switch. */
+export function Toggle({ label, detail, on, set, disabled }: { label: string; detail?: string; on: boolean; set: (on: boolean) => void; disabled?: boolean }) {
+  const colour = useColour('switch')
+  return (
+    <div className="whole-label relative flex min-h-14 items-center justify-between gap-4 py-1.5">
+      <span aria-hidden><span className="block text-[16px] font-medium">{label}</span>{detail && <span className="block text-[14px] text-soft">{detail}</span>}</span>
+      <Switch label={label} checked={on} onChange={set} disabled={disabled} color={colour} />
+    </div>
+  )
+}
 /** Most things are for everyone, so the names wait until they are asked for. */
 export function PeoplePicker({ label, value, onChange }: { label: string; value: Id[]; onChange: (ids: Id[]) => void }) {
   const { v } = useTeam()
@@ -248,7 +260,7 @@ function SheetForm({ save, saveLabel = 'שמירה', closeLabel = save ? 'ביט
   const grow = useGrow()
   return (
     <form onSubmit={submit} className="flex min-h-0 flex-col">
-      <div className="tidy-scroll -mx-2 min-h-0 overflow-y-auto overscroll-contain px-2 pb-1"><div ref={grow} className="flex flex-col gap-4">{children}</div></div>
+      <div className="tidy-scroll -mx-2 min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain px-2 pb-1"><div ref={grow} className="flex flex-col gap-4">{children}</div></div>
       <div role="alert"><Fold open={!!error}><p className="pt-3 text-[14px] font-medium text-alarm">{error}</p></Fold></div>
       <GlassDialogFooter className="px-2 pb-1">
         <GlassDialogClose>{closeLabel}</GlassDialogClose>
@@ -409,20 +421,45 @@ export function toTop(glide = false) {
 /**
  * An iPhone pushes the whole screen up to show a field above its keyboard, and now and then leaves it there after the
  * keyboard has gone. Nothing but that ever moves the screen, so it is put back.
+ *
+ * But for the clock: a press on it takes the document to its top, and knows of nothing that scrolls inside. So on the
+ * page of an icon the document has a hair more than the screen (see `.shell` in the styles) and rests that hair down.
+ * When it goes up with no finger on it and nothing else going on, the clock was pressed, and the page goes to its top.
  */
+const REST = document.documentElement.dataset.icon === undefined ? 0 : 1
 export function useLevel() {
   useEffect(() => {
     const view = window.visualViewport
-    let timer = 0
-    const look = () => {
+    let timer = 0, tries = 0, resting = false, finger = false, lifted = 0, stirred = 0
+    const settle = () => {
       if (document.activeElement?.matches('input, textarea, select') || (view && view.scale > 1.01)) return
-      if (window.scrollY || view?.offsetTop) window.scrollTo(0, 0)
+      if (Math.abs(window.scrollY - REST) < 0.5 && (view?.offsetTop ?? 0) < REST + 0.5) { tries = 0; resting = true; return }
+      // (One that does not let itself be moved just now is asked again after the next touch.)
+      if (tries++ < 3) { window.scrollTo(0, REST); later() }
     }
     // Once the keyboard has gone all the way down.
-    const later = () => { clearTimeout(timer); timer = window.setTimeout(look, 400) }
-    const heard = [[document, 'focusout'], [window, 'scroll'], [view, 'resize'], [view, 'scroll']] as const
-    for (const [from, type] of heard) from?.addEventListener(type, later)
-    return () => { clearTimeout(timer); for (const [from, type] of heard) from?.removeEventListener(type, later) }
+    const later = () => { clearTimeout(timer); timer = window.setTimeout(settle, 400) }
+    const scrolled = () => {
+      if (window.scrollY > REST - 0.5) return later()
+      const now = performance.now()
+      if (resting && !finger && now - lifted > 250 && now - stirred > 1000 && !busy()) toTop(true)
+      resting = false
+      later()
+    }
+    const touched = (e: TouchEvent) => {
+      if (e.type === 'touchstart') { finger ||= !(e.target as Element).closest?.('.clock'); return }
+      if (!e.touches.length) { finger = false; lifted = performance.now(); tries = 0; later() }
+    }
+    // What may move the screen by itself: the keyboard, turning the phone, coming back to the app.
+    const stir = () => { stirred = performance.now(); tries = 0; later() }
+    const heard: [EventTarget | null, string, (e: any) => void][] = [
+      [window, 'scroll', scrolled], [view, 'scroll', later], [view, 'resize', stir], [window, 'resize', stir],
+      [document, 'focusin', stir], [document, 'focusout', stir], [document, 'visibilitychange', stir], [window, 'pageshow', stir],
+      ...['touchstart', 'touchend', 'touchcancel'].map((type) => [document, type, touched] as [EventTarget, string, typeof touched]),
+    ]
+    for (const [from, type, run] of heard) from?.addEventListener(type, run, { passive: true })
+    settle()
+    return () => { clearTimeout(timer); for (const [from, type, run] of heard) from?.removeEventListener(type, run) }
   }, [])
 }
 

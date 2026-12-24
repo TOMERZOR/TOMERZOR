@@ -1,7 +1,7 @@
 // Opens the app without internet and shows the notifications the server sends. Every team's address has one of its
 // own. The build fills in whose it is, the version and the list of files (vite.config.ts).
-const OURS = 'mamash3-', CACHE = OURS + '1c3be9f5c5'
-const FILES = ["./","icon-192.png","../assets/index-z0BCwWQw.js","../assets/runtime-BckELouM.js","../assets/sheet-presentation-Q0WL93ku.js","../assets/index-DTAZ9j6P.css","../assets/rubik-hebrew-wght-normal-BIkpbuMU.woff2","../assets/rubik-latin-wght-normal-CnQIisVs.woff2"]
+const OURS = 'mamash3-', CACHE = OURS + '0f704f3fea'
+const FILES = ["./","icon-192.png","../assets/index-DSev5a6_.js","../assets/runtime-C63g0ox9.js","../assets/sheet-presentation-U_xaNL2H.js","../assets/index-vQMiy0xZ.css","../assets/rubik-hebrew-wght-normal-BIkpbuMU.woff2","../assets/rubik-latin-wght-normal-CnQIisVs.woff2"]
 /** The other teams' addresses lie under the first team's, and are not its pages. */
 const own = (url) => new URL('./', url).href === self.registration.scope
 

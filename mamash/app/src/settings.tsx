@@ -1,5 +1,4 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { showPhone, weekOf } from '../../shared/core.ts'
 import { answered } from './alerts'
@@ -8,20 +7,10 @@ import { Swap } from './motion'
 import { EditPerson } from './people'
 import { can, current, iPhone, standalone, turnOff, turnOn } from './push'
 import { messageOf, useClock, useTeam } from './team'
-import { Avatar, dayMonth, Do, Fold, Heading, Input, Logo, Sheet, Titles, useColour, useConfirm } from './ui'
+import { Avatar, dayMonth, Do, Fold, Heading, Input, Logo, Sheet, Titles, Toggle, useConfirm } from './ui'
 import { FIRST } from './which'
 
 const Card = ({ title, children }: { title: string; children: ReactNode }) => <section className="panel p-5"><h3 className="text-[19px] font-bold">{title}</h3>{children}</section>
-/** The whole row is the switch. */
-function Toggle({ label, detail, on, set, disabled }: { label: string; detail?: string; on: boolean; set: (on: boolean) => void; disabled?: boolean }) {
-  const colour = useColour('switch')
-  return (
-    <div className="whole-label relative flex min-h-14 items-center justify-between gap-4 py-1.5">
-      <span aria-hidden><span className="block text-[16px] font-medium">{label}</span>{detail && <span className="block text-[14px] text-soft">{detail}</span>}</span>
-      <Switch label={label} checked={on} onChange={set} disabled={disabled} color={colour} />
-    </div>
-  )
-}
 
 export function Settings({ onLeave }: { onLeave: () => void }) {
   const { v, api, manager, person, act } = useTeam()

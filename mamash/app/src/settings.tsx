@@ -3,18 +3,22 @@ import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { showPhone, weekOf } from '../../shared/core.ts'
 import { answered } from './alerts'
+import { EmblemPicker } from './emblem'
+import { Swap } from './motion'
 import { EditPerson } from './people'
 import { can, current, iPhone, standalone, turnOff, turnOn } from './push'
 import { messageOf, useClock, useTeam } from './team'
-import { Avatar, dayMonth, Do, Fold, GREEN, Heading, Input, Sheet, Titles, useConfirm } from './ui'
+import { Avatar, dayMonth, Do, Fold, Heading, Input, Logo, Sheet, Titles, useColour, useConfirm } from './ui'
+import { FIRST } from './which'
 
 const Card = ({ title, children }: { title: string; children: ReactNode }) => <section className="panel p-5"><h3 className="text-[19px] font-bold">{title}</h3>{children}</section>
 /** The whole row is the switch. */
 function Toggle({ label, detail, on, set, disabled }: { label: string; detail?: string; on: boolean; set: (on: boolean) => void; disabled?: boolean }) {
+  const colour = useColour('switch')
   return (
     <div className="whole-label relative flex min-h-14 items-center justify-between gap-4 py-1.5">
       <span aria-hidden><span className="block text-[16px] font-medium">{label}</span>{detail && <span className="block text-[14px] text-soft">{detail}</span>}</span>
-      <Switch label={label} checked={on} onChange={set} disabled={disabled} color={GREEN} />
+      <Switch label={label} checked={on} onChange={set} disabled={disabled} color={colour} />
     </div>
   )
 }
@@ -23,7 +27,8 @@ export function Settings({ onLeave }: { onLeave: () => void }) {
   const { v, api, manager, person, act } = useTeam()
   const { date: today } = useClock()
   const me = person(v.me)!
-  const [edit, setEdit] = useState<'me' | 'course' | null>(null)
+  const [edit, setEdit] = useState<'me' | 'team' | 'course' | null>(null)
+  const [edits, setEdits] = useState(0)
   const ask = useConfirm()
   return (
     <div className="flex flex-col gap-5">
@@ -39,6 +44,16 @@ export function Settings({ onLeave }: { onLeave: () => void }) {
       </section>
       <Notifications />
       {!standalone() && !api.demo && <HomeScreen />}
+      {manager && !FIRST && (
+        <section aria-label="הצוות" className="panel flex items-center gap-4 p-5">
+          <Swap id={v.team.emblem ?? ''}><Logo className="size-14" /></Swap>
+          <div className="min-w-0 flex-1">
+            <p key={v.team.name} className="fade text-[19px] leading-tight font-bold break-words">{v.team.name}</p>
+            <p className="text-[15px] text-soft">השם והסמל של הצוות</p>
+          </div>
+          <button type="button" onClick={() => { setEdits((n) => n + 1); setEdit('team') }} className="press min-h-11 rounded-full bg-tint px-4 font-semibold text-leaf">עריכה</button>
+        </section>
+      )}
       {manager && (
         <Card title="הקורס">
           <p className="mt-1 text-[16px]">התחיל ב־{dayMonth(v.team.courseStart)}. עכשיו שבוע {weekOf(v.team, today)} מתוך {v.team.weeks}.</p>
@@ -50,10 +65,26 @@ export function Settings({ onLeave }: { onLeave: () => void }) {
         התנתקות
       </button>
       <EditPerson person={me} open={edit === 'me'} onClose={() => setEdit(null)} />
+      {edits > 0 && <EditTeam key={edits} open={edit === 'team'} onClose={() => setEdit(null)} />}
       <Sheet open={edit === 'course'} onClose={() => setEdit(null)} title="תאריכי הקורס" description="לפי התאריכים האלה נספרים השבועות בטבלאות המעקב." save={(f) => act('team.update', { courseStart: f.get('courseStart'), weeks: Number(f.get('weeks')) })}>
         <CourseFields start={v.team.courseStart} weeks={v.team.weeks} />
       </Sheet>
     </div>
+  )
+}
+/** (The first team's name and emblem are drawn into the app.) */
+function EditTeam({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { v, act } = useTeam()
+  const { courseStart, weeks, name, emblem = null } = v.team
+  const [image, setImage] = useState<string | null>(emblem)
+  return (
+    <Sheet open={open} onClose={onClose} title="השם והסמל" description="ככה הצוות מופיע אצל כולם." save={async (f) => {
+      if (f.get('name') !== name) await act('team.update', { courseStart, weeks, name: f.get('name') })
+      if (image !== emblem) await act('team.emblem', { image })
+    }}>
+      <Input label="שם הצוות" name="name" defaultValue={name} required maxLength={24} />
+      <EmblemPicker value={image} onChange={setImage} />
+    </Sheet>
   )
 }
 export const CourseFields = ({ start, weeks }: { start: string; weeks: number }) => (

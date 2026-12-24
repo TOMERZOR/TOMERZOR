@@ -1,4 +1,5 @@
 // End to end against a running worker: `npx wrangler dev --port 8799 --var SETUP_HASH:<hash of "test-key">`, then `node test/live.mjs`.
+// For another team: `--var SETUP_HASH_3:<the same>`, and API=http://127.0.0.1:8799/t/3.
 import assert from 'node:assert/strict'
 const B = process.env.API ?? 'http://127.0.0.1:8799'
 const call = async (path, { token, body } = {}) => {
@@ -6,13 +7,13 @@ const call = async (path, { token, body } = {}) => {
   return { status: r.status, ...(await r.json()) }
 }
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date())
-assert.equal((await call('/health')).service, 'mamash-api')
+assert.equal((await (await fetch(new URL('/health', B))).json()).service, 'mamash-api')
 assert.equal((await call('/state')).status, 401)
 const who = { name: 'מנהל', phone: '0500000001', courseStart: today, weeks: 14 }
 assert.equal((await call('/setup', { body: { ...who, key: 'wrong' } })).status, 403)
 const admin = (await call('/setup', { body: { ...who, key: 'test-key' } })).token
 assert.ok(admin)
-assert.equal((await call('/setup', { body: { ...who, key: 'test-key' } })).status, 409)
+assert.equal((await call('/setup', { body: { ...who, phone: '0500000009', key: 'test-key' } })).status, 409)
 const act = (token, type, rest) => call('/act', { token, body: { type, ...rest } })
 const bId = (await act(admin, 'member.add', { name: 'בית', phone: '0500000002' })).id
 const b = (await call('/link', { token: admin, body: { id: bId } })).token

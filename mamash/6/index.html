@@ -1,0 +1,44 @@
+<!doctype html>
+<html data-team="6" lang="he" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <title>ממ״ש קל</title>
+    <meta name="description" content="הלוז, המשימות והאנשים של צוות 6" />
+    <meta property="og:title" content="ממ״ש קל · צוות 6" />
+    <meta property="og:description" content="הלוז, המשימות והעדכונים של הצוות, במקום אחד" />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://tomerzor.github.io/TOMERZOR/mamash/6/icon-512.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="robots" content="noindex" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#ece8e3" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#13110b" media="(prefers-color-scheme: dark)" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <!-- The page runs under the clock, up to the edge of the screen. The clock is white there: see Rays. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="ממ״ש קל" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="icon" href="./icon-192.png" type="image/png" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <script>
+      // The theme before the first paint, and iPhone's own manifest: a Home Screen app there starts
+      // with nothing saved, so its icon has to keep the personal link it was added from.
+      const dark = matchMedia('(prefers-color-scheme: dark)')
+      const theme = () => { document.documentElement.dataset.theme = dark.matches ? 'dark' : 'light' }
+      theme(); dark.addEventListener('change', theme)
+      // The page of an icon, and how tall its screen is (see `--full` in the styles).
+      if (navigator.standalone) {
+        document.documentElement.dataset.icon = ''
+        document.documentElement.style.setProperty('--tall', /iPhone/.test(navigator.userAgent) ? `${screen.height}px` : '100vh')
+      }
+      if (/iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) document.querySelector('link[rel=manifest]')?.setAttribute('href', './manifest-ios.webmanifest')
+    </script>
+    <script type="module" crossorigin src="../assets/index-z0BCwWQw.js"></script>
+    <link rel="stylesheet" crossorigin href="../assets/index-DTAZ9j6P.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

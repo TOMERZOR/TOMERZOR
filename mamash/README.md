@@ -1,6 +1,6 @@
 # ממ״ש קל
 
-האפליקציה של צוות 5 בקורס מפקדים: הלוז, המשימות והאנשים במקום אחד, בניהול הממ״ש של השבוע.
+אפליקציה לצוות בקורס מפקדים: הלוז, המשימות והאנשים במקום אחד, בניהול הממ״ש של השבוע. נבנתה לצוות 5, ומתאימה לכל שבעת הצוותים, כל אחד בצבע שלו.
 
 - **לוז**: מה קורה עכשיו וכמה זמן נשאר, ימים קדימה ואחורה, דגשים לכל יום, דחייה של כל ההמשך בלחיצה, העתקת יום, שליחה בווצאפ. שינוי מופיע מיד אצל כולם, וההתראה אומרת מה בדיוק השתנה.
 - **עדכונים**: במקום קבוצת הווצאפ. הממ״ש והנע״תים כותבים פעם אחת, וכל אחד עונה בלחיצה: "קראתי", "ביצעתי", כן או לא, תשובות שהכותב בחר, או "נמצא" במצבה. הכותב והממ״ש רואים מי עוד לא ענה ושולחים תזכורת; האחרים רואים רק מספרים. אפשר לקבוע עד איזו שעה עונים: לפני השעה יוצאת תזכורת לבד, רק למי שחסר, ובשעה עצמה סיכום לכותב. עדכון שכבר נשלח אפשר לערוך. מצבה נמחקת בסוף היום. עדכון שמחכה לתשובה מופיע בראש המסך הראשון.
@@ -12,15 +12,30 @@
 - **נע״תים**: לכל נע״ת מקום משלו עם טבלאות מעקב לאורך שבועות הקורס, משימות ועדכונים.
 - **התראות לטלפון** על עדכון, שינוי בלוז ומשימה חדשה. באייפון הן עובדות רק אחרי הוספה למסך הבית (iOS 16.4 ומעלה). בפתיחה הראשונה מהאייקון האפליקציה מציעה להפעיל אותן. הממ״ש רואה למי עוד אין התראות.
 
+## הצוותים
+
+| צוות | צבע | כתובת | הדגמה עם אנשים מומצאים |
+| --- | --- | --- | --- |
+| 1 | לבן | `…/mamash/1/` | `…/mamash/1/?demo` |
+| 2 | סגול | `…/mamash/2/` | `…/mamash/2/?demo` |
+| 3 | כחול | `…/mamash/3/` | `…/mamash/3/?demo` |
+| 4 | אדום | `…/mamash/4/` | `…/mamash/4/?demo` |
+| 5 | ירוק | `…/mamash/` | `…/mamash/?demo` |
+| 6 | צהוב | `…/mamash/6/` | `…/mamash/6/?demo` |
+| 7 | אפור | `…/mamash/7/` | `…/mamash/7/?demo` |
+
+לכל צוות אייקון, תצוגה מקדימה בווצאפ ומקום נפרד משלו בשרת: שום דבר לא עובר בין הצוותים. צוות חדש מתחיל מקישור הקמה: הממ״ש כותב את שם הצוות, מעלה סמל אם יש (בלי סמל מופיע מגן עם המספר), ושולח לקבוצה קישור אחד להרשמה. את השם והסמל משנים אחר כך בהגדרות.
+
 ## How it is built
 
 | Folder | What |
 | --- | --- |
 | `app/` | React 19, Vite, Tailwind 4 and [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) (MIT, copied unchanged into `app/src/components/liquid-glass`) |
-| `app/logo.mjs` | Draws the team's emblem and the app's own icon. The font is Rubik (SIL OFL, `rubik-OFL.txt`) |
+| `app/logo.mjs` | Draws team 5's emblem and the app's own icon, in every team's colour. The font is Rubik (SIL OFL, `rubik-OFL.txt`) |
+| `app/src/teams.css`, `app/src/which.ts` | The other teams' colours, and whose page this is (`<html data-team>`; without it, team 5's) |
 | `shared/core.ts` | Every rule: who may do what, what each person may see, who is notified. Used by the server and by the demo |
-| `server/` | A Cloudflare Worker with one SQLite Durable Object, a WebSocket for live updates and Web Push |
-| `index.html`, `assets/`, `sw.js`, … | The built app that GitHub Pages serves. Do not edit; run the build |
+| `server/` | A Cloudflare Worker with one SQLite Durable Object for every team, a WebSocket for live updates and Web Push |
+| `index.html`, `1/`…`7/`, `assets/`, `sw.js`, … | The built app that GitHub Pages serves: one app, and for every team a page, a manifest, icons and a service worker of its own. Do not edit; run the build |
 
 This repository is public. Names, phone numbers and the schedule are only on the server; personal links are kept there as hashes.
 
@@ -31,4 +46,6 @@ npm run build                                              # writes the site int
 npm run build:demo                                         # one HTML file with made-up people, no server
 ```
 
-A new team starts once, from the link `…/mamash/#setup=<key>`. `SETUP_HASH` in `server/wrangler.toml` is the SHA-256 (base64url) of that key.
+A team starts once, from the link `…/mamash/<number>/#setup=<key>` (team 5's has no number). `server/wrangler.toml` holds only the SHA-256 (base64url) of each key: `SETUP_HASH_<number>`, and `SETUP_HASH` for team 5. The keys themselves are not in this repository. On the server a team's own requests are under `/t/<number>/`, and each team is a Durable Object of its own.
+
+An address is for good: an icon on a phone opens the address it was added from.

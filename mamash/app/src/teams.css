@@ -1,0 +1,81 @@
+/*
+ * The other teams of the course, each in its own colour. Their pages say whose they are (vite.config.ts); a page that says
+ * nothing is team 5's, and green. The names are the ones in styles.css: `--green` is the colour of what is pressed,
+ * whatever it is. Where it is light (white, yellow), what is written on it is dark, and the phone's white clock stands on
+ * a dark strip. Red's warnings are orange, to be told from its buttons.
+ */
+
+/* 1: white */
+:root[data-team='1'] {
+  --ink: #161816; --soft: #5f605c; --green: #2b2e2b; --leaf: #2b2e2b; --tint: #e8e5df;
+  --switch: #2b2e2b; --paint-1: #dedad3; --paint-2: #f4f2ee; --paint-3: #ffffff; --on-brand: #161816;
+  --ray: #ffffff; --sky: #1c1e1c; --clock: #1c1e1c; --focus: var(--leaf);
+}
+:root[data-team='1'][data-theme='dark'] {
+  --bg: #111211; --panel: #1c1e1c; --ink: #f2f3f0; --soft: #a7aaa5; --green: #f0f1ed;
+  --on: #161816; --leaf: #ffffff; --tint: #333633; --switch: #80857f; --paint-1: #b4b7b1;
+  --paint-2: #dfe1dc; --paint-3: #f7f8f5; --on-brand: #161816; --edge: #ffffff; --ray: #3d403d;
+  --sky: #3d403d; --clock: var(--bg);
+}
+
+/* 2: purple */
+:root[data-team='2'] {
+  --ink: #171519; --soft: #625e67; --green: #8244bb; --leaf: #7035a3; --tint: #eae0f7;
+  --switch: #894ac2; --paint-1: #100d14; --paint-2: #432162; --paint-3: #8244bb; --ray: #9451d2;
+  --clock: #351e4b;
+}
+:root[data-team='2'][data-theme='dark'] {
+  --bg: #121014; --panel: #1e1b21; --ink: #f2f4ef; --soft: #aca7b2; --green: #8849c2;
+  --leaf: #d1a9ff; --tint: #362747; --switch: #894ac2; --paint-1: #100d14; --paint-2: #432162;
+  --paint-3: #8244bb; --edge: #aa62ed; --ray: #5d3483; --clock: var(--bg);
+}
+
+/* 3: blue */
+:root[data-team='3'] {
+  --ink: #14161a; --soft: #5b6169; --green: #2265c4; --leaf: #1455ac; --tint: #d9e6f9;
+  --switch: #286ccc; --paint-1: #0a0f15; --paint-2: #0f3468; --paint-3: #2265c4; --ray: #2c75dc;
+  --clock: #122b4f;
+}
+:root[data-team='3'][data-theme='dark'] {
+  --bg: #0f1115; --panel: #1a1d22; --ink: #f2f4ef; --soft: #a3aab4; --green: #276bcc;
+  --leaf: #95c0ff; --tint: #1d2f4a; --switch: #286ccc; --paint-1: #0a0f15; --paint-2: #0f3468;
+  --paint-3: #2265c4; --edge: #3c89f8; --ray: #1e4a8a; --clock: var(--bg);
+}
+
+/* 4: red */
+:root[data-team='4'] {
+  --ink: #1a1514; --soft: #685d5c; --green: #bb292d; --leaf: #a31921; --tint: #fbddda;
+  --alarm: #8f4700; --news: #ef7d00; --cancel: #8f4700; --switch: #c33033; --paint-1: #150c0b;
+  --paint-2: #631315; --paint-3: #bb292d; --ray: #d33538; --clock: #4c1715;
+}
+:root[data-team='4'][data-theme='dark'] {
+  --bg: #15100f; --panel: #221b1a; --ink: #f2f4ef; --soft: #b4a5a4; --green: #c33033;
+  --leaf: #ffa098; --tint: #49221f; --alarm: #ffb45e; --news: #ff9a2e; --cancel: #8f4700;
+  --switch: #c33033; --paint-1: #150c0b; --paint-2: #631315; --paint-3: #bb292d; --edge: #ef4747;
+  --ray: #842524; --clock: var(--bg);
+}
+
+/* 6: yellow */
+:root[data-team='6'] {
+  --ink: #191610; --soft: #655f4f; --green: #f5c400; --on: #1c1600; --leaf: #735300;
+  --tint: #fbecb0; --switch: #a87c00; --paint-1: #c99600; --paint-2: #eeb800; --paint-3: #ffd429;
+  --on-brand: #1c1600; --ray: #f5c400; --sky: #2c2407; --clock: #2c2407; --focus: var(--leaf);
+}
+:root[data-team='6'][data-theme='dark'] {
+  --bg: #13110b; --panel: #1f1c14; --ink: #f5f3ec; --soft: #b0aa99; --green: #f2c200;
+  --on: #1c1600; --leaf: #ffd84f; --tint: #40350f; --switch: #a87c00; --paint-1: #c29200;
+  --paint-2: #dfab00; --paint-3: #f7c80f; --on-brand: #1c1600; --edge: #ffdf66; --ray: #6b5400;
+  --sky: #6b5400; --clock: var(--bg);
+}
+
+/* 7: gray */
+:root[data-team='7'] {
+  --ink: #13171a; --soft: #596168; --green: #4f5d69; --leaf: #3d4c5a; --tint: #dbe0e5;
+  --switch: #576571; --paint-1: #0b0f12; --paint-2: #2e373e; --paint-3: #606e7a; --ray: #687683;
+  --clock: #222a31;
+}
+:root[data-team='7'][data-theme='dark'] {
+  --bg: #0e1214; --panel: #181d22; --ink: #f2f4ef; --soft: #a1abb3; --green: #606e7a;
+  --leaf: #b7c6d4; --tint: #2d353c; --switch: #657480; --paint-1: #0b0f12; --paint-2: #2e373e;
+  --paint-3: #606e7a; --edge: #8594a1; --ray: #434f59; --clock: var(--bg);
+}

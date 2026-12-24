@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './teams.css';
 
 /* Rubik (SIL Open Font License) travels with the app: the same letters on every phone, and offline. */
 @font-face {
@@ -21,6 +22,9 @@
   --color-soft: var(--soft);
   --color-line: var(--line);
   --color-green: var(--green);
+  --color-on: var(--on);
+  --color-on-brand: var(--on-brand);
+  --color-cancel: var(--cancel);
   --color-leaf: var(--leaf);
   --color-tint: var(--tint);
   --color-alarm: var(--alarm);
@@ -39,14 +43,23 @@
   --ink: #141713;
   --soft: #5d6259;
   --line: rgb(20 23 19 / 0.1);
+  /* The team's colour, on what is pressed, and what is written on it. (The other teams' own are in teams.css.) */
   --green: #1f7f38;
+  --on: #fff;
   --leaf: #1a6e30;
   --tint: #dcebdd;
   --alarm: #b3261e;
   --news: #d92d20;
+  --cancel: #b3261e;
+  --switch: #23843c;
+  --paint-1: #0b120c;
+  --paint-2: #12401c;
+  --paint-3: #1f7f38;
+  --on-brand: #fff;
   --ray: #2a8f41;
   --clock: #12351f;
   --edge: #111411;
+  --focus: var(--green);
   --glass-surface: var(--panel);
 }
 [data-theme='dark'] {
@@ -71,7 +84,7 @@
   body { min-height: 100dvh; color: var(--ink); font-family: var(--font-sans); font-size: 16px; line-height: 1.45; -webkit-font-smoothing: antialiased; overflow-x: clip; }
   button, a, summary, label { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   button { cursor: pointer; }
-  :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   input, textarea, select { font-size: 16px; }
   h1, h2, h3 { text-wrap: balance; }
 }
@@ -86,7 +99,7 @@
   appearance: none;
   text-align: start;
   &::placeholder { color: inherit; opacity: 0.5; }
-  &:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
+  &:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 }
 /* Every plain thing that is pressed gives a little. */
 @utility press {
@@ -95,9 +108,9 @@
 }
 /* The team's own surface: the black-to-green of the painted wings, with their heavy black line. */
 @utility brand {
-  background: linear-gradient(200deg, #0b120c 0%, #12401c 30%, #1f7f38 100%);
+  background: linear-gradient(200deg, var(--paint-1) 0%, var(--paint-2) 30%, var(--paint-3) 100%);
   box-shadow: inset 0 0 0 var(--edge-width, 3px) var(--edge);
-  color: #fff;
+  color: var(--on-brand);
 }
 @utility panel {
   background: var(--panel);
@@ -105,6 +118,8 @@
   border-radius: 24px;
 }
 
+/* A picture a team put up may be all white: on the light page the thinnest shade goes around it. */
+img.emblem { filter: drop-shadow(0 0 0.6px rgb(0 0 0 / 0.55)); }
 /* On the dark page the emblem's black line would sink: a thin light one goes around it. */
 [data-theme='dark'] .emblem { --o: #ece8e3; filter: drop-shadow(1px 0 0 var(--o)) drop-shadow(-1px 0 0 var(--o)) drop-shadow(0 1px 0 var(--o)) drop-shadow(0 -1px 0 var(--o)); }
 [data-theme='dark'] { --edge-width: 2px; }

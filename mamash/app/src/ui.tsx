@@ -1,25 +1,60 @@
 import { ArrowDown01Icon, BookOpen01Icon, Compass01Icon, Dumbbell01Icon, LockIcon, PackageOpenIcon, Shield01Icon, Target02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type InputHTMLAttributes, type ReactNode, type RefObject, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type InputHTMLAttributes, type ReactNode, type RefObject, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { addDays, naatName, type Id, type NaatKey } from '../../shared/core.ts'
+import { emblemUrl } from './api'
 import { calm, EASE, Grows, landOn, Leaves, ring, Swap, Tick, wait } from './motion'
+import { NUMBERS } from './numbers'
 import { messageOf, useTeam } from './team'
+import { colour, FIRST, NAME, NUMBER } from './which'
 import logo from '../public/logo.svg?raw'
 
-export const GREEN = '#23843c'
+const dark = matchMedia('(prefers-color-scheme: dark)')
+const themed = (change: () => void) => { dark.addEventListener('change', change); return () => dark.removeEventListener('change', change) }
+/** One of the team's colours, written out: for a drawing, and for the kit's switches and boxes. */
+export const useColour = (name: string) => useSyncExternalStore(themed, () => colour(name))
 export const Icon = ({ icon, size = 20, className }: { icon: IconSvgElement; size?: number; className?: string }) => <HugeiconsIcon icon={icon} size={size} strokeWidth={1.8} className={`shrink-0 ${className ?? ''}`} aria-hidden />
 export const NAAT_ICONS: Record<NaatKey, IconSvgElement> = { pt: Dumbbell01Icon, nav: Compass01Icon, range: Target02Icon, infosec: LockIcon, education: BookOpen01Icon, safety: Shield01Icon, logistics: PackageOpenIcon }
 
-/** The team's emblem in full, as it is on the door. */
-export const Logo = ({ className }: { className: string }) => <span role="img" aria-label="הסמל של צוות 5" className={`emblem block [&>svg]:size-full ${className}`} dangerouslySetInnerHTML={{ __html: logo }} />
-/** The same emblem as white lines, for the brand surface. */
-export const Mark = ({ className }: { className: string }) => (
-  <svg aria-hidden viewBox="104 50 1013 275" className={className} fill="none" stroke="currentColor" strokeWidth="9" strokeLinejoin="round">
+/** What is known of the team before its own view has come: whoever opens a link is told where they are. */
+export type Badge = { name: string; emblem?: string | null }
+/**
+ * The team's emblem. Team 5's is drawn in full, as it is on its door. Another team has the picture it put up, and without
+ * one a shield with its number.
+ */
+export function Logo({ className, badge }: { className: string; badge?: Badge }) {
+  const own = useTeam()?.v.team
+  const { name, emblem }: Badge = badge ?? own ?? { name: NAME }
+  const [lost, setLost] = useState<string>()
+  if (FIRST) return <span role="img" aria-label="הסמל של צוות 5" className={`emblem block [&>svg]:size-full ${className}`} dangerouslySetInnerHTML={{ __html: logo }} />
+  // (Asked for as any page could: only so may the glass above it draw it.)
+  if (emblem && emblem !== lost) return <img src={emblemUrl(emblem)} alt={`הסמל של ${name}`} crossOrigin="anonymous" decoding="async" draggable={false} onError={() => setLost(emblem)} className={`emblem object-contain ${className}`} />
+  return <Shield label={`הסמל של ${name}`} className={className} />
+}
+const SHIELD = 'M146 9L284 51V153C284 223 228 273 146 301C64 273 8 223 8 153V51Z'
+function Shield({ label, className }: { label: string; className: string }) {
+  const id = useId(), from = useColour('paint-2'), to = useColour('paint-3'), ink = useColour('on-brand')
+  return (
+    <svg role="img" aria-label={label} viewBox="0 0 292 310" className={`emblem ${className}`}>
+      <defs><linearGradient id={id} x2="0" y2="1"><stop stopColor={from} /><stop offset="1" stopColor={to} /></linearGradient></defs>
+      <path d={SHIELD} fill={`url(#${id})`} stroke="#111411" strokeWidth="13" strokeLinejoin="round" />
+      <path d="M146 37L258 71V153C258 207 212 247 146 272C80 247 34 207 34 153V71Z" fill="none" stroke={ink} strokeOpacity=".5" strokeWidth="7" strokeLinejoin="round" />
+      <path d={NUMBERS[NUMBER]} fill={ink} />
+    </svg>
+  )
+}
+/** The same emblem as lines, for the brand surface: large, and only partly on it. */
+export const Mark = () => FIRST ? (
+  <svg aria-hidden viewBox="104 50 1013 275" className="absolute -end-10 -bottom-3 w-72 opacity-[0.17]" fill="none" stroke="currentColor" strokeWidth="9" strokeLinejoin="round">
     {['', 'matrix(-1 0 0 1 1221 0)'].map((t) => <path key={t} transform={t || undefined} d="M116 191C160 146 220 112 290 95C335 85 385 83 424 95C430 128 456 160 487 180C482 212 492 236 504 259C490 278 480 298 472 317C446 297 402 296 374 317C356 286 330 268 288 267C262 265 240 272 221 281C213 236 178 198 116 191Z" />)}
     <path d="M610.5 63L729 134C716 208 676 262 610.5 303C545 262 505 208 492 134ZM523 160C556 110 665 110 698 160C665 210 556 210 523 160Z" />
     <ellipse cx="610.5" cy="160" rx="25" ry="37" />
+  </svg>
+) : (
+  <svg aria-hidden viewBox="-9 -7 310 325" className="absolute -end-3.5 -bottom-13 w-44 opacity-[0.17]" fill="none" stroke="currentColor" strokeWidth="9" strokeLinejoin="round">
+    <path d={SHIELD} /><path strokeWidth="7" d={NUMBERS[NUMBER]} />
   </svg>
 )
 
@@ -62,7 +97,7 @@ export function Titles({ id }: { id: Id }) {
   const list = useGlide<HTMLSpanElement>()
   return (
     <span ref={list} className="relative flex flex-wrap gap-1.5">
-      {v.mamash.id === id && <span data-row="mamash" className="rounded-full bg-green px-2.5 py-0.5 text-[13px] font-semibold text-white">ממ״ש</span>}
+      {v.mamash.id === id && <span data-row="mamash" className="rounded-full bg-green px-2.5 py-0.5 text-[13px] font-semibold text-on">ממ״ש</span>}
       {naatsOf(id).map((key) => <span key={key} data-row={key} className="rounded-full bg-tint px-2.5 py-0.5 text-[13px] font-medium text-leaf">{naatName(key)}</span>)}
     </span>
   )
@@ -99,8 +134,8 @@ export const Select = ({ label, ...rest }: { label: string } & SelectHTMLAttribu
 /** Round choices in a wrapping row. */
 export function Chip({ on, children, ...rest }: { on: boolean; children: ReactNode; onClick: () => void; disabled?: boolean; 'aria-label'?: string; 'aria-expanded'?: boolean; 'data-row'?: string }) {
   return (
-    <button type="button" aria-pressed={on} {...rest} className={`press relative inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-[15px] font-medium whitespace-nowrap disabled:opacity-40 ${on ? 'bg-green text-white' : 'bg-current/8'}`}>
-      {on ? <span className="contents text-white">{children}</span> : children}
+    <button type="button" aria-pressed={on} {...rest} className={`press relative inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-[15px] font-medium whitespace-nowrap disabled:opacity-40 ${on ? 'bg-green text-on' : 'bg-current/8'}`}>
+      {on ? <span className="contents text-on">{children}</span> : children}
     </button>
   )
 }
@@ -217,7 +252,7 @@ function SheetForm({ save, saveLabel = 'שמירה', closeLabel = save ? 'ביט
       <div role="alert"><Fold open={!!error}><p className="pt-3 text-[14px] font-medium text-alarm">{error}</p></Fold></div>
       <GlassDialogFooter className="px-2 pb-1">
         <GlassDialogClose>{closeLabel}</GlassDialogClose>
-        {save && <GlassDialogClose type="submit" variant="solid" disabled={doing === 'long'} className="gap-1.5 bg-green! disabled:opacity-60"><Doings doing={doing} label={saveLabel} done={done} /></GlassDialogClose>}
+        {save && <GlassDialogClose type="submit" variant="solid" disabled={doing === 'long'} className="gap-1.5 bg-green! text-on! disabled:opacity-60"><Doings doing={doing} label={saveLabel} done={done} /></GlassDialogClose>}
       </GlassDialogFooter>
     </form>
   )

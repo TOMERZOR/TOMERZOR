@@ -4,6 +4,7 @@ import { toast } from '@/components/liquid-glass/glass-toast'
 import { clock, isMamash, isManager, NAATS, type Id, type NaatKey, type View } from '../../shared/core.ts'
 import { Offline, OFFLINE, Refused, type Backend } from './api'
 import { guess, type Guess } from './guess'
+import { mine } from './which'
 
 type Team = {
   /** What the screen shows: the server's view, with the presses it has not answered yet. */
@@ -24,11 +25,11 @@ type Team = {
 const Context = createContext<Team | null>(null)
 export const useTeam = () => useContext(Context)!
 
-const CACHE = 'mamash.view'
-export const SEEN = 'mamash.seen'
+const CACHE = mine('view')
+export const SEEN = mine('seen'), TOKEN = mine('token')
 /** What this phone was asked about notifications (alerts.tsx): that the icon has asked, and until when nobody asks. */
-export const ASKED = 'mamash.asked', LATER = 'mamash.later'
-export const forget = () => { try { for (const key of [CACHE, SEEN, ASKED, LATER, 'mamash.token']) localStorage.removeItem(key) } catch { /* private mode */ } }
+export const ASKED = mine('asked'), LATER = mine('later')
+export const forget = () => { try { for (const key of [CACHE, SEEN, ASKED, LATER, TOKEN]) localStorage.removeItem(key) } catch { /* private mode */ } }
 /** The last view this phone saw, only if it belongs to the same link. */
 const cached = (key: string): View | null => { try { const c = JSON.parse(localStorage.getItem(CACHE) ?? 'null'); return c?.key === key ? c.view : null } catch { return null } }
 
@@ -50,7 +51,7 @@ export function TeamProvider({ api, onRefused, waiting, children }: { api: Backe
     if (ticket < order.current.shown) return
     order.current.shown = ticket
     setSure(next); setOnline(true)
-    if (!api.demo) try { localStorage.setItem('mamash.token', api.key); localStorage.setItem(CACHE, JSON.stringify({ key: api.key, view: next })) } catch { /* full or private */ }
+    if (!api.demo) try { localStorage.setItem(TOKEN, api.key); localStorage.setItem(CACHE, JSON.stringify({ key: api.key, view: next })) } catch { /* full or private */ }
   }, [api])
 
   const refresh = useCallback(async () => {

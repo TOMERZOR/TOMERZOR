@@ -69,7 +69,7 @@ export function NaatSpace({ naat, onBack }: { naat: NaatKey; onBack: () => void 
 
       <div className="flex items-center justify-between gap-3">
         <GlassTabs size="lg" aria-label="מה להציג" value={tab} onValueChange={setTab} options={[{ value: 'tables', label: 'מעקב' }, { value: 'tasks', 'aria-label': withNews('משימות', fresh.some((t) => t.naat === naat)), label: <>משימות<Dot silent on={fresh.some((t) => t.naat === naat)} className="-end-2.5 -top-1" /></> }, { value: 'posts', label: 'עדכונים' }]} />
-        {runs && <GlassButton size="lg" material="tinted" className="w-12 bg-green !px-0 text-white" aria-label={add[tab][0]} icon={<Icon icon={Add01Icon} />} onClick={add[tab][1]} />}
+        {runs && <GlassButton size="lg" material="tinted" className="w-12 bg-green !px-0 text-on" aria-label={add[tab][0]} icon={<Icon icon={Add01Icon} />} onClick={add[tab][1]} />}
       </div>
 
       <div key={tab} className="arrive flex flex-col gap-5">

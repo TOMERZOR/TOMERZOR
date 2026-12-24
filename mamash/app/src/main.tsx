@@ -7,18 +7,20 @@ import { followGlass } from '@/components/liquid-glass/glass-layer'
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
 import { addDays, clock, MEDICAL, NAATS, naatName, showPhone, type NaatKey } from '../../shared/core.ts'
 import { DEMO, demo, join, joinInfo, pair, Refused, server, setup, type Backend } from './api'
+import { EmblemPicker } from './emblem'
 import { Naats, NaatSpace } from './naats'
 import { Dot, NewsProvider, useAdded, useNews, withNews } from './news'
 import { People } from './people'
 import { renew } from './push'
 import { Schedule } from './schedule'
 import { CourseFields, Settings } from './settings'
-import { keepFresh, keepPlace, lastPlace } from './fresh'
-import { InGlass } from './motion'
+import { keepFresh, keepPlace, lastPlace, unsaved } from './fresh'
+import { InGlass, Swap } from './motion'
 import { Tasks } from './tasks'
-import { forget, messageOf, TeamProvider, useClock, useTeam } from './team'
-import { ago, Chip, Confirms, dayName, Doings, Icon, Input, Logo, nearTop, toTop, useDoing, useLevel } from './ui'
+import { forget, messageOf, TeamProvider, TOKEN, useClock, useTeam } from './team'
+import { ago, Chip, Confirms, dayName, Doings, Icon, Input, Logo, nearTop, toTop, useDoing, useLevel, type Badge } from './ui'
 import { Updates } from './updates'
+import { FIRST, NAME } from './which'
 import './styles.css'
 
 setGlassTempo('quick')
@@ -33,7 +35,7 @@ const Clock = () => <div aria-hidden data-glass-skip="" className="clock" />
 /** The glass of the top row stays with its fields while they grow and shrink. */
 const follow = (e: SyntheticEvent<HTMLElement>) => followGlass(e.currentTarget)
 
-/** The green rays in the corners of the team's painted door, on the screens where one comes in. */
+/** The rays in the corners of team 5's painted door, in the team's colour, on the screens where one comes in. */
 function Rays() {
   const [under, setUnder] = useState(false)
   const top = useRef<HTMLDivElement>(null)
@@ -47,7 +49,7 @@ function Rays() {
     <>
       <div ref={top} aria-hidden className="absolute top-0 h-(--top)" />
       <svg aria-hidden className="pointer-events-none absolute inset-x-0 top-(--top) -z-10 h-56 w-full overflow-visible" viewBox="0 0 400 220" preserveAspectRatio="none">
-        <path d={under ? 'M0 74 200-38V-900H0Z M400 74 200-38V-900H400Z' : 'M0 22 116 8 0 84Z M400 22 284 8 400 84Z'} fill="var(--ray)" />
+        <path d={under ? 'M0 74 200-38V-900H0Z M400 74 200-38V-900H400Z' : 'M0 22 116 8 0 84Z M400 22 284 8 400 84Z'} fill={under ? 'var(--sky, var(--ray))' : 'var(--ray)'} />
         <path d="M0 108 58 92 0 158Z M400 108 342 92 400 158Z" fill="var(--ray)" opacity=".85" />
       </svg>
     </>
@@ -161,7 +163,8 @@ function App({ onLeave }: { onLeave: () => void }) {
       <header className="relative z-30 pb-5">
         <h1 className="sr-only">ממ״ש קל</h1>
         <div className="bar" onFocus={follow} onBlur={follow} onTransitionRun={follow}>
-          <div className="flex w-[88px] flex-col items-center gap-0.5"><Logo className="h-[27px] w-full" /><span className="text-[14px] leading-none font-bold">צוות 5</span></div>
+          {/* (A long name is written smaller, and in the end cut.) */}
+          <div className="flex w-[88px] flex-col items-center gap-0.5">{FIRST ? <Logo className="h-[27px] w-full" /> : <Swap id={v.team.emblem ?? ''}><Logo className="h-[31px] w-[88px]" /></Swap>}<span key={v.team.name} className={`${FIRST ? '' : 'fade'} -my-1 max-w-full truncate py-1 leading-none font-bold ${v.team.name.length > 13 ? 'text-[11px]' : v.team.name.length > 9 ? 'text-[12px]' : 'text-[14px]'}`}>{v.team.name}</span></div>
           <div className="bar-search"><GlassSearch label="חיפוש" placeholder="חיפוש" layers={layers} limit={6} empty="לא נמצא כלום" className="w-full" onAction={found} /></div>
           <InGlass id={place.tab === 'settings' ? 'close' : 'open'} shows={<Icon icon={place.tab === 'settings' ? Cancel01Icon : Settings02Icon} />}>
             {(face) => <GlassButton size="lg" className="w-12 !px-0" aria-label={place.tab === 'settings' ? 'סגירת ההגדרות' : 'הגדרות'} icon={face} onClick={() => (place.tab === 'settings' ? leaveDeep() : go({ tab: 'settings', naat: null }))} />}
@@ -198,16 +201,17 @@ function App({ onLeave }: { onLeave: () => void }) {
 // ---------- Coming in ----------
 
 const hashOf = (key: string) => new URLSearchParams(location.hash.slice(1)).get(key)
-const stored = () => { try { return localStorage.getItem('mamash.token') } catch { return null } }
+const stored = () => { try { return localStorage.getItem(TOKEN) } catch { return null } }
 
-function Gate({ title, body, children }: { title: string; body: string; children?: React.ReactNode }) {
+/** `badge`: the team's name and emblem, as far as they are known here. */
+function Gate({ title, body, badge = { name: NAME }, children }: { title: string; body: string; badge?: Badge; children?: React.ReactNode }) {
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5 pt-[calc(var(--top)+40px)] pb-10">
       <Rays />
       <div data-from="below" className="arrive">
-        <Logo className="mx-auto h-[88px] w-[290px] max-w-full" />
+        {FIRST ? <Logo className="mx-auto h-[88px] w-[290px] max-w-full" /> : <div className="flex justify-center"><Swap id={badge.emblem ?? ''}><Logo className="h-[88px] w-60" badge={badge} /></Swap></div>}
         <h1 className="mt-4 text-center text-[34px] leading-tight font-bold tracking-tight">{title}</h1>
-        <p className="brand mx-auto mt-2 w-fit rounded-full px-4 py-1 text-[16px] font-bold">צוות 5</p>
+        <p className="brand mx-auto mt-2 w-fit rounded-full px-4 py-1 text-[16px] font-bold">{badge.name}</p>
         <p className="mx-auto mt-2 max-w-80 text-center text-[17px] text-soft">{body}</p>
         {children}
       </div>
@@ -228,7 +232,7 @@ function GateForm({ label, run, children }: { label: string; run: (data: FormDat
       {children}
       <p role="alert" className="text-[15px] font-medium text-alarm empty:hidden">{error}</p>
       <InGlass id="face" shows={<Doings doing={doing} label={label} done="נכנסים" />}>
-        {(face) => <GlassButton type="submit" size="lg" material="tinted" disabled={doing === 'long'} className="w-full bg-green text-white">{face}</GlassButton>}
+        {(face) => <GlassButton type="submit" size="lg" material="tinted" disabled={doing === 'long'} className="w-full bg-green text-on">{face}</GlassButton>}
       </InGlass>
     </form>
   )
@@ -238,13 +242,13 @@ function Again({ run }: { run: () => Promise<void> }) {
   const { doing, start, reset } = useDoing(), label = 'ניסיון נוסף'
   return (
     <InGlass id="face" shows={<Doings doing={doing} label={label} done={label} />}>
-      {(face) => <GlassButton size="lg" material="tinted" className="mt-6 w-full bg-green text-white" onClick={() => void start(run).then(reset)}>{face}</GlassButton>}
+      {(face) => <GlassButton size="lg" material="tinted" className="mt-6 w-full bg-green text-on" onClick={() => void start(run).then(reset)}>{face}</GlassButton>}
     </InGlass>
   )
 }
 function Enter({ message, onToken }: { message: string; onToken: (token: string) => void }) {
   return (
-    <Gate title="ממ״ש קל" body={message || 'הלוז, המשימות והאנשים של צוות 5. הכניסה היא עם הקישור האישי שהממ״ש שולח.'}>
+    <Gate title="ממ״ש קל" body={message || `הלוז, המשימות והאנשים של ${NAME}. הכניסה היא עם הקישור האישי שהממ״ש שולח.`}>
       <GateForm label="כניסה" run={async (f) => {
         const text = String(f.get('key')).trim()
         const token = /[#&]k=([\w-]+)/.exec(text)?.[1]
@@ -258,10 +262,11 @@ function Enter({ message, onToken }: { message: string; onToken: (token: string)
 /** Signing up by the link the ממ״ש sent to the whole team. */
 function Join({ joinKey, onToken, onClosed }: { joinKey: string; onToken: (token: string) => void; onClosed: (why: string) => void }) {
   const [free, setFree] = useState<NaatKey[] | null>(null)
+  const [badge, setBadge] = useState<Badge>()
   const [mine, setMine] = useState<NaatKey | null>(null)
   const [problem, setProblem] = useState('')
   const look = useCallback(async () => {
-    try { const next = await joinInfo(joinKey); setFree(next); setMine((old) => (old && next.includes(old) ? old : null)) } catch (e) { if (e instanceof Refused) onClosed(e.message); else setProblem(messageOf(e)) }
+    try { const next = await joinInfo(joinKey); setBadge(next.team); setFree(next.free); setMine((old) => (old && next.free.includes(old) ? old : null)) } catch (e) { if (e instanceof Refused) onClosed(e.message); else setProblem(messageOf(e)) }
   }, [joinKey, onClosed])
   useEffect(() => { void look() }, [look])
   if (!free) {
@@ -272,7 +277,7 @@ function Join({ joinKey, onToken, onClosed }: { joinKey: string; onToken: (token
     )
   }
   return (
-    <Gate title="הרשמה לצוות" body="ממלאים פעם אחת, ורואים את הלוז, המשימות והצוות.">
+    <Gate title="הרשמה לצוות" badge={badge} body="ממלאים פעם אחת, ורואים את הלוז, המשימות והצוות.">
       <GateForm label="הרשמה" run={async (f) => {
         try { onToken(await join({ key: joinKey, name: f.get('name'), phone: f.get('phone'), naat: mine })) }
         catch (e) { if (e instanceof Refused) void look(); throw e } // someone may have just taken that נע״ת
@@ -290,11 +295,16 @@ function Join({ joinKey, onToken, onClosed }: { joinKey: string; onToken: (token
     </Gate>
   )
 }
+/** The first one of a team: opens it, with its name and its emblem, and becomes its ממ״ש. (Team 5's own are here already.) */
 function Setup({ setupKey, onToken }: { setupKey: string; onToken: (token: string) => void }) {
   const { date: today } = clock(Date.now())
+  const [team, setTeam] = useState(NAME)
+  const [emblem, setEmblem] = useState<string | null>(null)
+  useEffect(() => { if (emblem) unsaved.add('setup'); return () => { unsaved.delete('setup') } }, [emblem])
   return (
-    <Gate title="הקמת הצוות" body="פעם אחת בלבד. אחרי זה מוסיפים את האנשים ושולחים לכל אחד קישור.">
-      <GateForm label="התחלה" run={async (f) => onToken(await setup({ key: setupKey, name: f.get('name'), phone: f.get('phone'), courseStart: f.get('courseStart'), weeks: Number(f.get('weeks')) }))}>
+    <Gate title="הקמת הצוות" badge={{ name: team.trim() || NAME, emblem }} body={FIRST ? 'פעם אחת בלבד. אחרי זה מוסיפים את האנשים ושולחים לכל אחד קישור.' : 'פעם אחת בלבד. אחרי זה שולחים קישור אחד לקבוצה, וכל אחד נרשם לבד.'}>
+      <GateForm label="התחלה" run={async (f) => onToken(await setup({ key: setupKey, ...(!FIRST && { team, emblem }), name: f.get('name'), phone: f.get('phone'), courseStart: f.get('courseStart'), weeks: Number(f.get('weeks')) }))}>
+        {!FIRST && <><Input label="שם הצוות" value={team} onChange={(e) => setTeam(e.target.value)} required maxLength={24} /><EmblemPicker value={emblem} onChange={setEmblem} /></>}
         <Input label="השם שלך" name="name" required maxLength={40} autoComplete="name" />
         <Input label="הטלפון שלך" name="phone" type="tel" dir="ltr" required placeholder="050-1234567" autoComplete="tel" />
         <CourseFields start={today} weeks={14} />
@@ -331,10 +341,10 @@ function Root() {
   }, [enter])
 
   // The address becomes the personal link, so an icon added to the Home Screen opens this person's app.
-  useEffect(() => { if (token && joinKey) history.replaceState(null, '', `${location.pathname}#k=${token}`) }, [token, joinKey])
+  useEffect(() => { if (token && (joinKey || setupKey)) history.replaceState(null, '', `${location.pathname}#k=${token}`) }, [token, joinKey, setupKey])
 
-  if (setupKey && !DEMO) return <Setup setupKey={setupKey} onToken={enter} />
-  // Somebody who is already in and presses the team's link again simply gets the app.
+  // Somebody who is already in and presses the link they came by again simply gets the app.
+  if (!api && setupKey) return <Setup setupKey={setupKey} onToken={enter} />
   if (!api && joinKey) return <Join joinKey={joinKey} onToken={enter} onClosed={closed} />
   if (!api) return <Enter message={message} onToken={enter} />
   return (
@@ -343,7 +353,7 @@ function Root() {
         {!online && <Again run={retry} />}
       </Gate>
     )}>
-      <NewsProvider><Confirms><App onLeave={() => { setJoinKey(null); leave() }} /></Confirms></NewsProvider>
+      <NewsProvider><Confirms><App onLeave={() => { setSetupKey(null); setJoinKey(null); leave() }} /></Confirms></NewsProvider>
     </TeamProvider>
   )
 }

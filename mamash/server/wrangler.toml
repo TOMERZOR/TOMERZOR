@@ -4,8 +4,14 @@ main = "worker.ts"
 compatibility_date = "2026-10-01"
 
 [vars]
-# SHA-256 of the key in the one-time setup link. The key itself is not in this repository.
+# SHA-256 of the key in each team's one-time setup link; the one without a number is team 5's. The keys are not in this repository.
 SETUP_HASH = "W99dCK1SfPeP4vWZnOKeTO1xmCYI65-sq1DjBhmpZqw"
+SETUP_HASH_1 = "jYmU9LILjMPu7pqlxSI2DVR1lwFea9J18MalejHt0og"
+SETUP_HASH_2 = "xcKYEg9L1NH2BNHAtZT5tIdzZ48gA_2rym7chKn3ZV0"
+SETUP_HASH_3 = "VjVCMHEDtu3DtPPeAtyMd10k-NHcyzCKu5PE0-BhTjA"
+SETUP_HASH_4 = "1UqIwXew5dyVYL0Y4_nduj2gjGNwAUdWtrqVguYRbL0"
+SETUP_HASH_6 = "EfukvSYKbXtDf9XCCLZ2JTQeKsqlIgVTatkm_B6hXiE"
+SETUP_HASH_7 = "r7JL4snr2MOGFxWLCWJOKikXQvKhaB17O-3EDq0dGd8"
 
 [[durable_objects.bindings]]
 name = "TEAM"

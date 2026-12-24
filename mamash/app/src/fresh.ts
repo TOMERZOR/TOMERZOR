@@ -1,7 +1,9 @@
 // A new version of the app comes by itself: no closing, no new icon, no code. The service worker fetches it in
 // the background, and the page changes over in a quiet moment, at the place where the person was.
 
-const PLACE = 'mamash.place'
+import { mine as own } from './which'
+
+const PLACE = own('place')
 const QUIET = 10_000 // this long without a touch
 
 /** What someone has begun to write and would lose. While there is any, the app waits. */

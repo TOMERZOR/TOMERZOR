@@ -63,7 +63,7 @@ export function Schedule({ day, setDay, focus, onUpdates, onSettings }: { day: s
       run: () => void clear(date),
     })
   }
-  const share = `https://wa.me/?text=${encodeURIComponent(`*לוז צוות 5 · ${longDay(day)}*\n${events.map((e) => `${hours(e, '–')} ${e.title}${e.place ? ` (${e.place})` : ''}${e.note ? `\n${e.note}` : ''}`).join('\n')}${note ? `\n\n*דגשים*\n${note}` : ''}`)}`
+  const share = `https://wa.me/?text=${encodeURIComponent(`*לוז ${v.team.name} · ${longDay(day)}*\n${events.map((e) => `${hours(e, '–')} ${e.title}${e.place ? ` (${e.place})` : ''}${e.note ? `\n${e.note}` : ''}`).join('\n')}${note ? `\n\n*דגשים*\n${note}` : ''}`)}`
 
   return (
     <>
@@ -83,7 +83,7 @@ export function Schedule({ day, setDay, focus, onUpdates, onSettings }: { day: s
             </GlassMenuContent>
           </GlassMenu>
         ) : events.length > 0 && <GlassButton size="lg" className="w-12 px-0!" aria-label="שליחת הלוז בווצאפ" icon={<Icon icon={WhatsappIcon} />} onClick={() => { location.href = share }} />}
-        {manager && <GlassButton size="lg" material="tinted" className="bg-green text-white" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={() => edit(null)}>פעילות</GlassButton>}
+        {manager && <GlassButton size="lg" material="tinted" className="bg-green text-on" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={() => edit(null)}>פעילות</GlassButton>}
       </Heading>
 
       <ol ref={list} key={day} className="arrive panel relative overflow-hidden py-2">
@@ -132,7 +132,7 @@ export function Schedule({ day, setDay, focus, onUpdates, onSettings }: { day: s
         {!events.length && (
           <li data-row="empty">
             <Empty bare title="אין עדיין לוז ליום הזה" body={manager ? 'מכניסים את כל הלוז בבת אחת, ואחר כך אפשר לשנות כל פעילות בנפרד.' : 'הממ״ש עוד לא הכניס פעילויות. כשיהיה עדכון תגיע התראה.'}>
-              {manager && <GlassButton size="lg" material="tinted" className="bg-green text-white" onClick={() => startDay()}>הכנסת כל הלוז</GlassButton>}
+              {manager && <GlassButton size="lg" material="tinted" className="bg-green text-on" onClick={() => startDay()}>הכנסת כל הלוז</GlassButton>}
               {manager && v.events.length > 0 && <button type="button" onClick={() => startDay('copy')} className="press min-h-11 rounded-full px-4 text-[15px] font-medium text-leaf">העתקה מיום אחר</button>}
             </Empty>
           </li>
@@ -172,23 +172,23 @@ function Now({ current: { now, next, left, until }, minutes, today }: { current:
   const note = (e: Event | null | undefined, look: string) => e?.note && <p className={`line-clamp-2 text-[15px] break-words whitespace-pre-line ${look}`}>{e.note}</p>
   return (
     <section aria-label="עכשיו בלוז" className="relative overflow-hidden rounded-[28px] brand p-5">
-      <Mark className="absolute -end-10 -bottom-3 w-72 opacity-[0.17]" />
+      <Mark />
       <div className="relative" aria-live="polite">
-        <p className="text-[15px] text-white/80">{now ? 'עכשיו' : next ? 'עכשיו פנוי' : empty ? 'אין לוז להיום' : 'הלוז של היום הסתיים'}</p>
+        <p className="text-[15px] text-on-brand/80">{now ? 'עכשיו' : next ? 'עכשיו פנוי' : empty ? 'אין לוז להיום' : 'הלוז של היום הסתיים'}</p>
         <p className="mt-0.5 text-[28px] leading-tight font-bold tracking-tight break-words">
           <Swap id={now?.id ?? next?.id ?? 'none'}><span className="min-w-0">{now ? now.title : next ? `${next.title} בעוד ${span(until)}` : later ? `הבא: ${later.title}` : empty ? 'יום פנוי' : 'סיימתם להיום'}</span></Swap>
         </p>
-        <p className="mt-1 text-[15px] text-white/85">
+        <p className="mt-1 text-[15px] text-on-brand/85">
           {now ? <>{now.place && `${now.place} · `}{noEnd(now) ? `התחיל ב־${now.start}` : `עד ${now.end}, נשארו ${span(left)}`}</> : next ? <>{next.place && `${next.place} · `}{noEnd(next) ? `ב־${next.start}` : hours(next)}</> : later ? `${dayName(later.date, today)} ב־${later.start}` : 'עוד לא נכנס לוז לימים הבאים'}
         </p>
-        {note(now ?? next, 'mt-1 text-white/85')}
+        {note(now ?? next, 'mt-1 text-on-brand/85')}
         {now && !noEnd(now) && (
-          <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/25" role="progressbar" aria-label="כמה עבר מהפעילות" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(((total - left) / total) * 100)}>
-            <div className="h-full rounded-full bg-white transition-[width] duration-700" style={{ width: `${((total - left) / total) * 100}%` }} />
+          <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-on-brand/25" role="progressbar" aria-label="כמה עבר מהפעילות" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(((total - left) / total) * 100)}>
+            <div className="h-full rounded-full bg-on-brand transition-[width] duration-700" style={{ width: `${((total - left) / total) * 100}%` }} />
           </div>
         )}
-        {now && next && <p className="mt-3 text-[15px]"><span className="text-white/80">הבא בתור · </span><span className="font-semibold tabular-nums">{next.start}</span> {next.title}</p>}
-        {now && note(next, 'mt-0.5 text-white/80')}
+        {now && next && <p className="mt-3 text-[15px]"><span className="text-on-brand/80">הבא בתור · </span><span className="font-semibold tabular-nums">{next.start}</span> {next.title}</p>}
+        {now && note(next, 'mt-0.5 text-on-brand/80')}
         <span className="sr-only">{timeOf(minutes)}</span>
       </div>
     </section>
@@ -253,7 +253,7 @@ function Days({ day, today, setDay }: { day: string; today: string; setDay: (day
               const on = d === day
               return (
                 <button key={d} type="button" tabIndex={i === at ? undefined : -1} aria-label={longDay(d)} aria-current={on ? 'date' : undefined} onClick={() => setDay(d)}
-                  className={`press flex min-w-0 flex-col items-center rounded-2xl pt-2 pb-1.5 ${on ? 'bg-green text-white' : d === today ? 'bg-tint text-leaf' : ''}`}>
+                  className={`press flex min-w-0 flex-col items-center rounded-2xl pt-2 pb-1.5 ${on ? 'bg-green text-on' : d === today ? 'bg-tint text-leaf' : ''}`}>
                   <span className={`text-[13px] ${on ? '' : 'opacity-70'}`}>{dayLetter(d)}׳</span>
                   <span className="text-[18px] leading-tight font-semibold tabular-nums">{Number(d.slice(8))}</span>
                   <span aria-hidden className={`mt-1 size-1 rounded-full ${full.has(d) ? 'bg-current' : ''}`} />
@@ -406,7 +406,7 @@ function DayForm({ open, onClose, onSaved, shown, way, setWay }: { open: boolean
           <TextArea label="מדביקים כאן את ההודעה כמו שהיא" rows={8} value={text} placeholder={'06:00-07:00 אימון בוקר (מגרש)\n07:15 ארוחת בוקר\n\nדגשים\nלהביא מים'}
             onChange={(e) => { setText(e.target.value); setSaid('') }} />
           <p className="-mt-1 px-1 text-[14px] opacity-70">גם עדכון של חלק מהיום. מוחלפות רק השעות שבטקסט, והשאר נשאר.</p>
-          <button type="button" disabled={!text.trim()} onClick={() => read(text)} className="press min-h-12 rounded-full bg-green font-semibold text-white disabled:opacity-40">המשך לבדיקה</button>
+          <button type="button" disabled={!text.trim()} onClick={() => read(text)} className="press min-h-12 rounded-full bg-green font-semibold text-on disabled:opacity-40">המשך לבדיקה</button>
         </div>
       ) : way === 'copy' ? (
         <fieldset key="copy" className="reveal">

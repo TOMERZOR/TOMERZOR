@@ -10,7 +10,7 @@ const run = (s: State, me: string, type: string, rest: Omit<Action, 'type'> = {}
 const fails = (f: () => unknown, status: number) => assert.throws(f, (e: { status?: number }) => e.status === status)
 
 function team() {
-  let s = create({ name: 'מנהל', phone: '050-0000001', courseStart: '2026-12-06', weeks: 14 }, ctx())
+  let s = create({ team: 'צוות 5', name: 'מנהל', phone: '050-0000001', courseStart: '2026-12-06', weeks: 14 }, ctx())
   const admin = s.members[0]!.id
   const add = (name: string, tel: string) => { const r = run(s, admin, 'member.add', { name, phone: tel }); s = r.state; return r.id! }
   const a = add('אלף', '0500000002'), b = add('בית', '0500000003'), c = add('גימל', '0500000004')
@@ -280,6 +280,8 @@ test('reading a pasted schedule', () => {
   const short = (t: string) => readDay(t).list.map((e) => `${e.start}-${e.end} ${e.title}${e.place && ` @${e.place}`}${e.note && ` #${e.note}`}`)
   // What the app itself sends to WhatsApp comes back as it was.
   assert.deepEqual(short('*לוז צוות 5 · יום רביעי, 23 בדצמבר*\n05:30–06:00 השכמה (מגורים)\n22:30–05:30 שינה'), ['05:30-06:00 השכמה @מגורים', '22:30-05:30 שינה'])
+  assert.deepEqual(short('*לוז הנמרים של המדבר 21.12 · יום שבת, 26 בדצמבר*\n08:00–09:00 ארוחת בוקר'), ['08:00-09:00 ארוחת בוקר'])
+  assert.deepEqual(readDay('*לוז הנמרים של המדבר 21.12 · יום שבת, 26 בדצמבר*\n08:00–09:00 ארוחת בוקר').notes, '')
   assert.deepEqual(short('לוז ליום 23.12.26\n• 5:30 השכמה\n0600-0700 אימון 100 מתח\n- 07.15 עד 08.00: ארוחת בוקר\nלהביא מים\n1. שיעור ניווט 08:30 - 10:00\nבשעה 10:15 תרגול'),
     ['05:30-06:00 השכמה', '06:00-07:00 אימון 100 מתח', '07:15-08:00 ארוחת בוקר #להביא מים', '08:30-10:00 שיעור ניווט', '10:15-11:15 תרגול'])
   assert.deepEqual(short('05:30\t06:00\tהשכמה\tמגורים\n06:00\n07:00\nאימון בוקר\n\u200f08:00-07:15 ארוחה'), ['05:30-06:00 השכמה @מגורים', '06:00-07:00 אימון בוקר', '07:15-08:00 ארוחה'])
@@ -335,7 +337,7 @@ test('which day a text is for', () => {
   assert.equal(day('לו״ז יום שני\n08:00 א', sunday), '2026-12-21')
   assert.equal(day('יום ראשון\n08:00 א', sunday), '2026-12-20')
   assert.equal(day('לוז ליום ד׳\n08:00 א', sunday), '2026-12-23')
-  assert.equal(day('לוז צוות 5 · יום רביעי, 23 בדצמבר\n08:00 א', sunday), '2026-12-23')
+  for (const name of ['צוות 5', 'הנמרים של המדבר', 'מחזור 21.12']) assert.equal(day(`לוז ${name} · יום רביעי, 23 בדצמבר\n08:00 א`, sunday), '2026-12-23')
   assert.equal(day('2.1 יום שבת\n08:00 א', sunday), '2027-01-02')
   assert.equal(day('לוז למחר\n08:00 א', sunday, '2026-12-25'), '2026-12-21')
   // Without a name: in the evening it is tomorrow's, during the day it is a correction of today, and another day that is open stays.
@@ -645,4 +647,18 @@ test('turns: one for each, seen by all, and whoever finishes calls the next', ()
   assert.equal(waiting(r.state, b, NOW + DAY), 1)
   assert.equal(waiting(r.state, b, NOW + 2 * DAY), 0)
   for (const bad of [{ options: ['11:00'] }, { options: ['11:00', '11:00'] }, { options: ['11:00', 'x'] }, { options: ['11:00', '12:00'], day: '2026-12-22' }, { options: Array.from({ length: 41 }, (_, i) => `1${Math.floor(i / 60)}:${String(i).padStart(2, '0')}`) }]) fails(() => run(s0, a, 'post.add', { ...ask, ...bad }), 400)
+})
+
+test('a team has a name of its own, and its emblem stays when other things change', () => {
+  const first = { team: ' הנמרים ', name: 'אלף', phone: '0500000001', courseStart: '2026-12-06', weeks: 14 }
+  assert.equal(create(first, ctx()).team.name, 'הנמרים')
+  for (const name of ['', ' ', 'א'.repeat(25)]) fails(() => create({ ...first, team: name }, ctx()), 400)
+
+  const { s, a, b } = team(), dates = { courseStart: '2026-12-13', weeks: 10 }
+  s.team.emblem = 'pic1'
+  assert.deepEqual(run(s, a, 'team.update', dates).state.team, { name: 'צוות 5', emblem: 'pic1', ...dates }) // as a phone that knows of no names sends it
+  assert.deepEqual(run(s, a, 'team.update', { ...dates, name: 'הנמרים', emblem: 'other' }).state.team, { name: 'הנמרים', emblem: 'pic1', ...dates })
+  fails(() => run(s, a, 'team.update', { ...dates, name: ' ' }), 400)
+  fails(() => run(s, b, 'team.update', { ...dates, name: 'הנמרים' }), 403)
+  assert.equal(view(s, b, NOW).team.emblem, 'pic1')
 })

@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { NAATS, turnNow, type Id, type NaatKey, type Task, type Update, type View } from '../../shared/core.ts'
 import { SEEN, useTeam } from './team'
+import { worker } from './which'
 
 /** An update and where it was written: a נע״ת, or with no key the ממ״ש's own. */
 export type Item = Update & { key: NaatKey | null }
@@ -53,7 +54,7 @@ export function NewsProvider({ children }: { children: ReactNode }) {
     if (api.demo) return
     if ('setAppBadge' in navigator) void navigator.setAppBadge(waiting.length).catch(() => {})
     const done = new Set(updates.filter((p) => !p.waits).map((p) => `post-${p.id}`))
-    void navigator.serviceWorker?.getRegistration().then((r) => r?.getNotifications?.()).then((list) => list?.forEach((n) => { if (done.has(n.tag)) n.close() })).catch(() => {})
+    void worker().then((r) => r?.getNotifications?.()).then((list) => list?.forEach((n) => { if (done.has(n.tag)) n.close() })).catch(() => {})
   }, [api, updates, waiting.length])
 
   useAdded(useMemo(() => updates.filter((p) => p.one && p.turn !== undefined && turnNow(p)?.id === v.me), [updates, v.me]), ([p]) => toast.info(`התור שלך: ${p!.text.split('\n')[0]!.slice(0, 60)}`))

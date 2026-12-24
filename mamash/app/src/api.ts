@@ -1,4 +1,5 @@
 import { act as run, addDays, AppError, clock, create, isManager, timeOf, view as viewOf, type Action, type Id, type NaatKey, type State, type View } from '../../shared/core.ts'
+import { FIRST, NAME, NUMBER } from './which'
 
 export type Reply = { view: View | null; id?: Id }
 export type Backend = {
@@ -18,7 +19,9 @@ export type Backend = {
   watch(changed: () => void): () => void
 }
 
-const API: string = import.meta.env.VITE_API ?? 'https://mamash-api.moffy-app.workers.dev'
+const SERVER: string = import.meta.env.VITE_API ?? 'https://mamash-api.moffy-app.workers.dev'
+/** Every team has its own place on the server. */
+const API = SERVER + (FIRST ? '' : `/t/${NUMBER}`)
 export const DEMO = import.meta.env.MODE === 'demo' || new URLSearchParams(location.search).has('demo')
 
 export const OFFLINE = 'אין חיבור לשרת. בדקו את האינטרנט ונסו שוב'
@@ -43,9 +46,11 @@ async function call(path: string, token?: string, body?: object) {
   return data
 }
 
+/** Where a team's picture is. One that is only just being chosen, and the demo's, is in its own name. */
+export const emblemUrl = (emblem: string) => (emblem.startsWith('data:') ? emblem : `${API}/emblem/${emblem}`)
 export const setup = async (body: object): Promise<string> => (await call('/setup', undefined, body)).token
 export const pair = async (code: string): Promise<string> => (await call('/pair', undefined, { code })).token
-export const joinInfo = async (key: string): Promise<NaatKey[]> => (await call('/join/info', undefined, { key })).free
+export const joinInfo = (key: string): Promise<{ free: NaatKey[]; team?: { name: string; emblem?: string } }> => call('/join/info', undefined, { key })
 export const join = async (body: object): Promise<string> => (await call('/join', undefined, body)).token
 const joinLink = (key: string) => `${location.origin}${location.pathname}#join=${key}`
 export const personalLink = (token: string) => `${location.origin}${location.pathname}#k=${token}`
@@ -55,7 +60,8 @@ export function server(token: string): Backend {
     demo: false,
     key: token,
     load: async () => (await call('/state', token)).view,
-    act: (a) => call('/act', token, a),
+    // (A picture is too large for the others' road, and is not the rules' business.)
+    act: (a) => (a.type === 'team.emblem' ? call('/emblem', token, { image: a.image }) : call('/act', token, a)),
     link: async (id) => personalLink((await call('/link', token, { id })).token),
     invite: async () => { const { key, until } = await call('/invite', token, {}); return { link: joinLink(key), until } },
     inviteOff: async () => { await call('/invite/off', token, {}) },
@@ -107,7 +113,7 @@ export function demo(): Backend {
   const now = () => Date.now()
   const ctx = () => ({ now: now(), id: () => `d${++n}` })
   const { date: today } = clock(now())
-  let s: State = create({ name: 'נועם אלון', phone: '0500000001', courseStart: addDays(today, -21 - new Date(`${today}T12:00:00Z`).getUTCDay()), weeks: 14 }, ctx())
+  let s: State = create({ team: NAME, name: 'נועם אלון', phone: '0500000001', courseStart: addDays(today, -21 - new Date(`${today}T12:00:00Z`).getUTCDay()), weeks: 14 }, ctx())
   const me = s.members[0].id
   /** `before`: how many minutes ago it was done. */
   const go = (type: string, rest: object = {}, who = me, before = 0) => { const c = ctx(), r = run(s, who, { type, ...rest }, { ...c, now: c.now - before * 60_000 }); s = r.state; return r.id! }
@@ -158,6 +164,7 @@ export function demo(): Backend {
     load: async () => see(),
     act: async (a) => {
       await wait()
+      if (a.type === 'team.emblem') { s = { ...s, team: { ...s.team, emblem: (a.image as string | null) ?? undefined } }; return { view: see() } }
       try { const id = go(a.type, a); if (a.type === 'post.add' && a.ask) read(id, !!a.one); return { view: see(), id } } catch (e) { throw e instanceof AppError ? new Refused(e.message, e.status) : e }
     },
     link: async () => `${location.origin}${location.pathname}#k=demo`,

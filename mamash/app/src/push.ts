@@ -1,4 +1,5 @@
 import type { Backend } from './api'
+import { worker } from './which'
 
 export const standalone = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
 export const iPhone = () => /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
@@ -11,15 +12,20 @@ const same = (a: ArrayBuffer | null | undefined, b: Uint8Array) => !!a && a.byte
 
 export async function current() {
   if (can() !== 'yes' || Notification.permission !== 'granted') return null
-  const reg = await navigator.serviceWorker.getRegistration()
-  return (await reg?.pushManager.getSubscription()) ?? null
+  return (await (await worker())?.pushManager.getSubscription()) ?? null
+}
+/** This team's service worker, once it runs. (`ready` would also give another team's, while this one is on its way.) */
+async function running() {
+  const reg = (await worker()) ?? (await navigator.serviceWorker.register('./sw.js')), sw = reg.active ?? reg.waiting ?? reg.installing
+  if (!reg.active) await new Promise<void>((done, no) => sw!.addEventListener('statechange', () => { if (reg.active) done(); else if (sw!.state === 'redundant') no(new Error('משהו השתבש. נסו שוב')) }))
+  return reg
 }
 /** Call from a press: the phone asks for permission only then. */
 export async function turnOn(api: Backend) {
   // (In Hebrew, Apple calls that screen of the settings "updates".)
   if ((await Notification.requestPermission()) !== 'granted') throw new Error(`ההתראות חסומות. אפשר לאשר אותן ${iPhone() ? 'בהגדרות האייפון, במסך "עדכונים"' : 'בהגדרות הטלפון'}, תחת ממ״ש קל`)
   const key = bytes(await api.pushKey())
-  const reg = await navigator.serviceWorker.ready
+  const reg = await running()
   let sub = await reg.pushManager.getSubscription()
   if (sub && !same(sub.options.applicationServerKey, key)) { await sub.unsubscribe(); sub = null }
   sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })

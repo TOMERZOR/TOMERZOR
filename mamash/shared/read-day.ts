@@ -97,7 +97,8 @@ export function readDay(text: string): Found {
   for (const raw of text.split(/\r?\n/)) {
     const own = plain(raw)
     const line = own.replace(/[*_~]/g, '').replace(/[–—−־]/g, '-')
-      .replace(/^[\s•·▪●◦>-]+/, '').replace(/^\d{1,2}[.)]\s+/, '').replace(/^(?:משעה|בשעה|מ|ב)[\s-]*(?=\d)/, '').trim()
+      .replace(/^[\s•·▪●◦>-]+/, '').replace(/^\d{1,2}[.)]\s+/, '').replace(/^(?:משעה|בשעה|מ|ב)[\s-]*(?=\d)/, '')
+      .replace(/^לוז [^·]+ ·/, 'לוז').trim() // whose schedule it is, as the app itself writes it: any name at all
     if (!line) { (inNotes || !list.length ? notes : after).push(''); continue }
 
     const section = line.match(NOTES)

@@ -1,6 +1,6 @@
 // The updates: what the ממ״ש and the נע״תים tell the team, and the team's answer in one press. One card
 // serves all of them, on the updates screen, in a נע״ת's own place and on top of the first screen.
-import { Add01Icon, ArrowLeft01Icon, Cancel01Icon, Home01Icon, Notification01Icon, Tick02Icon, WhatsappIcon } from '@hugeicons/core-free-icons'
+import { Add01Icon, ArrowLeft01Icon, Cancel01Icon, Home01Icon, Notification01Icon, Tick02Icon, UserAdd01Icon, WhatsappIcon } from '@hugeicons/core-free-icons'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { GlassButton } from '@/components/liquid-glass'
@@ -10,9 +10,10 @@ import { AskAlerts, useNudge } from './alerts'
 import { unsaved } from './fresh'
 import { calm, EASE, ring, Side, Swap, Tick, wait } from './motion'
 import { Dot, useNews, type Item } from './news'
-import { Reach, whatsapp } from './people'
+import { Invite, Reach, whatsapp } from './people'
 import { useClock, useTeam } from './team'
 import { ago, Avatar, Chip, dayName, Do, Empty, Fold, Heading, Icon, Input, NAAT_ICONS, nearTop, Sheet, TextArea, useConfirm, useFound, useGlide } from './ui'
+import { FIRST } from './which'
 
 export const firstLine = (text: string, max = 80) => { const line = text.split('\n')[0]!; return line.length > max ? `${line.slice(0, max - 1)}…` : line }
 
@@ -108,14 +109,14 @@ function Card({ p, brief }: { p: Item; brief?: boolean }) {
       {p.ask === 'read' && !own && (
         <Fold open={brief || mine === undefined || told}>
           <div className="pt-4">
-            <button type="button" onClick={(e) => void answer(0, e.currentTarget)} className="press flex min-h-12 w-full items-center justify-center gap-1.5 rounded-full bg-green text-[16px] font-semibold text-white"><Swap id={mine === undefined ? 'ask' : 'done'}>{mine === undefined ? optionsOf(p)[0]! : <><Tick size={20} />{p.did ? 'ביצעת' : 'קראת'}</>}</Swap></button>
+            <button type="button" onClick={(e) => void answer(0, e.currentTarget)} className="press flex min-h-12 w-full items-center justify-center gap-1.5 rounded-full bg-green text-[16px] font-semibold text-on"><Swap id={mine === undefined ? 'ask' : 'done'}>{mine === undefined ? optionsOf(p)[0]! : <><Tick size={20} />{p.did ? 'ביצעת' : 'קראת'}</>}</Swap></button>
           </div>
         </Fold>
       )}
       {(p.ask === 'choose' || p.ask === 'count') && !p.one && (
         <div role="group" aria-label="התשובה שלך" className="mt-4 flex flex-wrap gap-2">
           {optionsOf(p).map((o, i) => (
-            <button key={o} type="button" aria-pressed={mine === i} onClick={(e) => void answer(i, e.currentTarget)} className={`press flex min-h-12 flex-1 items-center justify-center rounded-full px-4 text-[16px] font-semibold whitespace-nowrap ${mine === i ? 'bg-green text-white' : 'bg-tint text-leaf'}`}>
+            <button key={o} type="button" aria-pressed={mine === i} onClick={(e) => void answer(i, e.currentTarget)} className={`press flex min-h-12 flex-1 items-center justify-center rounded-full px-4 text-[16px] font-semibold whitespace-nowrap ${mine === i ? 'bg-green text-on' : 'bg-tint text-leaf'}`}>
               <Side on={mine === i}><span className="block pe-1.5"><Tick /></span></Side>{o}
               {p.counts && <Side on={mine !== undefined}><span className="block ps-1.5 text-[14px] font-medium tabular-nums opacity-80"><Swap>{String(p.counts[i])}</Swap></span></Side>}
             </button>
@@ -184,7 +185,7 @@ function Turns({ p, brief, onOpen }: { p: Item; brief?: boolean; onOpen: () => v
           <section aria-label="מי עכשיו בתור" className="rounded-[18px] bg-tint px-3.5 py-3">
             {turn && <p className="text-[16px] leading-snug font-semibold break-words"><span className="text-leaf">עכשיו</span> <Swap>{name(turn.id)}</Swap> <span className="font-medium tabular-nums opacity-70">{hours[turn.at]}</span></p>}
             {turn && <p className="mt-0.5 text-[15px] break-words">{after ? <>אחר כך <Swap>{name(after.id)}</Swap> <span className="tabular-nums opacity-70">{hours[after.at]}</span></> : 'זה התור האחרון'}</p>}
-            {turn && (turn.id === v.me || runs) && <button type="button" onClick={() => void move(turn.at + 1, turn.at)} className={`press mt-3 flex min-h-12 w-full items-center justify-center rounded-full text-[16px] font-semibold ${turn.id === v.me ? 'bg-green text-white' : 'bg-panel text-leaf'}`}><Swap>{turn.id === v.me ? (after ? 'סיימתי, הבא בתור' : 'סיימתי') : after ? 'הבא בתור' : 'סיום התורים'}</Swap></button>}
+            {turn && (turn.id === v.me || runs) && <button type="button" onClick={() => void move(turn.at + 1, turn.at)} className={`press mt-3 flex min-h-12 w-full items-center justify-center rounded-full text-[16px] font-semibold ${turn.id === v.me ? 'bg-green text-on' : 'bg-panel text-leaf'}`}><Swap>{turn.id === v.me ? (after ? 'סיימתי, הבא בתור' : 'סיימתי') : after ? 'הבא בתור' : 'סיום התורים'}</Swap></button>}
           </section>
         </div>
       </Fold>
@@ -193,7 +194,7 @@ function Turns({ p, brief, onOpen }: { p: Item; brief?: boolean; onOpen: () => v
           {held ? (
             <button type="button" onClick={onOpen} className="press flex min-h-12 w-full items-center gap-2 rounded-full bg-tint px-4 text-start text-[16px] text-leaf"><Icon icon={Tick02Icon} size={18} /><span className="min-w-0 flex-1 font-semibold">התור שלך <span className="tabular-nums"><Swap>{hours[mine]!}</Swap></span></span><span className="text-[15px] font-medium">שינוי</span></button>
           ) : (
-            <button type="button" onClick={onOpen} className={`press flex min-h-12 w-full items-center justify-center rounded-full text-[16px] font-semibold ${p.waits ? 'bg-green text-white' : 'bg-tint text-leaf'}`}><Swap>{free > 0 && mine === undefined ? 'בחירת תור' : 'לרשימת התורים'}</Swap></button>
+            <button type="button" onClick={onOpen} className={`press flex min-h-12 w-full items-center justify-center rounded-full text-[16px] font-semibold ${p.waits ? 'bg-green text-on' : 'bg-tint text-leaf'}`}><Swap>{free > 0 && mine === undefined ? 'בחירת תור' : 'לרשימת התורים'}</Swap></button>
           )}
         </div>
       </Fold>
@@ -225,10 +226,10 @@ function Hours({ p, onClose }: { p: Item; onClose: () => void }) {
           const says = id === v.me ? 'התור שלך' : id ? (person(id)?.name ?? '') : past ? 'לא נתפס' : 'פנוי'
           const icon = free ? 'free' : mine ? (taken === i ? 'tick' : 'leave') : past && id ? 'tick' : ''
           return (
-            <li key={hour} className={`relative flex min-h-12 items-center gap-2 rounded-2xl px-3.5 ${free ? 'press bg-current/8 font-medium' : mine ? 'bg-green text-white transition-colors duration-200' : ''} ${past ? 'opacity-50' : ''}`}>
+            <li key={hour} className={`relative flex min-h-12 items-center gap-2 rounded-2xl px-3.5 ${free ? 'press bg-current/8 font-medium' : mine ? 'bg-green text-on transition-colors duration-200' : ''} ${past ? 'opacity-50' : ''}`}>
               <span className="w-13 shrink-0 text-[16px] font-semibold tabular-nums">{hour}</span>
               <span className="min-w-0 flex-1 text-[16px] break-words"><Swap>{says}</Swap></span>
-              {turn?.at === i && <span className={`rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${mine ? 'bg-white/20' : 'bg-green text-white'}`}>עכשיו</span>}
+              {turn?.at === i && <span className={`rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${mine ? 'bg-on/20' : 'bg-green text-on'}`}>עכשיו</span>}
               <Swap id={icon}>{icon === 'tick' ? <Tick /> : icon && <Icon icon={icon === 'free' ? Add01Icon : Cancel01Icon} size={18} className={icon === 'free' ? 'opacity-70' : ''} />}</Swap>
               {free && <button type="button" onClick={(e) => void choose(i, e.currentTarget)} aria-label={`${hour}, פנוי`} className="absolute inset-0 rounded-2xl" />}
               {mine && taken === null && <button type="button" onClick={() => void tryAct('post.answer', { id: p.id, choice: null })} aria-label="ויתור על התור" className="absolute inset-y-0 end-0 w-14 rounded-2xl" />}
@@ -296,7 +297,7 @@ function Answers({ p, runs, open, onClose, onEdit, onDelete }: { p: Item; runs: 
           ))}</div>
         </div>
       )}
-      {runs && <a href={`https://wa.me/?text=${encodeURIComponent(report)}`} target="_blank" rel="noreferrer" className="press flex min-h-12 items-center justify-center gap-2 rounded-full bg-green font-semibold text-white"><Icon icon={WhatsappIcon} />{p.one ? 'שליחת הרשימה בווצאפ' : 'שליחת הסיכום בווצאפ'}</a>}
+      {runs && <a href={`https://wa.me/?text=${encodeURIComponent(report)}`} target="_blank" rel="noreferrer" className="press flex min-h-12 items-center justify-center gap-2 rounded-full bg-green font-semibold text-on"><Icon icon={WhatsappIcon} />{p.one ? 'שליחת הרשימה בווצאפ' : 'שליחת הסיכום בווצאפ'}</a>}
       {runs && (
         <div className="flex gap-1 text-[15px] font-medium">
           <button type="button" onClick={() => { onClose(); onEdit() }} className="press min-h-11 rounded-full px-3">עריכת העדכון</button>
@@ -365,7 +366,7 @@ export function Updates({ focus }: { focus: string | null }) {
   return (
     <div className="flex flex-col gap-5">
       <Heading title="עדכונים" detail={<Swap>{waiting.length ? (waiting.length === 1 ? 'עדכון אחד מחכה לך' : `${waiting.length} עדכונים מחכים לך`) : 'מהממ״ש ומהנע״תים'}</Swap>}>
-        {from !== undefined && <GlassButton size="lg" material="tinted" className="bg-green text-white" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={() => setOpen(true)}>עדכון</GlassButton>}
+        {from !== undefined && <GlassButton size="lg" material="tinted" className="bg-green text-on" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={() => setOpen(true)}>עדכון</GlassButton>}
       </Heading>
       <UpdateList items={updates} focus={focus} empty={<Empty title="אין עדיין עדכונים" body={from === undefined ? 'מה שהממ״ש והנע״תים יכתבו יופיע כאן.' : 'כותבים פעם אחת, כולם מקבלים התראה ועונים בלחיצה.'} />} />
       {from !== undefined && <Compose open={open} onClose={() => setOpen(false)} naat={from} />}
@@ -393,6 +394,10 @@ export function Waiting({ onAll, onSettings }: { onAll: () => void; onSettings: 
   const [at, setAt] = useState<Id | null>(null)
   const top = useAtTop()
   const nudge = useNudge()
+  // A new team, still of one: the first thing is to bring the others. Once that was looked at, the word about this phone has its turn.
+  const { v, manager } = useTeam()
+  const [inviting, setInviting] = useState<'yes' | 'was' | null>(null)
+  const alone = !FIRST && manager && v.members.length === 1 && !(inviting === 'was' && nudge.need && nudge.need !== 'first')
   useClock()
   // A newer one never takes the place of the one being read, and one that was answered stays a moment, to see the press.
   const p = updates.find((x) => x.id === at) ?? (top ? waiting[0] : undefined)
@@ -413,7 +418,21 @@ export function Waiting({ onAll, onSettings }: { onAll: () => void; onSettings: 
           <button type="button" onClick={onAll} className="press flex min-h-11 w-full items-center justify-center gap-1 rounded-full text-[15px] font-medium text-leaf"><Swap>{more === 1 ? 'ועוד עדכון אחד מחכה לך' : `ועוד ${more} עדכונים מחכים לך`}</Swap><Icon icon={ArrowLeft01Icon} size={18} /></button>
         </li>
       )}
-      {!waiting.length && !p && nudge.need && nudge.need !== 'first' && (
+      {!p && alone && (
+        <li key="invite" data-row="invite" className="pb-5">
+          <section aria-label="הזמנת הצוות" className="panel p-4">
+            <div className="flex items-center gap-3">
+              <span className="grid size-11 shrink-0 place-items-center rounded-full brand"><Icon icon={UserAdd01Icon} size={22} /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[17px] leading-snug font-semibold">עכשיו מזמינים את הצוות</span>
+                <span className="block text-[14px] text-soft">שולחים קישור אחד לקבוצה, וכל אחד נרשם לבד.</span>
+              </span>
+            </div>
+            <button type="button" onClick={() => setInviting('yes')} className="press mt-4 min-h-12 w-full rounded-full bg-green font-semibold text-on">הזמנה בקישור</button>
+          </section>
+        </li>
+      )}
+      {!waiting.length && !p && !alone && nudge.need && nudge.need !== 'first' && (
         <li key="nudge" data-row="nudge" className="pb-5">
           <section aria-label="התראות" className="panel p-4">
             <div className="flex items-center gap-3">
@@ -424,14 +443,15 @@ export function Waiting({ onAll, onSettings }: { onAll: () => void; onSettings: 
               </span>
             </div>
             <div className="mt-4 flex gap-2">
-              {nudge.need === 'install' ? <button type="button" onClick={onSettings} className="press min-h-12 flex-1 rounded-full bg-green font-semibold text-white">איך עושים</button>
-                : <Do run={nudge.on} label="הפעלה" done="פועלות" onDone={nudge.done} className="flex-1 bg-green text-white" />}
+              {nudge.need === 'install' ? <button type="button" onClick={onSettings} className="press min-h-12 flex-1 rounded-full bg-green font-semibold text-on">איך עושים</button>
+                : <Do run={nudge.on} label="הפעלה" done="פועלות" onDone={nudge.done} className="flex-1 bg-green text-on" />}
               <button type="button" onClick={nudge.later} className="press min-h-12 flex-1 rounded-full bg-tint font-semibold text-leaf">לא עכשיו</button>
             </div>
           </section>
         </li>
       )}
     </ul>
+    {manager && <Invite open={inviting === 'yes'} onClose={() => setInviting('was')} />}
     <AskAlerts nudge={nudge} />
     </>
   )

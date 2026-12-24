@@ -37,7 +37,8 @@ export type MedicDay = { who: Id[] }
 
 export type State = {
   v: 1
-  team: { name: string; courseStart: string; weeks: number }
+  /** `emblem`: the picture the team put up, by the name it is kept under. Without one the app draws its emblem. */
+  team: { name: string; courseStart: string; weeks: number; emblem?: string }
   members: Member[]
   mamash: { id: Id; since: number }
   history: { id: Id; from: number; to: number }[]
@@ -271,7 +272,7 @@ const PREFS: Prefs = { schedule: true, tasks: true, posts: true }
 
 // ---------- State ----------
 
-export function create(input: { name: unknown; phone: unknown; courseStart: unknown; weeks: unknown }, ctx: Ctx): State {
+export function create(input: { team: unknown; name: unknown; phone: unknown; courseStart: unknown; weeks: unknown }, ctx: Ctx): State {
   const me = ctx.id()
   const space = (): Space => ({ trackers: [], posts: [] })
   const spaces = Object.fromEntries(NAATS.map((n) => [n.key, space()])) as State['spaces']
@@ -281,7 +282,7 @@ export function create(input: { name: unknown; phone: unknown; courseStart: unkn
   })
   return {
     v: 1,
-    team: { name: 'צוות 5', courseStart: date(input.courseStart), weeks: weeks(input.weeks) },
+    team: { name: teamName(input.team), courseStart: date(input.courseStart), weeks: weeks(input.weeks) },
     members: [{ id: me, name: text(input.name, 40, 'שם'), phone: phone(input.phone), admin: true, prefs: { ...PREFS } }],
     mamash: { id: me, since: ctx.now },
     history: [],
@@ -295,6 +296,7 @@ export function create(input: { name: unknown; phone: unknown; courseStart: unkn
     events: [], notes: {}, tasks: [], medic: {}, posts: [], spaces,
   }
 }
+const teamName = (value: unknown) => text(value, 24, 'שם לצוות')
 function weeks(value: unknown) {
   const n = Number(value)
   return Number.isInteger(n) && n >= 1 && n <= 52 ? n : no('מספר השבועות צריך להיות בין 1 ל־52')
@@ -623,6 +625,7 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
     case 'team.update': {
       manager()
       s.team.courseStart = date(a.courseStart); s.team.weeks = weeks(a.weeks)
+      if (a.name !== undefined) s.team.name = teamName(a.name)
       break
     }
 

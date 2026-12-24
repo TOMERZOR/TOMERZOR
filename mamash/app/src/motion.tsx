@@ -2,6 +2,7 @@
 // grows out of what was pressed and goes back into it. Nothing here moves when a screen first comes up, and
 // nothing moves for someone who asked their phone for less motion.
 import { Component, createContext, createRef, useContext, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { colour } from './which'
 
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 export const EASE = 'cubic-bezier(.2,.8,.2,1)'
@@ -165,7 +166,6 @@ export function useKept() {
 
 type Shape = { left: number; top: number; width: number; height: number; round: number; paint: string }
 const seeThrough = (colour: string) => /^rgba\(.*, 0\)$|^transparent$|\/ 0\)$/.test(colour)
-const colour = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(`--${name}`)
 /** The colour something stands on: its own, or that of what is behind it. (A glass button keeps its own for its glass, and has none itself.) */
 const paintOf = (el: Element): string => { const glass = el.matches('[data-glass-host]') && /(?:^|\s)bg-(green|tint)/.exec(el.className)?.[1]; if (glass) return colour(glass); for (let at: Element | null = el; at; at = at.parentElement) { const { backgroundColor } = getComputedStyle(at); if (!seeThrough(backgroundColor)) return backgroundColor } return 'var(--bg)' }
 const shapeOf = (el: HTMLElement, { left, top, width, height }: { left: number; top: number; width: number; height: number }): Shape => ({ left, top, width, height, round: Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 16, height / 2), paint: paintOf(el) })

@@ -1,12 +1,15 @@
-// ממ״ש קל: the team's server (Cloudflare Worker). One Durable Object holds the whole team, so every
+// ממ״ש קל: the teams' server (Cloudflare Worker). One Durable Object holds one whole team, so every
 // change happens in order, reaches the open phones over a WebSocket and goes out as a Web Push.
+// Nothing passes between teams: each has its own object, its own links and its own setup key.
 //
 // Everybody has a personal link. Only the SHA-256 of a link's key is stored.
 //
 //   GET  /health
-//   POST /setup       { key, name, phone, courseStart, weeks } -> { token }   once, with the setup key
+//  A team's own, under /t/<1-7>. (Team 5 was here before there were others, and has them at the root.)
+//   POST /setup       { key, team, emblem, name, phone, courseStart, weeks } -> { token }   once, with the team's setup key
+//   GET  /emblem/<id>                             the picture the team put up
 //   POST /pair        { code } -> { token }       the one-time code that moves a person to their Home Screen app
-//   POST /join/info   { key } -> { free }         the נע״תים still free, for someone holding the team's sign-up link
+//   POST /join/info   { key } -> { free, team }   the נע״תים still free, for someone holding the team's sign-up link
 //   POST /join        { key, name, phone, naat } -> { token }   signs up
 //   GET  /ws          WebSocket; the first message is { token }, then { t: 'changed' } on every change
 //  with Authorization: Bearer <token>:
@@ -15,20 +18,23 @@
 //   POST /link        { id } -> { token }         a new personal link for someone (ממ״ש, administrator)
 //   POST /invite      -> { key, until }           the team's sign-up link; made if there is none (ממ״ש, administrator)
 //   POST /invite/off                              closes it
+//   POST /emblem      { image } -> { view }       a picture for the team, or null for none (ממ״ש, administrator)
 //   POST /pair/new    -> { code }
 //   GET  /push/key    POST /push/on { subscription }    POST /push/off { endpoint }    POST /push/test
 
-import { act, AppError, clock, create, dayWas, forgetPast, freeNaats, hasPassing, isManager, join, managers, nextStep, runSteps, schedulePush, upgrade, view, waiting, wants, type Action, type DayWas, type Push, type State, type View } from '../shared/core.ts'
+import { act, AppError, clock, create, dayWas, forgetPast, freeNaats, hasPassing, isManager, join, managers, nextStep, phone, runSteps, schedulePush, upgrade, view, waiting, wants, type Action, type DayWas, type Push, type State, type View } from '../shared/core.ts'
 import { encryptPayload, vapidHeader, newVapidKeys, cleanSubscription, type Subscription, type VapidKeys } from './push.ts'
 
-type Env = { TEAM: DurableObjectNamespace; SETUP_HASH: string }
+type Env = { TEAM: DurableObjectNamespace; SETUP_HASH: string; [more: `SETUP_HASH_${number}`]: string | undefined }
 /** `before`: the days as they were before the edits that wait to be told. */
 type Jobs = { flushAt?: number; dates?: string[]; by?: string[]; before?: Record<string, DayWas>; purgeAt?: number }
 /** The sign-up link's key is kept as it is, so the same link can be shown and sent again until it closes. */
 type Invite = { key: string; until: number }
 type SavedSub = { m: string; sub: Subscription }
+type Picture = { type: string; bytes: Uint8Array }
 
 const MAX_BODY = 32 * 1024
+const MAX_PICTURE = 400 * 1024 // as it is sent. The app makes it small enough before that
 const QUIET = 40_000 // a burst of schedule edits becomes one notification this long after the last one
 const PAIR_MS = 10 * 60_000
 const PAIR_TRIES = 20
@@ -45,6 +51,13 @@ const b64u = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(
 const random = (n: number) => b64u(crypto.getRandomValues(new Uint8Array(n)))
 const hash = async (s: string) => b64u(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))))
 const newId = () => random(9)
+
+const TEAM = /^\/t\/([1-7])(?=\/)/
+const teamOf = (path: string) => TEAM.exec(path)?.[1] ?? '5'
+function pictureOf(value: unknown): Picture {
+  const [, type, data] = /^data:(image\/(?:png|webp|jpeg));base64,(.+)$/.exec(String(value)) ?? []
+  try { return { type: type!, bytes: Uint8Array.from(atob(data!), (c) => c.charCodeAt(0)) } } catch { throw new AppError('התמונה לא נקלטה. נסו תמונה אחרת') }
+}
 
 export class Team {
   ctx: DurableObjectState
@@ -79,6 +92,14 @@ export class Team {
     if (!isManager(this.state!, me)) return v
     const on = new Set([...(await this.storage.list<SavedSub>({ prefix: 'sub:' })).values()].map((s) => s.m))
     return { ...v, quiet: v.members.map((m) => m.id).filter((id) => !on.has(id)) }
+  }
+
+  /** The team's picture is kept apart from the rest, which goes to every phone on every change. */
+  async wear(picture: Picture | null) {
+    const { emblem: _, ...team } = this.state!.team as State['team'], id = newId()
+    if (picture) await this.storage.put('emblem', { id, ...picture })
+    else await this.storage.delete('emblem')
+    await this.save({ ...this.state!, team: picture ? { ...team, emblem: id } : team })
   }
 
   async issue(member: string) {
@@ -116,28 +137,42 @@ export class Team {
   }
 
   async route(request: Request): Promise<Response> {
-    const { pathname: path } = new URL(request.url)
+    const { pathname } = new URL(request.url), team = teamOf(pathname), path = pathname.replace(TEAM, '')
     if (path === '/ws') return this.connect(request)
 
     let body: Record<string, unknown> = {}
     if (request.method === 'POST') {
       const raw = await request.text()
-      if (raw.length > MAX_BODY) throw new AppError('הבקשה גדולה מדי', 413)
+      if (raw.length > (path === '/setup' || path === '/emblem' ? MAX_PICTURE : MAX_BODY)) throw new AppError('הבקשה גדולה מדי', 413)
       try { body = raw ? JSON.parse(raw) : {} } catch { throw new AppError('בקשה לא תקינה') }
       if (!body || typeof body !== 'object' || Array.isArray(body)) throw new AppError('בקשה לא תקינה')
     }
     const now = Date.now()
 
     if (path === '/setup' && request.method === 'POST') {
-      if (!this.env.SETUP_HASH || (await hash(String(body.key ?? ''))) !== this.env.SETUP_HASH) throw new AppError('קישור ההקמה לא תקין', 403)
-      if (this.state) throw new AppError('הצוות כבר הוקם. היכנסו עם הקישור האישי', 409)
-      await this.save(create(body as never, { now, id: newId }))
+      const want = team === '5' ? this.env.SETUP_HASH : this.env[`SETUP_HASH_${Number(team)}`]
+      if (!want || (await hash(String(body.key ?? ''))) !== want) throw new AppError('קישור ההקמה לא תקין', 403)
+      if (this.state) {
+        // Whoever set the team up and lost the way in before anyone else came (nobody could send them a link) comes back with the same number.
+        const [first, ...others] = this.state.members
+        if (others.length || phone(body.phone) !== first!.phone) throw new AppError('הצוות כבר הוקם. היכנסו עם הקישור האישי', 409)
+        return json({ token: await this.issue(first!.id) })
+      }
+      const picture = body.emblem ? pictureOf(body.emblem) : null
+      await this.save(create({ ...body, team: body.team || `צוות ${team}` } as never, { now, id: newId }))
+      if (picture) await this.wear(picture)
       return json({ token: await this.issue(this.state!.mamash.id) })
+    }
+    if (path.startsWith('/emblem/') && request.method === 'GET') {
+      // Without a key: a picture on a page cannot carry one. Its name is only told to whoever may see the team.
+      const saved = await this.storage.get<Picture & { id: string }>('emblem')
+      if (!saved || path !== `/emblem/${saved.id}`) throw new AppError('לא נמצא', 404)
+      return new Response(saved.bytes, { headers: { ...CORS, 'Content-Type': saved.type, 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'" } })
     }
     if ((path === '/join/info' || path === '/join') && request.method === 'POST') {
       const invite = await this.invite(now)
       if (!this.state || !invite || (await hash(String(body.key ?? ''))) !== (await hash(invite.key))) throw new AppError('קישור ההרשמה כבר לא פעיל. בקשו מהממ״ש קישור חדש', 403)
-      if (path === '/join/info') return json({ free: freeNaats(this.state) })
+      if (path === '/join/info') return json({ free: freeNaats(this.state), team: { name: this.state.team.name, emblem: this.state.team.emblem } })
       const r = join(this.state, body as never, { now, id: newId })
       await this.save(r.state)
       this.changed()
@@ -181,6 +216,12 @@ export class Team {
         if (!isManager(this.state, me)) throw new AppError('אין לך הרשאה לפעולה הזאת', 403)
         await this.storage.delete('invite')
         return json({ ok: true })
+      }
+      case '/emblem': {
+        if (!isManager(this.state, me)) throw new AppError('אין לך הרשאה לפעולה הזאת', 403)
+        await this.wear(body.image === null ? null : pictureOf(body.image))
+        this.changed()
+        return json({ view: await this.see(me, now) })
       }
       case '/pair/new': {
         const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, '0')
@@ -334,6 +375,6 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
     const { pathname } = new URL(request.url)
     if (pathname === '/health') return json({ ok: true, service: 'mamash-api' })
-    return env.TEAM.get(env.TEAM.idFromName('team-5')).fetch(request)
+    return env.TEAM.get(env.TEAM.idFromName(`team-${teamOf(pathname)}`)).fetch(request)
   },
 }

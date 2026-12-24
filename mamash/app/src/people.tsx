@@ -15,7 +15,7 @@ export const whatsapp = (phone: string, text = '') => `https://wa.me/${phone}${t
 export function Reach({ person, text }: { person: Person; text?: string }) {
   return (
     <span className="flex shrink-0 gap-2">
-      <a href={whatsapp(person.phone, text)} target="_blank" rel="noreferrer" aria-label={`הודעה בווצאפ אל ${person.name}`} className="press grid size-11 place-items-center rounded-full bg-green text-white"><Icon icon={WhatsappIcon} size={22} /></a>
+      <a href={whatsapp(person.phone, text)} target="_blank" rel="noreferrer" aria-label={`הודעה בווצאפ אל ${person.name}`} className="press grid size-11 place-items-center rounded-full bg-green text-on"><Icon icon={WhatsappIcon} size={22} /></a>
       <a href={`tel:+${person.phone}`} aria-label={`שיחה אל ${person.name}`} className="press grid size-11 place-items-center rounded-full bg-tint text-leaf"><Icon icon={Call02Icon} size={21} /></a>
     </span>
   )
@@ -34,8 +34,8 @@ export function People({ focus }: { focus: string | null }) {
   const since = new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'long' }).format(v.mamash.since)
   return (
     <div className="flex flex-col gap-5">
-      <Heading title="צוות 5" detail={v.members.length === 1 ? 'אדם אחד' : `${v.members.length} אנשים`}>
-        {manager && <GlassButton size="lg" material="tinted" className="bg-green text-white" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={() => setOpen('add')}>אדם</GlassButton>}
+      <Heading title={v.team.name} detail={v.members.length === 1 ? 'אדם אחד' : `${v.members.length} אנשים`}>
+        {manager && <GlassButton size="lg" material="tinted" className="bg-green text-on" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={() => setOpen('add')}>אדם</GlassButton>}
       </Heading>
       {manager && (
         <div>
@@ -131,7 +131,7 @@ function PersonSheet({ id, open, onClose }: { id: string | null; open: boolean; 
           <>
             <TextArea label="הודעה מהירה" value={text} onChange={(e) => setText(e.target.value)} placeholder="אפשר גם להשאיר ריק ולפתוח את הצ׳אט" />
             <div className="flex gap-2.5">
-              <a href={whatsapp(p.phone, text)} target="_blank" rel="noreferrer" className="press flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-green font-semibold text-white"><Icon icon={WhatsappIcon} />ווצאפ</a>
+              <a href={whatsapp(p.phone, text)} target="_blank" rel="noreferrer" className="press flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-green font-semibold text-on"><Icon icon={WhatsappIcon} />ווצאפ</a>
               <a href={`tel:+${p.phone}`} className="press flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-current/8 font-semibold"><Icon icon={Call02Icon} />שיחה</a>
             </div>
           </>
@@ -199,15 +199,15 @@ function SendLink({ link, href }: { link: string; href: string }) {
   return (
     <div className="flex flex-col gap-3">
       <p dir="ltr" className="rounded-2xl bg-current/8 px-4 py-3 text-left text-[14px] break-all select-all">{link}</p>
-      <a href={href} target="_blank" rel="noreferrer" className="press flex min-h-12 items-center justify-center gap-2 rounded-full bg-green font-semibold text-white"><Icon icon={WhatsappIcon} />שליחה בווצאפ</a>
+      <a href={href} target="_blank" rel="noreferrer" className="press flex min-h-12 items-center justify-center gap-2 rounded-full bg-green font-semibold text-on"><Icon icon={WhatsappIcon} />שליחה בווצאפ</a>
       <Do run={() => copyLink(link)} label="העתקת הקישור" done="הועתק" className="bg-current/8" />
     </div>
   )
 }
 
 /** One link for the whole team: whoever opens it signs up with a name, a phone and their נע״ת. */
-function Invite({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { api } = useTeam()
+export function Invite({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { v, api } = useTeam()
   const [invite, setInvite] = useState<{ link: string; until: number } | null>(null)
   const [error, setError] = useState('')
   const ask = useConfirm()
@@ -218,7 +218,7 @@ function Invite({ open, onClose }: { open: boolean; onClose: () => void }) {
     api.invite().then((x) => { if (here) setInvite(x) }, (e) => { if (here) setError(messageOf(e)) })
     return () => { here = false }
   }, [open, api])
-  const text = invite && `נרשמים לממ״ש קל, הלוז והמשימות של צוות 5:\n${invite.link}\n\nפותחים, ממלאים שם וטלפון ובוחרים את הנע״ת שלכם. הקישור רק לאנשי הצוות.`
+  const text = invite && `נרשמים לממ״ש קל, הלוז והמשימות של ${v.team.name}:\n${invite.link}\n\nפותחים, ממלאים שם וטלפון ובוחרים את הנע״ת שלכם. הקישור רק לאנשי הצוות.`
   const close = async () => { try { await api.inviteOff(); setInvite(null); toast.success('קישור ההרשמה נסגר') } catch (e) { toast.error(messageOf(e)) } }
   return (
     <>
@@ -237,16 +237,16 @@ function Invite({ open, onClose }: { open: boolean; onClose: () => void }) {
 }
 
 function LinkSheet({ person, open, onClose }: { person: Person; open: boolean; onClose: () => void }) {
-  const { api } = useTeam()
+  const { v, api } = useTeam()
   const [link, setLink] = useState('')
   const [shown, setShown] = useState(false)
   const [was, setWas] = useState(open)
   if (was !== open) { setWas(open); if (open) { setLink(''); setShown(false) } } // every opening makes its own link
-  const text = `היי ${person.name.split(' ')[0]}, זה הקישור האישי שלך לממ״ש קל, הלוז והמשימות של צוות 5:\n${link}\n\nהקישור פותח את האפליקציה בשם שלך, אז לא להעביר אותו.`
+  const text = `היי ${person.name.split(' ')[0]}, זה הקישור האישי שלך לממ״ש קל, הלוז והמשימות של ${v.team.name}:\n${link}\n\nהקישור פותח את האפליקציה בשם שלך, אז לא להעביר אותו.`
   return (
     <Sheet open={open} onClose={onClose} title={`קישור כניסה: ${person.name}`} description="הקישור אישי. מי שפותח אותו נכנס בשם הזה, אז שלחו אותו רק לאדם עצמו.">
       <div>
-        <Fold open={!shown}><Do run={async () => setLink(await api.link(person.id))} label="יצירת קישור" done="מוכן" onDone={() => setShown(true)} className="w-full bg-green text-white" /></Fold>
+        <Fold open={!shown}><Do run={async () => setLink(await api.link(person.id))} label="יצירת קישור" done="מוכן" onDone={() => setShown(true)} className="w-full bg-green text-on" /></Fold>
         <Fold open={shown}><SendLink link={link} href={whatsapp(person.phone, text)} /></Fold>
       </div>
     </Sheet>
@@ -265,7 +265,7 @@ function Give({ open, onClose }: { open: boolean; onClose: () => void }) {
       </div>
       {/* The slide runs left to right, as the thumb of a phone's own slide does. */}
       <Fold open={!!p}><div dir="ltr" className="h-14 pt-1">
-        {p && <GlassSlideToConfirm key={p.id} size="lg" className="w-full" fillClassName="bg-green text-white" pendingLabel="מעביר" successLabel="עבר" errorLabel="לא עבר, נסו שוב"
+        {p && <GlassSlideToConfirm key={p.id} size="lg" className="w-full" fillClassName="bg-green text-on" pendingLabel="מעביר" successLabel="עבר" errorLabel="לא עבר, נסו שוב"
           onConfirm={async () => { await act('mamash.give', { id: p.id }); setTimeout(() => { onClose(); setTo(null); toast.success(`הממ״ש החדש: ${p.name}`) }, 900) }}>
           {`החליקו להעברה אל ${p.name.split(' ')[0]}`}
         </GlassSlideToConfirm>}

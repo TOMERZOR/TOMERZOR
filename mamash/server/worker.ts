@@ -1,8 +1,8 @@
 // ממ״ש קל: the teams' server (Cloudflare Worker). One Durable Object holds one whole team, so every
 // change happens in order, reaches the open phones over a WebSocket and goes out as a Web Push.
 // Each team has its own object, its own links and its own setup key. Between teams passes only what a נע״ת מסלולי sends to
-// all of them, with their name and team, and how many in each team have read or done it (see shared/course.ts):
-// one more object, the Course, keeps that and brings it to the teams.
+// all of them, with their name and team, how many in each team have read or done it, and what a team's נע״ת reports to
+// the נע״ת מסלולי (see shared/course.ts): one more object, the Course, keeps that and brings it to the teams.
 //
 // Everybody has a personal link. Only the SHA-256 of a link's key is stored.
 //
@@ -14,18 +14,19 @@
 //   POST /join/info   { key } -> { free, own, team }   the נע״תים still free, for someone holding the team's sign-up link
 //   POST /join        { key, name, phone, naat } -> { token }   signs up
 //   GET  /ws          WebSocket; the first message is { token }, then { t: 'changed' } on every change
-//  with Authorization: Bearer <token>, and ?v=2 from an app that knows of titles other than the first seven:
+//  with Authorization: Bearer <token>, and ?v=<how much the app knows of>: 2 titles other than the first seven, 3 reports between them:
 //   GET  /state       what this person may see; for the ממ״ש also who has no notifications on
 //   POST /act         { type, ... } -> { view, id }       see shared/core.ts
 //   POST /link        { id } -> { token }         a new personal link for someone (ממ״ש, administrator)
 //   POST /invite      -> { key, until }           the team's sign-up link; made if there is none (ממ״ש, administrator)
 //   POST /invite/off                              closes it
+//   POST /people      -> { people }               in the other teams, for team 5's administrator to choose a נע״ת מסלולי from
 //   POST /emblem      { image } -> { view }       a picture for the team, or null for none (ממ״ש, administrator)
 //   POST /pair/new    -> { code }
 //   GET  /push/key    POST /push/on { subscription }    POST /push/off { endpoint }    POST /push/test
 
-import { act, AppError, clock, create, dayWas, forgetPast, freeNaats, hasPassing, isManager, join, managers, NAATS, nextStep, phone, runSteps, schedulePush, upgrade, view, waiting, wants, type Action, type DayWas, type Errand, type Push, type Report, type State, type View } from '../shared/core.ts'
-import { hear, holding, newCourse, reportOf, runErrand, take, TEAMS, type Course as Shared } from '../shared/course.ts'
+import { act, AppError, clock, create, dayWas, forgetPast, freeNaats, hasPassing, isLead, isManager, isWide, join, managers, NAATS, nextStep, phone, runSteps, schedulePush, upgrade, view, waiting, wants, type Action, type DayWas, type Errand, type Push, type Report, type State, type View } from '../shared/core.ts'
+import { candidates, forTeam, hear, holding, newCourse, reportOf, runErrand, take, TEAMS, upgradeCourse, type Candidate, type Course as Shared } from '../shared/course.ts'
 import { encryptPayload, vapidHeader, newVapidKeys, cleanSubscription, type Subscription, type VapidKeys } from './push.ts'
 
 type Env = { TEAM: DurableObjectNamespace; COURSE: DurableObjectNamespace; SETUP_HASH: string; [more: `SETUP_HASH_${number}`]: string | undefined }
@@ -95,9 +96,11 @@ export class Team {
     this.state = next
     if (Object.keys(changed).length) await this.storage.put(changed)
   }
-  /** The team as one person sees it. An `old` app falls over a task of a title it has never heard of. */
-  async see(me: string, now: number, old: boolean): Promise<View> {
-    const all = view(this.state!, me, now), v = old ? { ...all, tasks: all.tasks.filter((t) => !t.naat || NAATS.some((n) => n.key === t.naat)) } : all
+  /** The team as one person sees it. An older app falls over what it has never heard of: a task of another title, or being asked for a report. */
+  async see(me: string, now: number, app: number): Promise<View> {
+    const v = view(this.state!, me, now)
+    if (app < 2) v.tasks = v.tasks.filter((t) => !t.naat || NAATS.some((n) => n.key === t.naat))
+    if (app < 3) for (const [key, space] of Object.entries(v.spaces)) if (isWide(key)) space.posts = space.posts.filter((p) => p.ask !== 'report')
     if (!isManager(this.state!, me)) return v
     const on = new Set([...(await this.storage.list<SavedSub>({ prefix: 'sub:' })).values()].map((s) => s.m))
     return { ...v, quiet: v.members.map((m) => m.id).filter((id) => !on.has(id)) }
@@ -171,8 +174,11 @@ export class Team {
   }
 
   async route(request: Request): Promise<Response> {
-    const { pathname, searchParams } = new URL(request.url), team = teamOf(pathname), path = pathname.replace(TEAM, ''), old = !searchParams.has('v')
+    const { pathname, searchParams } = new URL(request.url), team = teamOf(pathname), path = pathname.replace(TEAM, ''), app = Number(searchParams.get('v') ?? 1)
     if (path === '/ws') return this.connect(request)
+    // (A team knows its number from the first request, before anything has come from the course.)
+    if (this.state && this.state.course.here !== team) this.state = { ...this.state, course: { ...this.state.course, here: team } }
+    if (path === '/in/people') return json({ people: this.state ? candidates(this.state, team) : [] })
     if (path === '/in/course') {
       // From the course. A team that has not started yet has nothing to say.
       if (!this.state) return json({})
@@ -228,7 +234,7 @@ export class Team {
     if (!me || !this.state) throw new AppError('הקישור לא בתוקף. בקשו מהממ״ש קישור חדש', 401)
 
     if (request.method === 'GET') {
-      if (path === '/state') return json({ view: await this.see(me, now, old) })
+      if (path === '/state') return json({ view: await this.see(me, now, app) })
       if (path === '/push/key') return json({ key: (await this.vapid()).publicKey })
       throw new AppError('לא נמצא', 404)
     }
@@ -238,7 +244,7 @@ export class Team {
         if (r.errand) {
           await this.course('errand', team, { errand: r.errand }, me)
           this.ctx.waitUntil(this.tell(team))
-          return json({ view: await this.see(me, now, old), id: r.id })
+          return json({ view: await this.see(me, now, app), id: r.id })
         }
         await this.save(r.state)
         for (const id of r.revoke) await this.revoke(id)
@@ -247,7 +253,11 @@ export class Team {
         if (r.push.length) this.ctx.waitUntil(this.send(r.push))
         this.ctx.waitUntil(this.tell(team))
         // Someone can take away their own access.
-        return json({ view: this.state.members.some((m) => m.id === me) ? await this.see(me, now, old) : null, id: r.id })
+        return json({ view: this.state.members.some((m) => m.id === me) ? await this.see(me, now, app) : null, id: r.id })
+      }
+      case '/people': {
+        if (!isLead(this.state, me)) throw new AppError('אין לך הרשאה לפעולה הזאת', 403)
+        return this.env.COURSE.get(this.env.COURSE.idFromName('course')).fetch('https://course/people', { method: 'POST', body: JSON.stringify({ team }) })
       }
       case '/link': {
         const target = this.state.members.find((m) => m.id === body.id)
@@ -270,7 +280,7 @@ export class Team {
         if (!isManager(this.state, me)) throw new AppError('אין לך הרשאה לפעולה הזאת', 403)
         await this.wear(body.image === null ? null : pictureOf(body.image))
         this.changed()
-        return json({ view: await this.see(me, now, old) })
+        return json({ view: await this.see(me, now, app) })
       }
       case '/pair/new': {
         const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, '0')
@@ -432,7 +442,7 @@ export class Course {
     this.storage = ctx.storage
     ctx.blockConcurrencyWhile(async () => {
       const saved = await this.storage.list({ prefix: 'c:' })
-      if (saved.size) this.state = whole(saved) as Shared
+      if (saved.size) this.state = upgradeCourse(whole(saved) as Shared)
     })
   }
   async save(next: Shared) {
@@ -445,16 +455,30 @@ export class Course {
   async fetch(request: Request) {
     try {
       const { pathname } = new URL(request.url), { team, errand, ...said } = await request.json() as { team: string; errand: Errand } & Said
+      if (pathname === '/people') return json({ people: await this.people(TEAMS.filter((t) => t !== team)) })
       if (pathname === '/errand') {
+        // Whoever is given a title in another team: that they are there, and by what name, their team says.
+        const to = 'to' in errand && errand.to && typeof errand.to === 'object' ? errand.to : null
+        if (to && to.team !== team) to.name = (await this.people(TEAMS.filter((t) => t === to.team))).find((p) => p.id === to.id)?.name ?? ''
         await this.save(runErrand(this.state, team, errand, { now: Date.now(), id: newId }))
         this.ctx.waitUntil(this.spread(TEAMS.filter((t) => t !== team)))
       }
       if (pathname === '/report') await this.heard([[team, said]], team)
-      return json(this.state)
+      return json(forTeam(this.state, team))
     } catch (e) {
       if (e instanceof AppError) return json({ error: e.message }, e.status)
       throw e
     }
+  }
+  team(team: string, path: string, body: string) {
+    return this.env.TEAM.get(this.env.TEAM.idFromName(`team-${team}`)).fetch(`https://team/t/${team}/in/${path}`, { method: 'POST', body })
+  }
+  /** Who is in these teams. It is asked each time, and not kept here. */
+  async people(teams: string[]) {
+    const all = await Promise.all(teams.map(async (team) => {
+      try { return (await (await this.team(team, 'people', '{}')).json() as { people?: Candidate[] }).people ?? [] } catch (e) { console.error('team', team, e); return [] }
+    }))
+    return all.flat()
   }
   /** Keeps what the teams said. Who holds a title is everyone's news; how all of them stand is only for whoever sent something, so only those teams hear of it. */
   async heard(reports: [string, Said][], from?: string) {
@@ -467,10 +491,10 @@ export class Course {
   /** Brings the course to these teams, and hears from each how it stands. A team that could not be reached is tried again. */
   async spread(teams: string[]) {
     if (!teams.length) return
-    const late: string[] = [], reports: [string, Said][] = [], body = JSON.stringify(this.state)
+    const late: string[] = [], reports: [string, Said][] = [], { state } = this
     await Promise.all(teams.map(async (team) => {
       try {
-        const res = await this.env.TEAM.get(this.env.TEAM.idFromName(`team-${team}`)).fetch(`https://team/t/${team}/in/course`, { method: 'POST', body })
+        const res = await this.team(team, 'course', JSON.stringify(forTeam(state, team)))
         if (!res.ok) throw new Error(String(res.status))
         const said = await res.json() as Partial<Said>
         if (said.report) reports.push([team, said as Said])

@@ -28,8 +28,8 @@ export type Metric = { id: Id; name: string; time?: boolean }
 /** values[metric][member][week] */
 export type Values = Record<Id, Record<Id, Record<string, number>>>
 export type Tracker = { id: Id; title: string; kind: 'number' | 'check'; metrics: Metric[]; values: Values }
-/** What an update asks of everyone: to say they read it, to choose an answer, or to be counted (מצבה). */
-export type Ask = 'read' | 'choose' | 'count'
+/** What an update asks of everyone: to say they read it, to choose an answer, or to be counted (מצבה). A `report` is asked only of a team's נע״ת, in their own words. */
+export type Ask = 'read' | 'choose' | 'count' | 'report'
 /** An update from the ממ״ש or from a נע״ת. `got`: who answered, and which of the answers. Without `ask` it only tells. */
 export type Post = {
   id: Id; text: string; by: Id; at: number; edited?: number
@@ -44,11 +44,18 @@ export type Post = {
   many?: true; all?: Record<Id, number[]>
   /** It came to every team, from a נע״ת מסלולי. Each team keeps its own people's answers. `nudged`: when its writer last asked for a reminder. */
   from?: Holder; nudged?: number
+  /** With 'report': the course's title that asks. Whoever has the team's title of the same name answers, with a `Dispatch`. */
+  over?: NaatKey
 }
+/** What a team's נע״ת tells the נע״ת מסלולי of the same subject. `to`: the request it answers. Only the two of them have it, and the ממ״ש of the team it came from. */
+export type Dispatch = { id: Id; key: NaatKey; team: string; by: { id: Id; name: string }; at: number; text: string; to?: Id }
 export type Space = { trackers: Tracker[]; posts: Post[] }
 export type MedicDay = { who: Id[] }
-/** What a team tells the course: numbers, and the names of those here who hold a title of its. Who read and who did not stays in the team. */
-export type Report = { holds: Record<NaatKey, string>; posts: Record<Id, [n: number, of: number]>; done: Id[] }
+/**
+ * What a team tells the course: numbers, and the names of those here who hold a title of its. Who read and who did not stays in the team.
+ * `under`: by the course's titles, the name of the team's own נע״ת of that subject.
+ */
+export type Report = { holds: Record<NaatKey, string>; posts: Record<Id, [n: number, of: number]>; done: Id[]; under?: Record<NaatKey, string> }
 /** How far a team is with an update or a task of the whole course. */
 export type Standing = { team: string; n: number; of: number }
 
@@ -73,8 +80,8 @@ export type State = {
   own: Title[]
   /** The course's titles, the same in every team (shared/course.ts). In `naats` only a holder who is in this team. */
   wide: WideTitle[]
-  /** How much this team knows of the course, by its number there (`here`), and how far each team is. */
-  course: { rev: number; here: string; reports: Record<string, Report> }
+  /** How much this team knows of the course, by its number there (`here`), how far each team is, and what was reported from here or to someone here. */
+  course: { rev: number; here: string; reports: Record<string, Report>; dispatches: Dispatch[] }
 }
 
 /**
@@ -96,21 +103,28 @@ export type View = Omit<State, 'medic' | 'members' | 'posts' | 'spaces' | 'tasks
   spaces: Record<NaatKey, { trackers: Tracker[]; posts: Update[] }>
   /** Who gets no notifications on any phone. The server knows, and tells only the ממ״ש. */
   quiet?: Id[]
+  /** Whether this person says who the נע״תים מסלוליים are. */
+  leads: boolean
+  /** The newest first: for a נע״ת מסלולי what every team reported to them, and for whoever runs a title here what was reported from it. */
+  dispatches: Dispatch[]
+  /** Only for a נע״ת מסלולי: the teams, and who in each has the same subject. */
+  under?: { team: string; name?: string }[]
 }
 
 export type Push = { to: Id[]; kind: keyof Prefs | 'always'; title: string; body: string; go: string; tag: string }
 export type Ctx = { now: number; id: () => Id }
 /** Something for the course, not for this team: it was checked here, and is done there. */
 export type Wish =
-  | { type: 'title.add'; key: NaatKey; name: string; to: { id: Id; name: string } | null }
-  | { type: 'title.give'; key: NaatKey; to: { id: Id; name: string } | null }
+  | { type: 'title.add'; key: NaatKey; name: string; to: Holder | null }
+  | { type: 'title.give'; key: NaatKey; to: Holder | null }
   | { type: 'title.name'; key: NaatKey; name: string }
   | { type: 'title.remove'; key: NaatKey }
-  | { type: 'post.add'; key: NaatKey; id: Id; text: string; did: boolean; until?: number }
+  | { type: 'post.add'; key: NaatKey; id: Id; text: string; did: boolean; report: boolean; until?: number }
   | { type: 'post.edit'; id: Id; text: string; until?: number | null }
   | { type: 'task.add'; key: NaatKey; id: Id; title: string; note: string; due: string | null }
   | { type: 'task.update'; id: Id; title: string; note: string; due: string | null }
-  | { type: 'post.remind' | 'post.delete' | 'task.delete'; id: Id }
+  | { type: 'dispatch.add'; key: NaatKey; id: Id; text: string; to?: Id }
+  | { type: 'post.remind' | 'post.delete' | 'task.delete' | 'dispatch.delete'; id: Id }
 export type Errand = Wish & { by: { id: Id; name: string } }
 /** `tell`: whose screens the change is on, when it is not everyone's. With an `errand` nothing has changed yet. */
 export type Result = { state: State; push: Push[]; schedule: string[]; revoke: Id[]; id?: Id; tell?: Id[]; errand?: Errand }
@@ -126,9 +140,18 @@ export const NAATS: Title[] = [
   { key: 'logistics', name: 'לוגיסטיקה' },
 ]
 export const isWide = (key: NaatKey | null | undefined): key is NaatKey => !!key && key.startsWith('c-')
-/** The course's first title. It is always there. */
 export const KNOWLEDGE = 'c-knowledge'
-export const WIDE: WideTitle[] = [{ key: KNOWLEDGE, name: 'ניהול ידע', holder: null }]
+/** The same name, however its quotes and spaces are written. */
+const letters = (words: string) => words.replace(/[^א-תA-Za-z0-9]/g, '')
+const same = (a: string, b: string) => a === b || (letters(a) !== '' && letters(a) === letters(b))
+/** The titles the course always has: one over each of `NAATS`, and `KNOWLEDGE`. One that was added by the same name before is that one. */
+export const allWide = (had: WideTitle[] = [{ key: KNOWLEDGE, name: 'ניהול ידע', holder: null }]): WideTitle[] =>
+  [...NAATS.filter((n) => !had.some((t) => same(t.name, n.name))).map((n): WideTitle => ({ key: `c-${n.key}`, name: n.name, holder: null })), ...had]
+export const WIDE = allWide()
+/** One that is always there, and nobody renames or takes away. */
+export const isFixed = (t: Title) => t.key === KNOWLEDGE || NAATS.some((n) => same(n.name, t.name))
+/** The team whose administrator looks after the app for everyone: only they say who the נע״תים מסלוליים are. */
+export const HOME = '5'
 /** (A view kept on a phone by an older version knows only of `NAATS`.) */
 type Titled = { own?: Title[]; wide?: WideTitle[] }
 /** A team's titles: those every team has, and its own. */
@@ -138,6 +161,9 @@ export function naatName(s: Titled, key: NaatKey) {
   const name = titlesOf(s).find((n) => n.key === key)?.name
   return name === undefined ? 'נע״ת' : isWide(key) ? `נע״ת ${name} מסלולי` : `נע״ת ${name}`
 }
+/** A team's title and the course's go together by their name: the one over a team's, and the team's under one of the course's. */
+export const overOf = (s: Titled, key: NaatKey) => { const t = teamTitles(s).find((n) => n.key === key); return t && s.wide?.find((n) => same(n.name, t.name)) }
+export const underOf = (s: Titled, key: NaatKey) => { const t = s.wide?.find((n) => n.key === key); return t && teamTitles(s).find((n) => same(n.name, t.name)) }
 export const MEDICAL = 'medical'
 export const TZ = 'Asia/Jerusalem'
 
@@ -213,7 +239,11 @@ export const runsNaat = (s: Reads, id: Id, key: NaatKey) => s.naats[key] === id 
 /** Its writer, and whoever runs the place it was written from: a נע״ת, or with no key the ממ״ש's own. */
 export const runsPost = (s: Reads, id: Id, p: { by: Id }, key: NaatKey | null) => (p.by === id && !isWide(key)) || (key ? runsNaat(s, id, key) : isManager(s, id))
 /** Sees who has answered and who has not. An update of the whole course every team's own ממ״ש follows too, among their people. */
-export const followsPost = (s: Reads, id: Id, p: Pick<Post, 'by' | 'from'>, key: NaatKey | null) => runsPost(s, id, p, key) || (!!p.from && isManager(s, id))
+export const followsPost = (s: Reads, id: Id, p: Pick<Post, 'by' | 'from' | 'ask'>, key: NaatKey | null) => runsPost(s, id, p, key) || (!!p.from && p.ask !== 'report' && isManager(s, id))
+/** Says who the נע״תים מסלוליים are, and adds others. */
+export const isLead = (s: State, id: Id) => s.course.here === HOME && !!s.members.find((m) => m.id === id)?.admin
+/** Reports to a נע״ת מסלולי for this team. Where nobody has the subject, it is the ממ״ש's. */
+const reports = (s: Reads & Titled, id: Id, key: NaatKey) => { const under = underOf(s, key); return under ? runsNaat(s, id, under.key) : isManager(s, id) }
 export const canEditTask = (s: Reads, id: Id, t: { naat: NaatKey | null }) => (t.naat ? runsNaat(s, id, t.naat) : isManager(s, id))
 export const canTick = (s: Reads, id: Id, t: Pick<Task, 'naat' | 'who'>) => canEditTask(s, id, t) || isManager(s, id) || t.who.length === 0 || t.who.includes(id)
 
@@ -235,9 +265,12 @@ export function turnNow(p: Pick<Post, 'one' | 'got' | 'turn'>): { id: Id; at: nu
 /** Who led the team at that moment: an update keeps saying it came from the ממ״ש after the title has moved on. */
 export const mamashAt = (s: Pick<State, 'mamash' | 'history'>, at: number) => (at >= s.mamash.since ? s.mamash.id : (s.history.find((h) => h.from <= at && at < h.to)?.id ?? null))
 const WEEK_MS = 7 * 86_400_000
-/** Everyone but its writer, as the team was when it went out. */
-export const asked = (s: State, p: Post) => (p.ask ? s.members.filter((m) => m.id !== p.by && (m.at ?? 0) <= p.at).map((m) => m.id) : [])
-export const missing = (s: State, p: Post) => asked(s, p).filter((id) => p.got?.[id] === undefined)
+/** Everyone but its writer, as the team was when it went out. A report: whoever has the subject now, or without one the ממ״ש. */
+export function asked(s: State, p: Post): Id[] {
+  if (p.ask === 'report') { const under = underOf(s, p.over!); return [(under && s.naats[under.key]) ?? s.mamash.id].filter((id) => id !== p.by) }
+  return p.ask ? s.members.filter((m) => m.id !== p.by && (m.at ?? 0) <= p.at).map((m) => m.id) : []
+}
+export const missing = (s: State, p: Post) => (p.ask === 'report' ? (s.course.dispatches.some((d) => d.to === p.id && d.team === s.course.here) ? [] : asked(s, p)) : asked(s, p).filter((id) => p.got?.[id] === undefined))
 /** After a week, and turns after their day, it no longer asks for attention. It can still be answered. */
 const waits = (s: State, p: Post, me: Id, now: number) => (p.one ? p.day! >= clock(now).date : now - p.at < WEEK_MS) && missing(s, p).includes(me)
 const lists = (s: State) => [s.posts, ...titlesOf(s).map((n) => s.spaces[n.key]!.posts)]
@@ -276,8 +309,9 @@ const stepAt = (p: Post) => (p.until === undefined || p.step === 2 ? Infinity : 
 export const nextStep = (s: State) => Math.min(Infinity, ...lists(s).flat().map(stepAt))
 /** How it went, for its writer. No names: it shows on a locked phone. */
 function outcome(s: State, p: Post): Push {
-  const left = p.from ? standing(s, p.id).reduce((sum, x) => sum + x.of - x.n, 0) : missing(s, p).length, all = p.ask !== 'read' ? 'כולם ענו' : p.did ? 'כולם ביצעו' : 'כולם קראו'
-  return { to: s.members.some((m) => m.id === p.by) ? [p.by] : managers(s), kind: 'always', title: left === 0 ? all : left === 1 ? 'חסרה תשובה אחת' : `חסרות ${left} תשובות`, body: brief(p.text), go: `post-${p.id}`, tag: `end-${p.id}` }
+  const left = p.from ? standing(s, p.id).reduce((sum, x) => sum + x.of - x.n, 0) : missing(s, p).length, said = p.ask === 'report'
+  const all = said ? 'כל הצוותים דיווחו' : p.ask !== 'read' ? 'כולם ענו' : p.did ? 'כולם ביצעו' : 'כולם קראו'
+  return { to: s.members.some((m) => m.id === p.by) ? [p.by] : managers(s), kind: 'always', title: left === 0 ? all : left === 1 ? (said ? 'חסר דיווח מצוות אחד' : 'חסרה תשובה אחת') : said ? `חסרים דיווחים מ־${left} צוותים` : `חסרות ${left} תשובות`, body: brief(p.text), go: `post-${p.id}`, tag: `end-${p.id}` }
 }
 /** Reminds whoever has not answered, and tells the writer when the hour has come. Null when it is not time for anything. */
 export function runSteps(before: State, now: number): { state: State; push: Push[] } | null {
@@ -289,7 +323,7 @@ export function runSteps(before: State, now: number): { state: State; push: Push
     if (p.until! <= now) { p.step = 2; if (!p.from || s.members.some((m) => m.id === p.by)) push.push(outcome(s, p)); continue }
     p.step = 1; p.reminded = now
     const to = missing(s, p)
-    if (to.length) push.push({ to, kind: 'always', title: `תזכורת: ${p.did ? 'לבצע' : 'לענות'} עד ${timeOf(clock(p.until!).minutes)}`, body: brief(p.text), go: `post-${p.id}`, tag: `post-${p.id}` })
+    if (to.length) push.push({ to, kind: 'always', title: `תזכורת: ${p.did ? 'לבצע' : p.ask === 'report' ? 'לדווח' : 'לענות'} עד ${timeOf(clock(p.until!).minutes)}`, body: brief(p.text), go: `post-${p.id}`, tag: `post-${p.id}` })
   }
   return { state: s, push }
 }
@@ -308,9 +342,10 @@ export function forgetPast(s: State, now: number): State {
 }
 /** Whether there is anything to forget at the end of the day. */
 export const hasPassing = (s: State) => Object.keys(s.medic).length > 0 || lists(s).some((list) => list.some((p) => p.ask === 'count'))
-/** A state saved before the ממ״ש had updates of their own, before days had notes, or before there were titles other than `NAATS`. */
+const NOWHERE: State['course'] = { rev: 0, here: '', reports: {}, dispatches: [] }
+/** A state saved before the ממ״ש had updates of their own, before days had notes, before there were titles other than `NAATS`, or before the course had one over each of them. */
 export function upgrade(saved: State): State {
-  const s = { ...saved, posts: saved.posts ?? [], notes: saved.notes ?? {}, own: saved.own ?? [], wide: saved.wide ?? WIDE, course: saved.course ?? { rev: 0, here: '', reports: {} } }
+  const s = { ...saved, posts: saved.posts ?? [], notes: saved.notes ?? {}, own: saved.own ?? [], wide: allWide(saved.wide), course: { ...NOWHERE, ...saved.course } }
   return { ...s, ...places(s) }
 }
 /** Every title with whoever holds it and its own place, where there is none yet. */
@@ -372,7 +407,7 @@ export function create(input: { team: unknown; name: unknown; phone: unknown; co
       { id: 'education', name: 'חינוך ופיקוד' },
       { id: 'general', name: 'מטלות' },
     ],
-    events: [], notes: {}, tasks: [], medic: {}, posts: [], spaces, own: [], wide: WIDE, course: { rev: 0, here: '', reports: {} },
+    events: [], notes: {}, tasks: [], medic: {}, posts: [], spaces, own: [], wide: WIDE, course: NOWHERE,
   }
 }
 /** A title's name by itself: the word נע״ת, and מסלולי for the course's, are added wherever it is shown. */
@@ -391,10 +426,15 @@ export function view(saved: State, me: Id, now: number): View {
   const s = forgetPast({ ...saved, medic: { ...saved.medic }, spaces: Object.fromEntries(titlesOf(saved).map((n) => [n.key, { ...saved.spaces[n.key]! }])) }, now)
   const medic: View['medic'] = {}
   for (const [day, m] of Object.entries(s.medic)) medic[day] = { count: m.who.length, mine: m.who.includes(me), ...(isMamash(s, me) && { who: m.who }) }
-  const see = (list: Post[], key: NaatKey | null) => list.map((p) => asSeen(s, p, key, me, now))
-  const { course: _, ...rest } = s
+  // (What a team's נע״ת was asked to report is not for everyone.)
+  const see = (list: Post[], key: NaatKey | null) => list.filter((p) => p.ask !== 'report' || runsPost(s, me, p, key) || asked(s, p).includes(me)).map((p) => asSeen(s, p, key, me, now))
+  const { course: { here, reports: teams, dispatches }, ...rest } = s
+  const wide = s.wide.find((t) => s.naats[t.key] === me)?.key
+  const under = wide && underOf(s, wide), names: Record<string, string | undefined> = wide ? { ...Object.fromEntries(Object.entries(teams).map(([t, r]) => [t, r.under?.[wide]])), [here]: under && s.members.find((m) => m.id === s.naats[under.key])?.name } : {}
   return {
-    ...rest, me, today, medic,
+    ...rest, me, today, medic, leads: isLead(s, me),
+    dispatches: dispatches.filter((d) => d.key === wide || (d.team === here && (d.by.id === me || reports(s, me, d.key)))),
+    ...(wide && { under: Object.entries(names).map(([team, name]) => ({ team, ...(name && { name }) })).sort((a, b) => a.team.localeCompare(b.team)) }),
     tasks: s.tasks.map((t) => (isWide(t.naat) && runsNaat(s, me, t.naat) ? { ...t, teams: standing(s, t.id) } : t)),
     members: s.members.map(({ prefs, at: _, ...m }) => (m.id === me ? { ...m, prefs } : m)),
     posts: see(s.posts, null),
@@ -447,6 +487,7 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
   forgetPast(s, ctx.now)
 
   const manager = () => { if (!isManager(s, me)) denied() }
+  const lead = () => { if (!isLead(s, me)) no('את הנע״תים המסלוליים בוחר מנהל האפליקציה', 403) }
   const member = (id: unknown) => s.members.find((m) => m.id === id) ?? no('האדם לא נמצא בצוות', 404)
   const everyone = () => s.members.map((m) => m.id).filter((id) => id !== me)
   const naatKey = (key: unknown) => titlesOf(s).find((n) => n.key === key)?.key ?? no('הנע״ת לא קיים', 404)
@@ -458,14 +499,10 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
     s.naats[key] = id
     if (id && id !== me) out.push.push({ to: [id], kind: 'always', title: 'נע״ת חדש אצלך', body: naatName(s, key), go: `naat-${key}`, tag: `naat-${key}` })
   }
-  /** A title that can be changed: the team's own, or the course's while no other team holds it. */
+  /** A title that can be changed: one that somebody added. */
   const changeable = (key: NaatKey) => {
-    if (key === KNOWLEDGE || NAATS.some((n) => n.key === key)) no('את הנע״ת הזה אי אפשר לשנות')
-    notElsewhere(key)
-  }
-  const notElsewhere = (key: NaatKey) => {
-    const { holder } = s.wide.find((n) => n.key === key) ?? {}
-    if (holder && s.naats[key] !== holder.id) no(`${naatName(s, key)} אצל ${holder.name} מצוות ${holder.team}. רק הממ״ש שם יכול לשנות`, 409)
+    if (isWide(key)) lead(); else manager()
+    if (isFixed(titlesOf(s).find((n) => n.key === key)!)) no('את הנע״ת הזה אי אפשר לשנות')
   }
   const space = (key: unknown) => { const k = naatKey(key); if (isWide(k) || !runsNaat(s, me, k)) denied(); return s.spaces[k]! }
   const tracker = (key: unknown, id: unknown) => space(key).trackers.find((t) => t.id === id) ?? no('הטבלה לא נמצאה', 404)
@@ -733,42 +770,67 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       break
     }
     case 'naat.assign': {
+      const key = naatKey(a.key)
+      if (isWide(key)) {
+        // Someone from any of the teams. (Who that is in another team, the course asks there.)
+        lead()
+        const { holder } = s.wide.find((n) => n.key === key)!, team = String(a.team ?? s.course.here), id = a.id ? String(a.id) : null
+        if (id === (holder?.id ?? null) && (!holder || holder.team === team)) break
+        send({ type: 'title.give', key, to: id ? { team, id, name: team === s.course.here ? member(id).name : '' } : null })
+        break
+      }
       manager()
-      const key = naatKey(a.key), to = a.id ? member(a.id) : null
-      if (isWide(key)) notElsewhere(key)
-      if (s.naats[key] === (to?.id ?? null)) break
-      if (isWide(key)) send({ type: 'title.give', key, to: to && { id: to.id, name: to.name } }); else give(key, to?.id ?? null)
+      const to = a.id ? member(a.id) : null
+      if (s.naats[key] !== (to?.id ?? null)) give(key, to?.id ?? null)
       break
     }
     case 'naat.add': {
       // Another title: this team's (`x-`), or with `wide` the whole course's (`c-`).
-      manager()
-      const wide = a.wide === true, name = titleName(a.name, wide), to = a.id ? member(a.id) : null, key = `${wide ? 'c' : 'x'}-${ctx.id()}`
-      if ((wide ? s.wide : teamTitles(s)).some((n) => n.name === name)) no('כבר יש נע״ת בשם הזה')
+      const wide = a.wide === true, key = `${wide ? 'c' : 'x'}-${ctx.id()}`
+      if (wide) lead(); else manager()
+      const name = titleName(a.name, wide), to = a.id ? member(a.id) : null
+      if ((wide ? s.wide : teamTitles(s)).some((n) => same(n.name, name))) no('כבר יש נע״ת בשם הזה')
       out.id = key
-      if (wide) { send({ type: 'title.add', key, name, to: to && { id: to.id, name: to.name } }); break }
+      if (wide) { send({ type: 'title.add', key, name, to: to && { team: s.course.here, id: to.id, name: to.name } }); break }
       full(s.own, 'own')
       s.own.push({ key, name }); s.naats[key] = null; s.spaces[key] = { trackers: [], posts: [] }
       if (to) give(key, to.id)
       break
     }
     case 'naat.rename': {
-      manager()
-      const key = naatKey(a.key), wide = isWide(key), name = titleName(a.name, wide)
+      const key = naatKey(a.key), wide = isWide(key)
       changeable(key)
-      if ((wide ? s.wide : teamTitles(s)).some((n) => n.name === name && n.key !== key)) no('כבר יש נע״ת בשם הזה')
+      const name = titleName(a.name, wide)
+      if ((wide ? s.wide : teamTitles(s)).some((n) => same(n.name, name) && n.key !== key)) no('כבר יש נע״ת בשם הזה')
       if (wide) send({ type: 'title.name', key, name }); else s.own.find((n) => n.key === key)!.name = name
       break
     }
     case 'naat.delete': {
       // Its tables and updates go with it. Its tasks stay, as the ממ״ש's.
-      manager()
       const key = naatKey(a.key)
       changeable(key)
       if (isWide(key)) { send({ type: 'title.remove', key }); break }
       s.own = s.own.filter((n) => n.key !== key)
       delete s.naats[key]; delete s.spaces[key]
       for (const t of s.tasks) if (t.naat === key) t.naat = null
+      break
+    }
+
+    // ----- what a team's נע״ת reports to the one of the whole course -----
+    case 'dispatch.add': {
+      const key = naatKey(a.key), { holder } = s.wide.find((n) => n.key === key) ?? no('הנע״ת לא קיים', 404)
+      if (!reports(s, me, key)) denied()
+      if (!holder) no(`עוד לא נבחר ${naatName(s, key)}`)
+      const to = a.to ? post(a.to) : null
+      if (to && (to.key !== key || to.p.ask !== 'report')) no('הבקשה כבר לא קיימת', 404)
+      const id = (out.id = ctx.id())
+      send({ type: 'dispatch.add', key, id, text: text(a.text, 1000, 'טקסט'), ...(to && { to: to.p.id }) })
+      break
+    }
+    case 'dispatch.delete': {
+      const d = s.course.dispatches.find((x) => x.id === a.id && x.team === s.course.here) ?? no('הדיווח כבר לא קיים', 404)
+      if (d.by.id !== me && !reports(s, me, d.key)) denied()
+      send({ type: 'dispatch.delete', id: d.id })
       break
     }
     case 'team.update': {
@@ -784,9 +846,9 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       const key = a.key ? naatKey(a.key) : null
       if (key ? !runsNaat(s, me, key) : !isManager(s, me)) denied()
       if (isWide(key)) {
-        if (a.ask !== 'read') no('לכל המסלול שולחים עדכון עם "קראתי" או "ביצעתי"')
-        const id = ctx.id()
-        send({ type: 'post.add', key, id, text: text(a.text, 1000, 'טקסט'), did: a.did === true, ...(a.until ? { until: nextAt(time(a.until), ctx.now) } : {}) }); out.id = id
+        if (a.ask !== 'read' && a.ask !== 'report') no('לכל המסלול שולחים עדכון עם "קראתי" או "ביצעתי"')
+        const id = ctx.id(), report = a.ask === 'report'
+        send({ type: 'post.add', key, id, text: text(a.text, 1000, 'טקסט'), did: !report && a.did === true, report, ...(a.until ? { until: nextAt(time(a.until), ctx.now) } : {}) }); out.id = id
         break
       }
       const ask = a.ask === undefined ? undefined : ((['read', 'choose', 'count'] as const).find((x) => x === a.ask) ?? no('הבקשה מהצוות לא תקינה'))
@@ -961,7 +1023,6 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
 export type DayWas = { events: Event[]; note: string }
 export const dayWas = (s: State, day: string): DayWas => ({ events: dayEvents(s.events, day), note: s.notes[day] ?? '' })
 const content = (e: Event) => [e.start, e.end, e.title, e.place, e.note].join('\n')
-const letters = (words: string) => words.replace(/[^א-תA-Za-z0-9]/g, '')
 /** Two ways of writing one activity: near each other, with a real word in common. */
 const alike = (a: Event, b: Event) => {
   const words = (e: Event) => e.title.split(/[^א-תA-Za-z0-9]+/).filter((w) => w.length > 3)

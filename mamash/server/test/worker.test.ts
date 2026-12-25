@@ -209,22 +209,22 @@ test('the whole course: one update and one task in every team, answered in each,
   type Seen = View & { error?: string }
   const lead: Record<string, string> = {}, at = (team: string, path: string) => (team === '5' ? path : `/t/${team}${path}`)
   const act = async (team: string, token: string, type: string, rest: object = {}) => { const r = await call(at(team, '/act'), { type, ...rest }, token); await settled(); return r as unknown as { status: number; id: string; error?: string; view: Seen } }
-  const see = async (team: string, token: string, v = '?v=2') => (await call(at(team, `/state${v}`), undefined, token)).view as unknown as Seen
+  const see = async (team: string, token: string, v = '?v=3') => (await call(at(team, `/state${v}`), undefined, token)).view as unknown as Seen
   for (const [team, key] of [['5', 'five'], ['3', 'three']]) lead[team!] = (await call(at(team!, '/setup'), { ...FIRST, name: `ממש ${team}`, key })).token
   const { key } = await call('/invite', {}, lead[5])
   const dana = (await call('/join', { key, name: 'דנה', phone: '0503334444' })).token, id = (await see('5', dana)).me
   await settled()
   assert.equal(objects.has('team-6'), false)
 
-  // Team 5's ממ״ש gives it to somebody there; team 3 sees who, and may not take it.
+  // Team 5's administrator gives it to somebody there; team 3 sees who, and may not take it.
+  const knowledge = async (team: string, token: string) => (await see(team, token)).wide.find((t) => t.key === 'c-knowledge')!.holder
   assert.equal((await act('3', (await call('/t/3/link', { id: (await see('3', lead[3]!)).me }, lead[3])).token, 'post.add', { key: 'c-knowledge', text: 'שלום', ask: 'read' })).status, 403)
   assert.equal((await act('5', lead[5]!, 'naat.assign', { key: 'c-knowledge', id })).view.naats['c-knowledge'], id)
-  assert.deepEqual((await see('3', lead[3]!)).wide.map((t) => [t.name, t.holder]), [['ניהול ידע', { team: '5', id, name: 'דנה' }]])
+  assert.deepEqual((await see('3', lead[3]!)).wide.map((t) => t.holder), [...Array(7).fill(null), { team: '5', id, name: 'דנה' }])
   assert.equal((await see('3', lead[3]!)).naats['c-knowledge'], null)
   assert.deepEqual(sent[5]!.at(-1)!.to, [id])
   const taken = await act('3', lead[3]!, 'naat.assign', { key: 'c-knowledge', id: (await see('3', lead[3]!)).me })
-  assert.equal(taken.status, 409)
-  assert.match(taken.error!, /דנה מצוות 5/)
+  assert.equal(taken.status, 403)
 
   sent[3] = []
   const post = await act('5', dana, 'post.add', { key: 'c-knowledge', text: 'להעלות סיכומים', ask: 'read', did: true })
@@ -264,13 +264,55 @@ test('the whole course: one update and one task in every team, answered in each,
 
   // Someone who leaves their team leaves the title too, and then another team can have it.
   await act('5', lead[5]!, 'member.remove', { id })
-  assert.equal((await see('3', lead[3]!)).wide[0]!.holder, null)
-  assert.equal((await act('3', lead[3]!, 'naat.assign', { key: 'c-knowledge', id: (await see('3', lead[3]!)).me })).status, 200)
-  assert.equal((await see('6', six)).wide[0]!.holder!.team, '3')
+  assert.equal(await knowledge('3', lead[3]!), null)
+  assert.equal((await act('5', lead[5]!, 'naat.assign', { key: 'c-knowledge', team: '3', id: (await see('3', lead[3]!)).me })).status, 200)
+  assert.equal((await knowledge('6', six))!.team, '3')
 
   // Nobody speaks for a team from outside.
-  for (const path of ['/in/course', '/t/3/in/course', '/t/3/in/']) assert.equal((await call(path, courses.get('course')!.state)).status, 404, path)
+  for (const path of ['/in/course', '/t/3/in/course', '/t/3/in/', '/in/people', '/t/3/in/people']) assert.equal((await call(path, courses.get('course')!.state)).status, 404, path)
   for (const path of ['/errand', '/t/3/report', '//in/course', '/t/3//in/course']) assert.notEqual((await get(path)).status, 200, path)
+})
+
+test('a נע״ת מסלולי from another team, chosen by team 5\'s administrator, and what the teams report to them', async () => {
+  const { objects, courses, sent, settled, call } = teams()
+  type Seen = View & { error?: string }
+  const at = (team: string, path: string) => (team === '5' ? path : `/t/${team}${path}`)
+  const act = async (team: string, token: string, type: string, rest: object = {}) => { const r = await call(at(team, '/act?v=3'), { type, ...rest }, token); await settled(); return r as unknown as { status: number; id: string; view: Seen } }
+  const see = async (team: string, token: string, v = 3) => (await call(at(team, `/state?v=${v}`), undefined, token)).view as unknown as Seen
+  const people = async (team: string, token: string) => (await call(at(team, '/people'), {}, token)) as unknown as { status: number; people: object[] }
+  const five = (await call('/setup', { ...FIRST, name: 'ממש 5', key: 'five' })).token, three = (await call('/t/3/setup', { ...FIRST, name: 'ממש 3', key: 'three' })).token, six = (await call('/t/6/setup', { ...FIRST, name: 'ממש 6', key: 'six' })).token
+  const { id } = await act('3', three, 'member.add', { name: 'גל', phone: '0503334444' }), gal = (await call('/t/3/link', { id }, three)).token
+  const { id: noa } = await act('6', six, 'member.add', { name: 'נועה', phone: '0503334444' }), noaToken = (await call('/t/6/link', { id: noa }, six)).token
+  await act('3', three, 'naat.assign', { key: 'range', id }); await act('6', six, 'naat.assign', { key: 'pt', id: noa })
+
+  // Names of all the other teams, for one person only, and no phones.
+  const list = (await people('5', five)).people
+  assert.deepEqual(list.map((p) => Object.values(p).filter((x) => x !== id && x !== noa).slice(0, 1)[0]), ['3', '3', '6', '6'])
+  assert.deepEqual(list[1], { team: '3', id, name: 'גל', naat: 'רובאות' })
+  assert.equal(JSON.stringify(list).includes('972'), false)
+  for (const [team, token] of [['3', three], ['3', gal], ['6', six]] as const) assert.equal((await people(team, token)).status, 403)
+
+  assert.equal((await act('5', five, 'naat.assign', { key: 'c-pt', team: '3', id: 'nobody' })).status, 404)
+  assert.equal((await act('5', five, 'naat.assign', { key: 'c-pt', team: '3', id })).status, 200)
+  assert.deepEqual(sent[3]!.at(-1), { to: [id], kind: 'always', title: 'נע״ת חדש אצלך', body: 'נע״ת א״ג מסלולי', go: 'naat-c-pt', tag: 'naat-c-pt' })
+  assert.deepEqual((await see('5', five)).wide[0]!.holder, { team: '3', id, name: 'גל' })
+  assert.deepEqual((await see('3', gal)).under, [{ team: '3' }, { team: '5' }, { team: '6', name: 'נועה' }])
+
+  // Asked, reported, and seen where it should be. An app that has never heard of it is not shown it.
+  const ask = await act('3', gal, 'post.add', { key: 'c-pt', text: 'כמה רצו?', ask: 'report' })
+  assert.deepEqual(sent[6]!.at(-1)!.to, [noa])
+  const asked = async (v: number) => (await see('6', noaToken, v)).spaces['c-pt']!.posts.length
+  assert.deepEqual([await asked(3), await asked(2)], [1, 0])
+  assert.equal((await act('6', noaToken, 'dispatch.add', { key: 'c-pt', text: 'רצו עשרה', to: ask.id })).status, 200)
+  assert.deepEqual([sent[3]!.at(-1)!.title, sent[3]!.at(-1)!.to], ['דיווח מצוות 6', [id]])
+  const mine = await see('3', gal)
+  assert.deepEqual(mine.dispatches.map((d) => [d.team, d.by.name, d.text, d.to]), [['6', 'נועה', 'רצו עשרה', ask.id]])
+  assert.deepEqual(mine.spaces['c-pt']!.posts[0]!.teams, [{ team: '3', n: 0, of: 1 }, { team: '5', n: 0, of: 1 }, { team: '6', n: 1, of: 1 }])
+  assert.equal((await see('6', six)).dispatches.length, 1)
+  assert.equal(JSON.stringify(await see('5', five)).includes('עשרה'), false)
+  assert.equal(JSON.stringify(objects.get('team-5')!.state).includes('עשרה'), false, 'not even kept there')
+  assert.equal(JSON.stringify(objects.get('team-5')!.state).includes('נועה'), false)
+  assert.equal(JSON.stringify(courses.get('course')!.state).includes('972'), false)
 })
 
 test('a team that cannot be reached for a moment gets it a minute later', async (t) => {
@@ -282,7 +324,7 @@ test('a team that cannot be reached for a moment gets it a minute later', async 
   const down = t.mock.method(objects.get('team-3')!, 'fetch', async () => { throw new Error('restarting') })
   await call('/act', { type: 'naat.assign', key: 'c-knowledge', id: me }, five); await settled()
   down.mock.restore()
-  const holder = async () => ((await call('/t/3/state', undefined, three)).view as unknown as View).wide[0]!.holder?.name
+  const holder = async () => ((await call('/t/3/state', undefined, three)).view as unknown as View).wide.find((t) => t.key === 'c-knowledge')!.holder?.name
   assert.equal(await holder(), undefined)
   await courses.get('course')!.alarm(); await settled()
   assert.equal(await holder(), 'אבי')

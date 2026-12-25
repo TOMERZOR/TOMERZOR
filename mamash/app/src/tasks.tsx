@@ -2,7 +2,7 @@ import { Add01Icon, StethoscopeIcon } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState } from 'react'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
-import { addDays, canEditTask, canTick, isWide, MEDICAL, naatName, type Id, type NaatKey, type Standing, type Task } from '../../shared/core.ts'
+import { addDays, canEditTask, canTick, isWide, MEDICAL, naatName, underOf, type Id, type NaatKey, type Standing, type Task } from '../../shared/core.ts'
 import { InGlass, ring, Swap, Tick, useTurned, wait } from './motion'
 import { Dot, useNews } from './news'
 import { Fold, Rows } from './settle'
@@ -153,7 +153,7 @@ export function TaskForm({ open, onClose, task, area = null, naat = null }: { op
   const [who, setWho] = useState(task?.who ?? [])
   const [due, setDue] = useState(task?.due ?? '')
   const ask = useConfirm()
-  const inNaat = task ? task.naat : naat, wide = isWide(inNaat)
+  const inNaat = task ? task.naat : naat, wide = isWide(inNaat), under = wide && underOf(v, inNaat)
   if (task && !canEditTask(v, v.me, task)) {
     // What came to all the teams is not theirs to change. Who does it here, their ממ״ש says.
     const choose = wide && manager
@@ -167,7 +167,7 @@ export function TaskForm({ open, onClose, task, area = null, naat = null }: { op
   }
   return (
     <>
-      <Sheet open={open} onClose={onClose} title={task ? 'עריכת משימה' : wide ? 'משימה לכל המסלול' : 'משימה חדשה'} description={wide ? (task ? 'מה שמשתנה כאן משתנה אצל כל הצוותים.' : 'תגיע לכל הצוותים. כל צוות מסמן לעצמו כשסיים.') : undefined} saveLabel={task ? 'שמירה' : wide ? 'שליחה' : 'הוספה'} done={task ? 'נשמר' : wide ? 'נשלחה לכולם' : 'נוספה'}
+      <Sheet open={open} onClose={onClose} title={task ? 'עריכת משימה' : wide ? 'משימה לכל המסלול' : 'משימה חדשה'} description={wide ? (task ? 'מה שמשתנה כאן משתנה אצל כל הצוותים.' : under ? `תגיע לנע״ת ${under.name} בכל צוות, וכל צוות מסמן כשסיים.` : 'תגיע לכל הצוותים. כל צוות מסמן לעצמו כשסיים.') : undefined} saveLabel={task ? 'שמירה' : wide ? 'שליחה' : 'הוספה'} done={task ? 'נשמר' : wide ? 'נשלחה לכולם' : 'נוספה'}
         save={async (f) => {
           const id = await act(task ? 'task.update' : 'task.add', { id: task?.id, title: f.get('title'), note: f.get('note'), area: f.get('area') || null, naat: inNaat, who, due: due || null })
           if (wide && task && who.join() !== task.who.join()) await act('task.who', { id: task.id, who })

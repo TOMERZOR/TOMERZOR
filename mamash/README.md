@@ -11,7 +11,8 @@
 - **לוז שלם בבת אחת**: מדביקים את ההודעה כמו שהיא, או כותבים שורה אחרי שורה. האפליקציה מזהה לאיזה יום זה ומה הדגשים, ובודקים לפני ששומרים. עדכון חלקי מחליף רק את השעות שהשתנו.
 - **הרשמה בקישור**: הממ״ש שולח קישור אחד לקבוצה, וכל אחד נרשם עם שם, טלפון והנע״ת שלו. לכל אדם נע״ת אחד לכל היותר. הקישור נסגר אחרי שבוע, או בלחיצה.
 - **נע״תים**: לכל נע״ת מקום משלו עם טבלאות מעקב לאורך שבועות הקורס, משימות ועדכונים. כל טבלה יוצאת לקובץ אקסל בלחיצה: גיליון לכל מדד, עם כותרת, ממוצעים ושיפור. מעבר לשבעת הנע״תים הקבועים, הממ״ש יכול להוסיף נע״ת משלו לצוות.
-- **נע״תים מסלוליים**: כל אחד אחראי על נושא אחד לכל הצוותים (ניהול ידע קיים מההתחלה, ואפשר להוסיף). מי שמחזיק בתפקיד כותב עדכון או משימה פעם אחת, וזה מגיע לכל הצוותים שבאפליקציה. הוא רואה כמה ענו בכל צוות ואיזה צוות סיים; כל ממ״ש רואה שמות רק של הצוות שלו, ובוחר מי אצלו עושה את המשימה. ממ״ש של כל צוות יכול לתת תפקיד פנוי לאחד מאנשיו, גם אם כבר יש לו נע״ת בצוות.
+- **נע״תים מסלוליים**: מעל כל נע״ת של צוות יש נע״ת מסלולי באותו נושא, אחד לכל הצוותים (וגם ניהול ידע, ומה שמוסיפים). הוא כותב עדכון או משימה פעם אחת וזה מגיע לכל הצוותים; משימה הולכת אל הנע״ת של הנושא בכל צוות, ורואים כמה ענו ואיזה צוות סיים. מנהל האפליקציה (המנהל של צוות 5) בוחר אותם, מהאנשים של כל הצוותים שהצטרפו, גם אם כבר יש להם נע״ת בצוות.
+- **דיווח לנע״ת המסלולי**: הנע״ת של הצוות מדווח בלחיצה, ואפשר לצרף סיכום של טבלת מעקב. הנע״ת המסלולי רואה את הדיווחים לפי צוותים, ויכול לבקש דיווח רק מהנע״תים, עם שעה ותזכורת. בצוות שאין בו נע״ת לנושא, הממ״ש מדווח.
 - **התראות לטלפון** על עדכון, שינוי בלוז ומשימה חדשה. באייפון הן עובדות רק אחרי הוספה למסך הבית (iOS 16.4 ומעלה). בפתיחה הראשונה מהאייקון האפליקציה מציעה להפעיל אותן. הממ״ש רואה למי עוד אין התראות.
 - **פתיחה**: האייקון מצייר את עצמו, סמל הצוות נפתח מעל השם ועף למקום שלו בראש האפליקציה. מי שהיה באפליקציה לפני כמה דקות מקבל אותה קצרה, ולחיצה מזרזת אותה.
 
@@ -27,7 +28,7 @@
 | 6 | צהוב | `…/mamash/6/` | `…/mamash/6/?demo` |
 | 7 | אפור | `…/mamash/7/` | `…/mamash/7/?demo` |
 
-לכל צוות אייקון, תצוגה מקדימה בווצאפ ומקום נפרד משלו בשרת: מה שעובר בין הצוותים הוא רק מה שנע״ת מסלולי שלח לכולם, השם והצוות שלו, וכמה ענו בכל צוות. צוות חדש מתחיל מקישור הקמה: הממ״ש כותב את שם הצוות, מעלה סמל אם יש (בלי סמל מופיע מגן עם המספר), ושולח לקבוצה קישור אחד להרשמה. את השם והסמל משנים אחר כך בהגדרות.
+לכל צוות אייקון, תצוגה מקדימה בווצאפ ומקום נפרד משלו בשרת: מה שעובר בין הצוותים הוא רק מה שנע״ת מסלולי שלח לכולם, השם והצוות שלו, וכמה ענו בכל צוות. אליו מגיעים הדיווחים והשמות של הנע״תים שמדווחים לו, ומנהל האפליקציה רואה שמות של כל הצוותים כשהוא בוחר. טלפונים לא עוברים. צוות חדש מתחיל מקישור הקמה: הממ״ש כותב את שם הצוות, מעלה סמל אם יש (בלי סמל מופיע מגן עם המספר), ושולח לקבוצה קישור אחד להרשמה. את השם והסמל משנים אחר כך בהגדרות.
 
 ## How it is built
 
@@ -40,7 +41,7 @@
 | `app/src/motion.tsx`, `app/src/settle.tsx` | How things move: a pane that grows out of what was pressed and goes back into it, and what opens, closes, comes and goes on a page. All of it is moves and fading, which a phone does by itself, evenly and also while the page is busy; nothing is laid out again on the way |
 | `app/src/excel.ts` | Writes a tracking table as an `.xlsx` file, without a library. It holds the teams' colours for paper: change them together with `teams.css` |
 | `shared/core.ts` | Every rule: who may do what, what each person may see, who is notified. Used by the server and by the demo |
-| `shared/course.ts` | What belongs to the whole course: its titles, what they have sent, and how each team stands. Pure as well, and in the demo too |
+| `shared/course.ts` | What belongs to the whole course: its titles, what they have sent, how each team stands and what it has reported. Pure as well, and in the demo too |
 | `server/` | A Cloudflare Worker with one SQLite Durable Object for every team and one for the course, a WebSocket for live updates and Web Push |
 | `index.html`, `1/`…`7/`, `assets/`, `sw.js`, … | The built app that GitHub Pages serves: one app, and for every team a page, a manifest, icons and a service worker of its own. Do not edit; run the build |
 
@@ -53,6 +54,6 @@ npm run build                                              # writes the site int
 npm run build:demo                                         # one HTML file with made-up people, no server
 ```
 
-A team starts once, from the link `…/mamash/<number>/#setup=<key>` (team 5's has no number). `server/wrangler.toml` holds only the SHA-256 (base64url) of each key: `SETUP_HASH_<number>`, and `SETUP_HASH` for team 5. The keys themselves are not in this repository. On the server a team's own requests are under `/t/<number>/`, and each team is a Durable Object of its own. The course's object talks only to them: a team sends it what one of its people has done, it tells every team, and they send back numbers. `server/test/course.mjs` checks this against a running server.
+A team starts once, from the link `…/mamash/<number>/#setup=<key>` (team 5's has no number). `server/wrangler.toml` holds only the SHA-256 (base64url) of each key: `SETUP_HASH_<number>`, and `SETUP_HASH` for team 5. The keys themselves are not in this repository. On the server a team's own requests are under `/t/<number>/`, and each team is a Durable Object of its own. The course's object talks only to them: a team sends it what one of its people has done, it tells every team, and they send back numbers. What a team reports it passes on only to the team of whoever has that title. The names to choose from are asked for each time (`/people`) and kept nowhere. `server/test/course.mjs` checks this against a running server.
 
 An address is for good: an icon on a phone opens the address it was added from.

@@ -1,7 +1,7 @@
 // What a press changes, worked out on the phone. The screen answers the finger at once, and a moment later the
 // server's own answer takes its place; when it refuses, what was there returns. Only what follows from this
 // person's own view is here. A form waits for the server, so that nothing typed is ever lost.
-import { clock, dayEvents, isMamash, isTime, isWide, minutesOf, teamTitles, timeOf, titlesOf, type Id, type NaatKey, type Tracker, type Update, type View } from '../../shared/core.ts'
+import { clock, dayEvents, isMamash, isTime, isWide, minutesOf, teamTitles, timeOf, titlesOf, type Holder, type Id, type NaatKey, type Tracker, type Update, type View } from '../../shared/core.ts'
 import { NUMBER } from './which'
 
 /** From the server's view to the one after the press. The server's may have it already, so nothing here adds up twice. */
@@ -73,6 +73,7 @@ export function guess(v: View, type: string, a: Record<string, any>): Guess | nu
     }
 
     case 'prefs.set': return (v) => ({ ...v, members: v.members.map((m) => (m.id === v.me && m.prefs ? { ...m, prefs: { ...m.prefs, ...a } } : m)) })
+    case 'dispatch.delete': return (v) => ({ ...v, dispatches: v.dispatches.filter((d) => d.id !== a.id) })
     case 'naat.delete': return (v) => {
       // (One of the course's that has something out there is not deleted. That the server says.)
       if (isWide(a.key) && (v.spaces[a.key].posts.length || v.tasks.some((t) => t.naat === a.key))) return v
@@ -80,10 +81,13 @@ export function guess(v: View, type: string, a: Record<string, any>): Guess | nu
       return { ...v, own: v.own.filter(stay), wide: v.wide.filter(stay), naats: rest(v.naats), spaces: rest(v.spaces), tasks: v.tasks.map((t) => (t.naat === a.key ? { ...t, naat: null } : t)) }
     }
     case 'naat.assign': return (v) => {
-      // One of the team's for each person, and one of the course's.
-      const wide = isWide(a.key), all = wide ? (v.wide ?? []) : teamTitles(v), who = a.id && v.members.find((m) => m.id === a.id)
-      const naats = { ...v.naats, ...Object.fromEntries(all.map(({ key }) => [key, key === a.key ? a.id : a.id && v.naats[key] === a.id ? null : v.naats[key]])) }
-      return { ...v, naats, ...(wide && { wide: v.wide.map((t) => (t.key === a.key ? { ...t, holder: who ? { team: String(NUMBER), id: who.id, name: who.name } : null } : t.holder && v.naats[t.key] === a.id ? { ...t, holder: null } : t)) }) }
+      // One of the team's for each person, and one of the course's, which may go to someone in another team.
+      const wide = isWide(a.key), team = a.team ?? String(NUMBER), here = team === String(NUMBER), name = here ? v.members.find((m) => m.id === a.id)?.name : a.name
+      const next = (key: NaatKey) => (key === a.key ? (here ? a.id : null) : here && a.id && v.naats[key] === a.id ? null : v.naats[key]!)
+      const naats = { ...v.naats, ...Object.fromEntries((wide ? v.wide : teamTitles(v)).map(({ key }) => [key, next(key)])) }
+      if (!wide) return { ...v, naats }
+      const same = (h: Holder | null) => !!h && h.team === team && h.id === a.id
+      return { ...v, naats, wide: v.wide.map((t) => (t.key === a.key ? { ...t, holder: a.id ? { team, id: a.id, name: name ?? '' } : null } : same(t.holder) ? { ...t, holder: null } : t)) }
     }
 
     case 'tracker.delete': return (v) => onTracker(v, a.key, a.id, () => null)

@@ -5,10 +5,10 @@ import { GlassButton, GlassTabs, setGlassTempo } from '@/components/liquid-glass
 import { GlassSearch, type GlassSearchLayer } from '@/components/liquid-glass/glass-search'
 import { followGlass } from '@/components/liquid-glass/glass-layer'
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
-import { addDays, clock, isPoll, MEDICAL, NAATS, naatName, showPhone, titlesOf, type NaatKey, type Title } from '../../shared/core.ts'
+import { addDays, clock, isPoll, MEDICAL, NAATS, naatName, showPhone, teamTitles, titlesOf, type NaatKey, type Title } from '../../shared/core.ts'
 import { DEMO, demo, join, joinInfo, pair, Refused, server, setup, type Backend } from './api'
 import { EmblemPicker } from './emblem'
-import { holderElsewhere, Naats, NaatSpace } from './naats'
+import { holderElsewhere, Naats, NaatSpace, wideFor } from './naats'
 import { Dot, NewsProvider, useAdded, useNews, withNews } from './news'
 import { People } from './people'
 import { renew } from './push'
@@ -113,7 +113,7 @@ function App({ onLeave }: { onLeave: () => void }) {
   useAdded(waiting, (now) => {
     // At the top of these two it shows itself.
     if ((place.tab === 'schedule' || place.tab === 'updates') && nearTop()) return
-    toast.info(now.length > 1 ? `${now.length} עדכונים חדשים` : now[0].ask === 'count' ? 'מצבה' : now[0].one ? 'נפתחה הרשמה לתורים' : `${isPoll(now[0]) ? 'סקר' : 'עדכון'} חדש ${now[0].key ? `מ${naatName(v, now[0].key)}` : 'לצוות'}`)
+    toast.info(now.length > 1 ? `${now.length} עדכונים חדשים` : now[0].ask === 'count' ? 'מצבה' : now[0].ask === 'report' ? 'מחכים לדיווח שלך' : now[0].one ? 'נפתחה הרשמה לתורים' : `${isPoll(now[0]) ? 'סקר' : 'עדכון'} חדש ${now[0].key ? `מ${naatName(v, now[0].key)}` : 'לצוות'}`)
   })
 
   // (One that has been deleted meanwhile, here or by someone else: back to all of them.)
@@ -144,7 +144,7 @@ function App({ onLeave }: { onLeave: () => void }) {
     { value: 'tasks', label: 'משימות', icon: <Icon icon={CheckListIcon} />, items: v.tasks.map((t) => ({ value: t.id, label: t.title, description: t.done ? 'בוצע' : t.due ? `עד ${dayName(t.due, today)}` : 'פתוחה', keywords: [t.note, ...t.who.map((id) => v.members.find((m) => m.id === id)?.name ?? '')].filter(Boolean) })) },
     { value: 'places', label: 'נע״תים ועוד', icon: <Icon icon={StarAward01Icon} />, items: [
       { value: 'medic', label: 'מסדר חובש', description: 'הרשמה', keywords: ['רפואה', 'חובש', 'מרפאה', 'רופא'] },
-      ...titlesOf(v).map((n) => ({ value: `naat-${n.key}`, label: naatName(v, n.key), description: v.members.find((m) => m.id === v.naats[n.key])?.name ?? holderElsewhere(v, n.key) ?? 'עוד לא חולק', keywords: [n.name, 'נעת', n.name.replace(/״/g, ''), ...v.spaces[n.key].trackers.flatMap((t) => [t.title, ...t.metrics.map((m) => m.name)])] })),
+      ...[...teamTitles(v), ...wideFor(v)].map((n) => ({ value: `naat-${n.key}`, label: naatName(v, n.key), description: v.members.find((m) => m.id === v.naats[n.key])?.name ?? holderElsewhere(v, n.key) ?? 'עוד לא חולק', keywords: [n.name, 'נעת', n.name.replace(/״/g, ''), ...v.spaces[n.key].trackers.flatMap((t) => [t.title, ...t.metrics.map((m) => m.name)])] })),
       { value: 'settings', label: 'הגדרות', description: 'התראות, פרטים אישיים', keywords: ['התראות', 'פוש'] },
     ] },
   ], [v, updates, today])

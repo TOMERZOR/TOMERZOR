@@ -10,8 +10,8 @@ import { calm, Swap, useTurned } from './motion'
 import { useNews } from './news'
 import { Fold, Rows } from './settle'
 import { useClock, useTeam } from './team'
-import { Arrow, Chip, dayLetter, dayName, Empty, Group, Heading, Icon, Input, longDay, Mark, Sheet, span, TextArea, useConfirm, useFound } from './ui'
-import { Body, firstLine, Waiting } from './updates'
+import { Arrow, Body, Chip, dayLetter, dayName, Empty, firstLine, Group, Heading, Icon, Input, longDay, Mark, Sheet, span, TextArea, useConfirm, useFound } from './ui'
+import { Waiting } from './updates'
 
 /** Its hours in words, or the one hour of what has no end. */
 const hours = (e: Pick<Event, 'start' | 'end'>, to = ' עד ') => (noEnd(e) ? e.start : `${e.start}${to}${e.end}`)

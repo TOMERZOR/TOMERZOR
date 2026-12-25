@@ -122,12 +122,12 @@ function PersonSheet({ id, open, onClose }: { id: string | null; open: boolean; 
   if (!p) return null
   const me = p.id === v.me
   const canManage = manager && !me && !p.admin
-  /** What they answer for. (What someone in another team has, only the ממ״ש there gives on.) */
+  /** What they answer for. */
   const give = (titles: Title[]) => (
     <Rows as="div" className="flex flex-wrap gap-2">
       {titles.map((n) => {
         const holder = v.naats[n.key], away = !holder && v.wide?.find((t) => t.key === n.key)?.holder, name = away ? `${away.name}, צוות ${away.team}` : holder && person(holder)?.name
-        return <Chip key={n.key} data-row={n.key} on={holder === p.id} disabled={!!away} onClick={() => void tryAct('naat.assign', { key: n.key, id: holder === p.id ? null : p.id })}>{n.name}{name && holder !== p.id && <span className="text-[13px] opacity-65">({name})</span>}</Chip>
+        return <Chip key={n.key} data-row={n.key} on={holder === p.id} onClick={() => void tryAct('naat.assign', { key: n.key, id: holder === p.id ? null : p.id })}>{n.name}{name && holder !== p.id && <span className="text-[13px] opacity-65">({name})</span>}</Chip>
       })}
     </Rows>
   )
@@ -149,7 +149,7 @@ function PersonSheet({ id, open, onClose }: { id: string | null; open: boolean; 
         {manager && (
           <More label="ניהול" className="border-t border-current/12 pt-1">
             <Group label="נע״ת" className="px-0.5 pt-1 pb-3">{give(teamTitles(v))}</Group>
-            {!!v.wide?.length && <Group label="נע״ת מסלולי, לכל הצוותים" className="px-0.5 pb-3">{give(v.wide)}</Group>}
+            {v.leads && <Group label="נע״ת מסלולי, לכל הצוותים" className="px-0.5 pb-3">{give(v.wide)}</Group>}
             {canManage && (
               <div className="border-t border-current/12 pt-1">
                 <button type="button" className={row} onClick={() => { onClose(); setPart('edit') }}>עריכת שם וטלפון<Icon icon={ArrowLeft01Icon} /></button>

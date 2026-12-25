@@ -2,11 +2,12 @@ import { Add01Icon, ArrowLeft01Icon, ArrowRight01Icon, GoogleSheetIcon, Tick02Ic
 import { useEffect, useRef, useState } from 'react'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { isTime, isWide, KNOWLEDGE, NAATS, naatName, runsNaat, showSeconds, soundsLikeTime, teamTitles, titlesOf, toSeconds, weekOf, type NaatKey, type Task, type Title, type Tracker, type View } from '../../shared/core.ts'
+import { isFixed, isTime, isWide, naatName, runsNaat, showSeconds, soundsLikeTime, teamTitles, titlesOf, toSeconds, underOf, weekOf, type NaatKey, type Task, type Title, type Tracker, type View } from '../../shared/core.ts'
 import { handOver, tableFile } from './excel'
 import { Swap, useKept, useTurned } from './motion'
 import { Dot, useNews, withNews } from './news'
-import { Rows } from './settle'
+import { Choose, Reported, ReportForm, sumOf, Upward } from './reports'
+import { Fold, Rows } from './settle'
 import { TaskForm, TaskList } from './tasks'
 import { useClock, useTeam } from './team'
 import { Chip, Empty, Group, Heading, Icon, Input, More, naatIcon, Sheet, useConfirm, useFound } from './ui'
@@ -16,26 +17,33 @@ import { Reach } from './people'
 /** Who has one of the course's titles, when they are in another team. */
 export const holderElsewhere = (v: View, key: NaatKey) => { const { holder } = v.wide?.find((t) => t.key === key) ?? {}; return holder && !v.naats[key] ? `${holder.name}, צוות ${holder.team}` : undefined }
 
+/** Those of the course that there is something to see of. One that nobody has is only for whoever chooses. */
+export const wideFor = (v: View) => (v.wide ?? []).filter((t) => v.leads || t.holder || v.spaces[t.key].posts.length)
+
 export function Naats({ onOpen }: { onOpen: (key: NaatKey) => void }) {
   const { v, manager, person } = useTeam()
   const { fresh } = useNews()
   const [adding, setAdding] = useState(false)
   const [added, setAdded] = useState<NaatKey | null>(null)
+  const [choosing, setChoosing] = useState<{ key: NaatKey; open: boolean } | null>(null)
   useFound(added)
   const own = (n: Title) => v.naats[n.key] === v.me, mine = titlesOf(v).filter(own)
   const kept = useKept()
+  const wide = wideFor(v)
   const row = (n: Title) => {
     const holder = person(v.naats[n.key]), open = v.tasks.filter((t) => t.naat === n.key && !t.done).length
+    const free = isWide(n.key) && v.leads && !v.wide.find((t) => t.key === n.key)?.holder
     return (
-      <li key={n.key} data-row={n.key}>
-        <button type="button" onClick={() => onOpen(n.key)} className="press flex min-h-[72px] w-full items-center gap-4 px-4 py-3 text-start">
+      <li key={n.key} data-row={n.key} className="flex items-center">
+        <button type="button" onClick={() => onOpen(n.key)} className="press flex min-h-[72px] min-w-0 flex-1 items-center gap-4 px-4 py-3 text-start">
           <span className="relative shrink-0"><span data-keep={n.key} aria-hidden className={`grid size-12 place-items-center rounded-2xl ${own(n) ? 'brand' : 'bg-tint text-leaf'}`}><Icon icon={naatIcon(n.key)} size={24} /></span><Dot on={fresh.some((t) => t.naat === n.key)} className="-end-0.5 -top-0.5" /></span>
           <span className="min-w-0 flex-1">
             <span className="block text-[17px] font-semibold break-words"><span data-keep={`${n.key}-name`}>{naatName(v, n.key)}</span></span>
             <span className="block text-[15px] text-soft">{own(n) ? 'שלך' : holder?.name ?? holderElsewhere(v, n.key) ?? 'עוד לא חולק'}{open > 0 && ` · ${open === 1 ? 'משימה פתוחה' : `${open} משימות פתוחות`}`}</span>
           </span>
-          <Icon icon={ArrowLeft01Icon} className="text-soft" />
+          {!free && <Icon icon={ArrowLeft01Icon} className="text-soft" />}
         </button>
+        <Rows as="span" className="shrink-0">{free && <span key="choose" data-row="choose" className="block pe-4"><button type="button" onClick={() => setChoosing({ key: n.key, open: true })} aria-label={`בחירת ${naatName(v, n.key)}`} className="press min-h-11 rounded-full bg-tint px-4 text-[15px] font-semibold text-leaf">בחירה</button></span>}</Rows>
       </li>
     )
   }
@@ -45,26 +53,29 @@ export function Naats({ onOpen }: { onOpen: (key: NaatKey) => void }) {
         {manager && <GlassButton size="lg" material="tinted" className="bg-green text-on" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={() => setAdding(true)}>נע״ת</GlassButton>}
       </Heading>
       <Rows className="panel overflow-hidden py-1">{[...teamTitles(v)].sort((a, b) => Number(own(b)) - Number(own(a))).map(row)}</Rows>
-      {!!v.wide?.length && (
+      <Fold open={wide.length > 0}>
         <section aria-labelledby="wide">
           <h3 id="wide" className="px-1 text-[20px] font-bold">נע״תים מסלוליים</h3>
-          <p className="px-1 text-[15px] text-soft">כל אחד אחראי על נושא אחד בכל המסלול, ולכל הצוותים.</p>
-          <Rows className="panel mt-3 overflow-hidden py-1">{v.wide.map(row)}</Rows>
+          <p className="px-1 text-[15px] text-soft">כל אחד אחראי על נושא אחד בכל המסלול, והנע״תים של הצוותים מדווחים לו.{v.leads && ' הבחירה אצלך, מכל הצוותים.'}</p>
+          <Rows className="panel mt-3 overflow-hidden py-1">{wide.map(row)}</Rows>
         </section>
-      )}
+      </Fold>
+      {choosing && <Choose naat={choosing.key} open={choosing.open} onClose={() => setChoosing({ ...choosing, open: false })} />}
       {manager && <NewNaat open={adding} onClose={() => setAdding(false)} onAdded={setAdded} />}
     </div>
   )
 }
 function NewNaat({ open, onClose, onAdded }: { open: boolean; onClose: () => void; onAdded: (key: NaatKey) => void }) {
-  const { act } = useTeam()
+  const { v, act } = useTeam()
   const [wide, setWide] = useState(false)
   return (
     <Sheet open={open} onClose={onClose} title="נע״ת חדש" saveLabel="הוספה" done="נוסף" save={(f) => act('naat.add', { name: f.get('name'), wide })} onSaved={(key) => { if (key) setTimeout(onAdded, 520, key) }}>
-      <Group label="איפה">
-        <div className="flex flex-wrap gap-2"><Chip on={!wide} onClick={() => setWide(false)}>בצוות שלנו</Chip><Chip on={wide} onClick={() => setWide(true)}>בכל המסלול</Chip></div>
-        <p className="mt-2 px-1 text-[14px] opacity-70"><Swap>{wide ? 'אחראי אחד לכל המסלול. מה שהוא מפרסם מגיע לכל הצוותים.' : 'מקום משלו בצוות: טבלאות מעקב, משימות ועדכונים.'}</Swap></p>
-      </Group>
+      {v.leads && (
+        <Group label="איפה">
+          <div className="flex flex-wrap gap-2"><Chip on={!wide} onClick={() => setWide(false)}>בצוות שלנו</Chip><Chip on={wide} onClick={() => setWide(true)}>בכל המסלול</Chip></div>
+          <p className="mt-2 px-1 text-[14px] opacity-70"><Swap>{wide ? 'אחראי אחד לכל המסלול. מה שהוא מפרסם מגיע לכל הצוותים.' : 'מקום משלו בצוות: טבלאות מעקב, משימות ועדכונים.'}</Swap></p>
+        </Group>
+      )}
       <Input label="שם" name="name" required maxLength={30} placeholder={wide ? 'למשל: כושר קרבי' : 'למשל: תרבות'} hint="את האחראי בוחרים אחר כך, בתוך הנע״ת." />
     </Sheet>
   )
@@ -83,22 +94,26 @@ function EditNaat({ open, onClose, title }: { open: boolean; onClose: () => void
   )
 }
 
-type Tab = 'tables' | 'tasks' | 'posts'
+type Tab = 'tables' | 'tasks' | 'posts' | 'reports'
 export function NaatSpace({ naat, onBack }: { naat: NaatKey; onBack: () => void }) {
   const { v, manager, person, tryAct } = useTeam()
   const { fresh, updates } = useNews()
   // One of the whole course has nobody of its own to keep a table of.
   const wide = isWide(naat), away = holderElsewhere(v, naat), title = titlesOf(v).find((n) => n.key === naat)!
-  const [tab, setTab] = useState<Tab>(wide ? 'posts' : 'tables')
-  const [open, setOpen] = useState<'table' | 'post' | 'task' | 'assign' | 'edit' | null>(null)
-  const [form, setForm] = useState<{ task: Task | null; key: number } | null>(null)
   const runs = runsNaat(v, v.me, naat)
+  const [chosen, setTab] = useState<Tab>(wide ? (runs ? 'reports' : 'posts') : 'tables')
+  // (What is reported is for whoever has the title. It may have just gone to somebody else.)
+  const tab = chosen === 'reports' && !runs ? 'posts' : chosen
+  const [open, setOpen] = useState<'table' | 'post' | 'task' | 'assign' | 'edit' | 'report' | null>(null)
+  const [form, setForm] = useState<{ task: Task | null; key: number } | null>(null)
   const holder = person(v.naats[naat])
+  // (Where the team has nobody for a subject its ממ״ש reports. A subject the team has is reported from its own place.)
+  const reports = wide && manager && !runs && !!v.wide.find((t) => t.key === naat)?.holder && !underOf(v, naat)
   const kept = useKept()
   const turned = useTurned(tab)
-  const others = (id: string) => (wide ? v.wide : teamTitles(v)).filter((n) => n.key !== naat && v.naats[n.key] === id).map((n) => n.name).join(', ')
+  const others = (id: string) => teamTitles(v).filter((n) => n.key !== naat && v.naats[n.key] === id).map((n) => n.name).join(', ')
   const edit = (task: Task | null) => { setForm({ task, key: Date.now() }); setOpen('task') }
-  const add = { tables: ['טבלה חדשה', () => setOpen('table')], tasks: ['משימה חדשה', () => edit(null)], posts: ['עדכון חדש', () => setOpen('post')] } as const
+  const add = { tables: ['טבלה חדשה', () => setOpen('table')], tasks: ['משימה חדשה', () => edit(null)], posts: ['עדכון חדש', () => setOpen('post')], reports: ['בקשת דיווח', () => setOpen('post')] } as const
   return (
     <div ref={kept} className="flex flex-col gap-5">
       <div>
@@ -111,34 +126,38 @@ export function NaatSpace({ naat, onBack }: { naat: NaatKey; onBack: () => void 
           </div>
           {holder && holder.id !== v.me && <span key={holder.id} data-row={holder.id}><Reach person={holder} /></span>}
         </Rows>
-        {manager && !away && (
+        {(wide ? v.leads || reports : manager) && (
           <div className="mt-3 flex flex-wrap gap-2 text-[15px] font-semibold text-leaf">
-            <button type="button" onClick={() => setOpen('assign')} className="press min-h-11 rounded-full bg-tint px-4"><Swap>{holder ? 'החלפת אחראי' : 'בחירת אחראי'}</Swap></button>
-            {naat !== KNOWLEDGE && !NAATS.includes(title) && <button type="button" onClick={() => setOpen('edit')} className="press min-h-11 rounded-full bg-tint px-4">עריכה</button>}
+            {reports && <button type="button" onClick={() => setOpen('report')} className="press min-h-11 rounded-full bg-green px-5 text-on">דיווח</button>}
+            {(!wide || v.leads) && <button type="button" onClick={() => setOpen('assign')} className="press min-h-11 rounded-full bg-tint px-4"><Swap>{holder || away ? 'החלפת אחראי' : 'בחירת אחראי'}</Swap></button>}
+            {(!wide || v.leads) && !isFixed(title) && <button type="button" onClick={() => setOpen('edit')} className="press min-h-11 rounded-full bg-tint px-4">עריכה</button>}
           </div>
         )}
+        {!wide && runs && <Upward naat={naat} />}
       </div>
 
       <div className="flex items-center justify-between gap-3">
-        <GlassTabs size="lg" aria-label="מה להציג" value={tab} onValueChange={setTab} options={[...(wide ? [{ value: 'posts' as const, label: 'עדכונים' }] : [{ value: 'tables' as const, label: 'מעקב' }]), { value: 'tasks', 'aria-label': withNews('משימות', fresh.some((t) => t.naat === naat)), label: <>משימות<Dot silent on={fresh.some((t) => t.naat === naat)} className="-end-2.5 -top-1" /></> }, ...(wide ? [] : [{ value: 'posts' as const, label: 'עדכונים' }])]} />
+        <GlassTabs size="lg" aria-label="מה להציג" value={tab} onValueChange={setTab} options={[...(wide ? [...(runs ? [{ value: 'reports' as const, label: 'דיווחים' }] : []), { value: 'posts' as const, label: 'עדכונים' }] : [{ value: 'tables' as const, label: 'מעקב' }]), { value: 'tasks', 'aria-label': withNews('משימות', fresh.some((t) => t.naat === naat)), label: <>משימות<Dot silent on={fresh.some((t) => t.naat === naat)} className="-end-2.5 -top-1" /></> }, ...(wide ? [] : [{ value: 'posts' as const, label: 'עדכונים' }])]} />
         {runs && <GlassButton size="lg" material="tinted" className="w-12 bg-green !px-0 text-on" aria-label={add[tab][0]} icon={<Icon icon={Add01Icon} />} onClick={add[tab][1]} />}
       </div>
 
       <div key={tab} className={`${turned} flex flex-col gap-5`}>
         {tab === 'tables' && <Tables naat={naat} runs={runs} />}
+        {tab === 'reports' && <Reported naat={naat} />}
         {tab === 'tasks' && <TaskList inNaat tasks={v.tasks.filter((t) => t.naat === naat)} onOpen={edit} empty={<Empty bare title="אין משימות פתוחות" body={wide ? (runs ? 'משימה שתוסיפו כאן תגיע לכל הצוותים, וכל צוות יסמן כשסיים.' : 'משימה לכל הצוותים תופיע כאן.') : runs ? 'משימות שתוסיפו כאן יופיעו גם ברשימת המשימות של הצוות.' : undefined} />} />}
         {tab === 'posts' && <UpdateList items={updates.filter((p) => p.key === naat)} empty={<Empty title="אין עדיין עדכונים" body={wide ? (runs ? 'מה שתכתבו כאן יגיע כהתראה לכל הצוותים שבאפליקציה.' : 'עדכון לכל הצוותים יופיע כאן.') : runs ? 'כותבים פעם אחת, כולם מקבלים התראה ועונים בלחיצה.' : undefined} />} />}
       </div>
 
       <NewTable open={open === 'table'} onClose={() => setOpen(null)} naat={naat} />
-      {runs && <Compose open={open === 'post'} onClose={() => setOpen(null)} naat={naat} />}
+      {runs && <Compose open={open === 'post'} onClose={() => setOpen(null)} naat={naat} whom={!wide ? undefined : tab === 'reports' ? 'naats' : 'all'} />}
+      {reports && <ReportForm over={naat} open={open === 'report'} onClose={() => setOpen(null)} />}
       {form && <TaskForm key={form.key} open={open === 'task'} onClose={() => setOpen(null)} task={form.task} naat={naat} />}
-      <Sheet open={open === 'assign'} onClose={() => setOpen(null)} title={`מי ${naatName(v, naat)}?`} description={wide ? 'מפרסם עדכונים ומשימות לכל הצוותים. אפשר גם בנוסף לנע״ת בצוות.' : 'לכל אחד נע״ת אחד. מי שכבר יש לו נע״ת יעבור לזה.'}>
+      {wide ? <Choose naat={naat} open={open === 'assign'} onClose={() => setOpen(null)} /> : <Sheet open={open === 'assign'} onClose={() => setOpen(null)} title={`מי ${naatName(v, naat)}?`} description="לכל אחד נע״ת אחד. מי שכבר יש לו נע״ת יעבור לזה.">
         <div className="flex flex-wrap gap-2">
           {v.members.map((m) => <Chip key={m.id} on={holder?.id === m.id} onClick={() => { setOpen(null); void tryAct('naat.assign', { key: naat, id: m.id }) }}>{m.name}{others(m.id) && <span className="text-[13px] opacity-65">({others(m.id)})</span>}</Chip>)}
           {holder && <Chip on={false} onClick={() => { setOpen(null); void tryAct('naat.assign', { key: naat, id: null }) }}>בלי אחראי</Chip>}
         </div>
-      </Sheet>
+      </Sheet>}
       {manager && <EditNaat open={open === 'edit'} onClose={() => setOpen(null)} title={title} />}
     </div>
   )
@@ -206,12 +225,6 @@ function Table({ t, naat, runs }: { t: Tracker; naat: NaatKey; runs: boolean }) 
     if (head && box.current) box.current.scrollLeft += head.getBoundingClientRect().left - box.current.getBoundingClientRect().left - box.current.clientWidth * 0.3
   }, [])
   const timed = isTime(t, metric)
-  const summary = (w: number) => {
-    const list = people.map((p) => values[p.id]?.[w]).filter((x): x is number => x !== undefined)
-    if (!list.length) return ''
-    if (timed) return showSeconds(Math.round(list.reduce((a, b) => a + toSeconds(b), 0) / list.length))
-    return t.kind === 'check' ? `${list.length}/${people.length}` : String(Math.round((list.reduce((a, b) => a + b, 0) / list.length) * 10) / 10)
-  }
   const change = (id: string) => {
     const row = Object.entries(values[id] ?? {}).sort((a, b) => Number(a[0]) - Number(b[0]))
     if (timed) return row.length > 1 ? toSeconds(row[row.length - 1]![1]) - toSeconds(row[0]![1]) : null
@@ -260,7 +273,7 @@ function Table({ t, naat, runs }: { t: Tracker; naat: NaatKey; runs: boolean }) 
             <tr className="font-semibold text-leaf">
               <th scope="row" className={`${name} border-t border-line px-4 py-3 text-start font-semibold`}>{t.kind === 'check' ? 'ביצעו' : 'ממוצע'}</th>
               {t.kind === 'number' && <td className="border-t border-line" />}
-              {weeks.map((w) => <td key={w} className="border-t border-line text-center tabular-nums"><bdi dir="ltr">{summary(w)}</bdi></td>)}
+              {weeks.map((w) => <td key={w} className="border-t border-line text-center tabular-nums"><bdi dir="ltr">{sumOf(v, t, metric, w)}</bdi></td>)}
             </tr>
           </tbody>
         </table>

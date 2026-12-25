@@ -21,7 +21,8 @@ const themed = (change: () => void) => { dark.addEventListener('change', change)
 export const useColour = (name: string) => useSyncExternalStore(themed, () => colour(name))
 export const Icon = ({ icon, size = 20, className }: { icon: IconSvgElement; size?: number; className?: string }) => <HugeiconsIcon icon={icon} size={size} strokeWidth={1.8} className={`shrink-0 ${className ?? ''}`} aria-hidden />
 const NAAT_ICONS: Record<NaatKey, IconSvgElement> = { [KNOWLEDGE]: Books02Icon, pt: Dumbbell01Icon, nav: Compass01Icon, range: Target02Icon, infosec: LockIcon, education: BookOpen01Icon, safety: Shield01Icon, logistics: PackageOpenIcon }
-export const naatIcon = (key: NaatKey) => NAAT_ICONS[key] ?? (isWide(key) ? Medal01Icon : Award01Icon)
+/** (The one over a team's title has its picture.) */
+export const naatIcon = (key: NaatKey) => NAAT_ICONS[key] ?? NAAT_ICONS[key.replace('c-', '')] ?? (isWide(key) ? Medal01Icon : Award01Icon)
 
 /** What is known of the team before its own view has come: whoever opens a link is told where they are. */
 export type Badge = { name: string; emblem?: string | null }
@@ -85,6 +86,39 @@ export function ago(ms: number) {
   return new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }).format(ms)
 }
 
+// ---------- What people write ----------
+
+export const firstLine = (text: string, max = 80) => { const line = text.split('\n')[0]!; return line.length > max ? `${line.slice(0, max - 1)}…` : line }
+
+/** Web addresses and phone numbers in the text can be pressed. */
+const PRESSED = /(https?:\/\/[^\s]*[^\s.,;:!?)\]"'׳״]|(?:\+972[- ]?|\b0)\d{1,2}[- ]?\d{3}[- ]?\d{4}\b)/
+const Words = ({ text }: { text: string }) => text.split(PRESSED).map((part, i) => {
+  if (i % 2 === 0) return part
+  const web = part.startsWith('http')
+  return <a key={i} href={web ? part : `tel:${part.replace(/[^\d+]/g, '')}`} {...(web && { target: '_blank', rel: 'noreferrer' })} className="font-medium break-all text-leaf underline underline-offset-2"><bdi dir="ltr">{web ? part.replace(/^https?:\/\/(www\.)?/, '') : part}</bdi></a>
+})
+
+/** Long words are cut after a few lines, and open on a press. */
+export function Body({ text, className = 'mt-3 text-[17px]' }: { text: string; className?: string }) {
+  const words = useRef<HTMLParagraphElement>(null)
+  const [cut, setCut] = useState(false)
+  const [open, setOpen] = useState(false)
+  useLayoutEffect(() => {
+    const el = words.current!
+    const look = () => setCut(el.scrollHeight > el.clientHeight + 2)
+    look()
+    const watch = new ResizeObserver(look)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [text, open])
+  return (
+    <Rows as="div" className="flex flex-col">
+      <Fold open><p ref={words} className={`${className} leading-relaxed break-words whitespace-pre-line ${open ? '' : 'line-clamp-8'}`}><Words text={text} /></p></Fold>
+      {cut && !open && <button data-row="more" type="button" onClick={() => setOpen(true)} className="press -mb-2 -ms-2 min-h-11 self-start rounded-full px-2 text-[15px] font-medium text-leaf">להמשך הקריאה</button>}
+    </Rows>
+  )
+}
+
 // ---------- People ----------
 
 export const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('')
@@ -144,9 +178,9 @@ export const Select = ({ label, ...rest }: { label: string } & SelectHTMLAttribu
 )
 
 /** Round choices in a wrapping row. */
-export function Chip({ on, children, ...rest }: { on: boolean; children: ReactNode; onClick: () => void; disabled?: boolean; 'aria-label'?: string; 'aria-expanded'?: boolean; 'data-row'?: string }) {
+export function Chip({ on, children, className = 'px-4', ...rest }: { on: boolean; className?: string; children: ReactNode; onClick: () => void; disabled?: boolean; 'aria-label'?: string; 'aria-expanded'?: boolean; 'data-row'?: string }) {
   return (
-    <button type="button" aria-pressed={on} {...rest} className={`press relative inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-[15px] font-medium whitespace-nowrap disabled:opacity-40 ${on ? 'bg-green text-on' : 'bg-current/8'}`}>
+    <button type="button" aria-pressed={on} {...rest} className={`press relative inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full text-[15px] font-medium whitespace-nowrap disabled:opacity-40 ${className} ${on ? 'bg-green text-on' : 'bg-current/8'}`}>
       {children}
     </button>
   )
@@ -310,7 +344,7 @@ export function Confirms({ children }: { children: ReactNode }) {
         <GlassDialogContent className="sheet font-sans" {...PANE}>
           <Grows />
           <GlassDialogTitle ref={pane}>{q?.title}</GlassDialogTitle>
-          <GlassDialogDescription>{q?.body}</GlassDialogDescription>
+          <GlassDialogDescription className="whitespace-pre-line">{q?.body}</GlassDialogDescription>
           <GlassDialogFooter>
             <GlassDialogClose>ביטול</GlassDialogClose>
             <GlassDialogClose variant="destructive" onClick={() => { q?.run() }}>{q?.yes}</GlassDialogClose>

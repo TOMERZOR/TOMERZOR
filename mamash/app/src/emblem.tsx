@@ -2,8 +2,9 @@
 // away, what is left is cut close, and it is made small enough to come up at once everywhere.
 import { useId, useRef, useState } from 'react'
 import { Swap } from './motion'
+import { Fold, Rows } from './settle'
 import { messageOf } from './team'
-import { Chip, Fold, Logo } from './ui'
+import { Chip, Logo } from './ui'
 import { NAME } from './which'
 
 const WORK = 1024 // the side it is worked on at
@@ -115,8 +116,8 @@ export function EmblemPicker({ value, onChange }: { value: string | null; onChan
   const [error, setError] = useState('')
   const choose = async (chosen: File | undefined) => {
     if (!chosen) return
-    setBusy(true); setError('')
-    try { const { first, ...next } = await ready(chosen); setWays(next); onChange(first) } catch (e) { setError(messageOf(e)) } finally { setBusy(false); file.current!.value = '' }
+    setBusy(true)
+    try { const { first, ...next } = await ready(chosen); setWays(next); onChange(first); setError('') } catch (e) { setError(messageOf(e)) } finally { setBusy(false); file.current!.value = '' }
   }
   const both = !!ways?.bare && (value === ways.bare || value === ways.whole)
   return (
@@ -125,14 +126,18 @@ export function EmblemPicker({ value, onChange }: { value: string | null; onChan
       <div className="flex items-center gap-3 rounded-2xl bg-current/8 p-2.5">
         <Swap id={value ?? ''}><Logo className="h-13 w-16" badge={{ name: NAME, emblem: value }} /></Swap>
         <button type="button" onClick={() => file.current!.click()} className="press min-h-11 flex-1 rounded-full bg-current/8 px-3 text-[15px] font-semibold"><Swap>{busy ? 'רגע…' : value ? 'החלפת תמונה' : 'בחירת תמונה'}</Swap></button>
-        {value && <button type="button" onClick={() => { setWays(null); setError(''); onChange(null) }} className="press fade min-h-11 rounded-full px-3 text-[15px] font-medium text-alarm">הסרה</button>}
         <input ref={file} type="file" accept="image/*" hidden aria-labelledby={id} onChange={(e) => void choose(e.target.files?.[0])} />
       </div>
-      <Fold open={both}>
-        <div role="group" aria-label="הרקע של התמונה" className="flex flex-wrap gap-2 px-0.5 pt-3 pb-0.5">
-          <Chip on={value === ways?.bare} onClick={() => onChange(ways!.bare!)}>בלי הרקע</Chip>
-          <Chip on={value === ways?.whole} onClick={() => onChange(ways!.whole)}>עם הרקע</Chip>
-        </div>
+      <Fold open={!!value}>
+        <Rows as="div" className="flex items-center gap-2 px-0.5 pt-3 pb-0.5">
+          {both && (
+            <div data-row="ways" role="group" aria-label="הרקע של התמונה" className="flex flex-wrap gap-2">
+              <Chip on={value === ways?.bare} onClick={() => onChange(ways!.bare!)}>בלי הרקע</Chip>
+              <Chip on={value === ways?.whole} onClick={() => onChange(ways!.whole)}>עם הרקע</Chip>
+            </div>
+          )}
+          <button type="button" onClick={() => { setWays(null); setError(''); onChange(null) }} className="press ms-auto min-h-11 rounded-full px-3 text-[15px] font-medium text-alarm">הסרה</button>
+        </Rows>
       </Fold>
       <div role="alert"><Fold open={!!error}><p className="px-1 pt-2 text-[14px] font-medium text-alarm">{error}</p></Fold></div>
       <p className="mt-1.5 px-1 text-[13px] opacity-70">לא חובה. בלי תמונה מופיע מגן עם המספר של הצוות.</p>

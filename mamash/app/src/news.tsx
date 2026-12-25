@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { NAATS, turnNow, type Id, type NaatKey, type Task, type Update, type View } from '../../shared/core.ts'
+import { cleared } from './opening'
 import { SEEN, useTeam } from './team'
 import { worker } from './which'
 
@@ -25,7 +26,7 @@ export function useAdded<T extends { id: Id }>(list: T[], run: (added: T[]) => v
     const added = list.filter((x) => !told.current.has(x.id))
     told.current = new Set(list.map((x) => x.id))
     // With notifications on, the phone itself tells. Without them, the open app does.
-    if (added.length && !('Notification' in window && Notification.permission === 'granted')) run(added)
+    if (added.length && !('Notification' in window && Notification.permission === 'granted')) void cleared.then(() => run(added))
   }, [list])
 }
 

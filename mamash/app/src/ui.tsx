@@ -1,14 +1,16 @@
 import { ArrowDown01Icon, BookOpen01Icon, Compass01Icon, Dumbbell01Icon, LockIcon, PackageOpenIcon, Shield01Icon, Target02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type InputHTMLAttributes, type ReactNode, type RefObject, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { addDays, naatName, type Id, type NaatKey } from '../../shared/core.ts'
 import { emblemUrl } from './api'
 import { busy } from './fresh'
-import { calm, EASE, Grows, landOn, Leaves, ring, Swap, Tick, wait } from './motion'
-import { NUMBERS } from './numbers'
+import { calm, Grows, landOn, Leaves, ring, Swap, Tick, wait } from './motion'
+import { INNER, NUMBERS, SHIELD } from './numbers'
+import { cleared } from './opening'
+import { Fold, Rows } from './settle'
 import { messageOf, useTeam } from './team'
 import { colour, FIRST, NAME, NUMBER } from './which'
 import logo from '../public/logo.svg?raw'
@@ -35,30 +37,29 @@ export function Logo({ className, badge }: { className: string; badge?: Badge })
   if (emblem && emblem !== lost) return <img src={emblemUrl(emblem)} alt={`הסמל של ${name}`} crossOrigin="anonymous" decoding="async" draggable={false} onError={() => setLost(emblem)} className={`emblem object-contain ${className}`} />
   return <Shield label={`הסמל של ${name}`} className={className} />
 }
-const SHIELD = 'M146 9L284 51V153C284 223 228 273 146 301C64 273 8 223 8 153V51Z'
 function Shield({ label, className }: { label: string; className: string }) {
   const id = useId(), from = useColour('paint-2'), to = useColour('paint-3'), ink = useColour('on-brand')
   return (
     <svg role="img" aria-label={label} viewBox="0 0 292 310" className={`emblem ${className}`}>
       <defs><linearGradient id={id} x2="0" y2="1"><stop stopColor={from} /><stop offset="1" stopColor={to} /></linearGradient></defs>
       <path d={SHIELD} fill={`url(#${id})`} stroke="#111411" strokeWidth="13" strokeLinejoin="round" />
-      <path d="M146 37L258 71V153C258 207 212 247 146 272C80 247 34 207 34 153V71Z" fill="none" stroke={ink} strokeOpacity=".5" strokeWidth="7" strokeLinejoin="round" />
+      <path d={INNER} fill="none" stroke={ink} strokeOpacity=".5" strokeWidth="7" strokeLinejoin="round" />
       <path d={NUMBERS[NUMBER]} fill={ink} />
     </svg>
   )
 }
 /** The same emblem as lines, for the brand surface: large, and only partly on it. */
-export const Mark = () => FIRST ? (
-  <svg aria-hidden viewBox="104 50 1013 275" className="absolute -end-10 -bottom-3 w-72 opacity-[0.17]" fill="none" stroke="currentColor" strokeWidth="9" strokeLinejoin="round">
+export const Mark = () => <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-36 overflow-hidden">{FIRST ? (
+  <svg viewBox="104 50 1013 275" className="absolute -end-10 -bottom-3 w-72 opacity-[0.17]" fill="none" stroke="currentColor" strokeWidth="9" strokeLinejoin="round">
     {['', 'matrix(-1 0 0 1 1221 0)'].map((t) => <path key={t} transform={t || undefined} d="M116 191C160 146 220 112 290 95C335 85 385 83 424 95C430 128 456 160 487 180C482 212 492 236 504 259C490 278 480 298 472 317C446 297 402 296 374 317C356 286 330 268 288 267C262 265 240 272 221 281C213 236 178 198 116 191Z" />)}
     <path d="M610.5 63L729 134C716 208 676 262 610.5 303C545 262 505 208 492 134ZM523 160C556 110 665 110 698 160C665 210 556 210 523 160Z" />
     <ellipse cx="610.5" cy="160" rx="25" ry="37" />
   </svg>
 ) : (
-  <svg aria-hidden viewBox="-9 -7 310 325" className="absolute -end-3.5 -bottom-13 w-44 opacity-[0.17]" fill="none" stroke="currentColor" strokeWidth="9" strokeLinejoin="round">
+  <svg viewBox="-9 -7 310 325" className="absolute -end-3.5 -bottom-13 w-44 opacity-[0.17]" fill="none" stroke="currentColor" strokeWidth="9" strokeLinejoin="round">
     <path d={SHIELD} /><path strokeWidth="7" d={NUMBERS[NUMBER]} />
   </svg>
-)
+)}</span>
 
 // ---------- Words for dates ----------
 
@@ -96,12 +97,11 @@ export function Avatar({ name, size = 44, strong, same }: { name: string; size?:
 }
 export function Titles({ id }: { id: Id }) {
   const { v, naatsOf } = useTeam()
-  const list = useGlide<HTMLSpanElement>()
   return (
-    <span ref={list} className="relative flex flex-wrap gap-1.5">
+    <Rows as="span" className="flex flex-wrap gap-1.5">
       {v.mamash.id === id && <span data-row="mamash" className="rounded-full bg-green px-2.5 py-0.5 text-[13px] font-semibold text-on">ממ״ש</span>}
       {naatsOf(id).map((key) => <span key={key} data-row={key} className="rounded-full bg-tint px-2.5 py-0.5 text-[13px] font-medium text-leaf">{naatName(key)}</span>)}
-    </span>
+    </Rows>
   )
 }
 
@@ -112,7 +112,7 @@ const PANE = { tint: 0.86, blur: 18, optics: { frostMix: 1 }, dim: 0.4 } as cons
 /** On a phone a field that takes the focus by itself opens the keyboard over the form. */
 const touch = matchMedia('(pointer: coarse)').matches
 
-export function Label({ label, hint, children }: { label: string; hint?: string; children: (id: string) => ReactNode }) {
+export function Label({ label, hint, children }: { label: ReactNode; hint?: string; children: (id: string) => ReactNode }) {
   const id = useId()
   return (
     <div className="min-w-0 flex-1">
@@ -127,7 +127,7 @@ export const Input = ({ label, hint, ...rest }: { label: string; hint?: string }
 )
 /** It grows with what is written. `tall`: with room for a few lines from the start. */
 export const TextArea = ({ label, tall, ...rest }: { label: string; tall?: boolean } & TextareaHTMLAttributes<HTMLTextAreaElement>) => (
-  <Label label={label}>{(id) => <textarea id={id} rows={2} {...rest} className={`field resize-none [field-sizing:content] max-h-40 ${tall ? 'min-h-28' : ''}`} />}</Label>
+  <Label label={<Swap>{label}</Swap>}>{(id) => <Rows as="div" className="writing"><textarea id={id} rows={2} {...rest} className={`field block resize-none [field-sizing:content] max-h-40 ${tall ? 'min-h-28' : ''}`} /></Rows>}</Label>
 )
 export const Select = ({ label, ...rest }: { label: string } & SelectHTMLAttributes<HTMLSelectElement>) => (
   <Label label={label}>{(id) => <select id={id} {...rest} className="field [&>option]:bg-panel [&>option]:text-ink" />}</Label>
@@ -137,7 +137,7 @@ export const Select = ({ label, ...rest }: { label: string } & SelectHTMLAttribu
 export function Chip({ on, children, ...rest }: { on: boolean; children: ReactNode; onClick: () => void; disabled?: boolean; 'aria-label'?: string; 'aria-expanded'?: boolean; 'data-row'?: string }) {
   return (
     <button type="button" aria-pressed={on} {...rest} className={`press relative inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-[15px] font-medium whitespace-nowrap disabled:opacity-40 ${on ? 'bg-green text-on' : 'bg-current/8'}`}>
-      {on ? <span className="contents text-on">{children}</span> : children}
+      {children}
     </button>
   )
 }
@@ -151,13 +151,17 @@ export function Toggle({ label, detail, on, set, disabled }: { label: string; de
     </div>
   )
 }
+/** What belongs together, under its name. (Not a `fieldset`: in a column Safari makes one too high at first, and with the next change around it everything below jumps up.) */
+export function Group({ label, children, ...rest }: { label: string } & HTMLAttributes<HTMLDivElement>) {
+  const id = useId()
+  return <div role="group" aria-labelledby={id} {...rest}><p id={id} className="mb-1.5 px-1 text-[14px] font-medium">{label}</p>{children}</div>
+}
 /** Most things are for everyone, so the names wait until they are asked for. */
 export function PeoplePicker({ label, value, onChange }: { label: string; value: Id[]; onChange: (ids: Id[]) => void }) {
   const { v } = useTeam()
   const [names, setNames] = useState(value.length > 0)
   return (
-    <fieldset>
-      <legend className="mb-1.5 px-1 text-[14px] font-medium">{label}</legend>
+    <Group label={label}>
       <div className="flex flex-wrap gap-2">
         <Chip on={!value.length} onClick={() => { onChange([]); setNames(false) }}>כל הצוות</Chip>
         <Chip on={value.length > 0} aria-expanded={names} onClick={() => setNames(!names)}>אנשים מסוימים<Arrow open={names} /></Chip>
@@ -167,7 +171,7 @@ export function PeoplePicker({ label, value, onChange }: { label: string; value:
           {v.members.map((m) => <Chip key={m.id} on={value.includes(m.id)} onClick={() => onChange(value.includes(m.id) ? value.filter((x) => x !== m.id) : [...value, m.id])}>{m.name}</Chip>)}
         </div>
       </Fold>
-    </fieldset>
+    </Group>
   )
 }
 export const Arrow = ({ open }: { open: boolean }) => <Icon icon={ArrowDown01Icon} size={18} className={`transition-transform duration-300 ${open ? 'rotate-180' : ''}`} />
@@ -204,16 +208,21 @@ export function useDoing() {
 export const Doings = ({ doing, icon, label, done }: { doing: Doing; icon?: IconSvgElement; label: string; done: string }) => (
   <Swap id={doing === 'long' || doing === 'done' ? doing : label}>{doing === 'done' ? <><Tick size={20} />{done}</> : doing === 'long' ? 'רגע…' : <>{icon && <Icon icon={icon} />}{label}</>}</Swap>
 )
-/** A button that says in its own place that it worked, and after a moment is as it was. */
-export function Do({ run, label, done, icon, onDone, className }: { run: () => Promise<unknown>; label: string; done: string; icon?: IconSvgElement; onDone?: () => void; className: string }) {
+/** What went wrong. While it is tried again it stays in its place, only paler: nothing around it moves away and back. */
+export const Wrong = ({ error, doing, className }: { error: string; doing: Doing; className: string }) => (
+  <div role="alert" className={className}><Fold open={!!error}><p aria-hidden={!!doing} className={`text-[14px] font-medium text-alarm transition-opacity duration-200 ${doing ? 'opacity-40' : ''}`}>{error}</p></Fold></div>
+)
+/** A button that says in its own place that it worked (`done`), and after a moment is as it was. (Without that word: what it brings takes its place.) */
+export function Do({ run, label, done, icon, onDone, className }: { run: () => Promise<unknown>; label: string; done?: string; icon?: IconSvgElement; onDone?: () => void; className: string }) {
   const { doing, start, reset } = useDoing()
   const press = async (button: Element) => {
     try { if (!(await start(run))) return } catch (e) { const words = messageOf(e); toast.error(words, { id: words }); return }
+    if (!done) return
     ring(button)
     await wait(onDone ? 1100 : 1700)
     if (onDone) onDone(); else reset()
   }
-  return <button type="button" onClick={(e) => void press(e.currentTarget)} className={`press flex min-h-12 items-center justify-center gap-2 rounded-full px-4 font-semibold ${className}`}><Doings doing={doing} icon={icon} label={label} done={done} /></button>
+  return <button type="button" onClick={(e) => void press(e.currentTarget)} className={`press flex min-h-12 items-center justify-center gap-2 rounded-full px-4 font-semibold ${className}`}><Doings doing={doing} icon={icon} label={label} done={done ?? label} /></button>
 }
 
 /**
@@ -227,7 +236,8 @@ export function Sheet({ open, onClose, title, description, children, ...form }: 
   return (
     <>
     <Leaves open={open} inside={pane} />
-    <GlassDialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
+    {/* (It is put outside the page. What is on top of everything, Safari lays out again only if nothing it is in has a scale; the page has one while it stands back, and what changed in the pane then had no size.) */}
+    <GlassDialog container={document.body} open={open} onOpenChange={(next) => { if (!next) onClose() }}>
       <GlassDialogContent className="sheet font-sans" {...PANE} initialFocus={touch ? () => pane.current : undefined}>
         <GlassDialogTitle ref={pane} tabIndex={-1} className="outline-none">{title}</GlassDialogTitle>
         {description && <GlassDialogDescription>{description}</GlassDialogDescription>}
@@ -248,8 +258,8 @@ function SheetForm({ save, saveLabel = 'שמירה', closeLabel = save ? 'ביט
     if (!save) return
     const form = e.currentTarget, data = new FormData(form)
     const added: { id?: Id } = {}
-    setError('')
     try { if (!(await start(async () => { added.id = (await save(data)) ?? undefined }))) return } catch (err) { setError(messageOf(err)); return }
+    setError('')
     ring(form.querySelector('[type=submit]'))
     if (added.id) landOn(form, added.id)
     await wait(600)
@@ -257,15 +267,15 @@ function SheetForm({ save, saveLabel = 'שמירה', closeLabel = save ? 'ביט
     if (here.current) onClose()
     onSaved?.(added.id)
   }
-  const grow = useGrow()
   return (
     <form onSubmit={submit} className="flex min-h-0 flex-col">
-      <div className="tidy-scroll -mx-2 min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain px-2 pb-1"><div ref={grow} className="flex flex-col gap-4">{children}</div></div>
-      <div role="alert"><Fold open={!!error}><p className="pt-3 text-[14px] font-medium text-alarm">{error}</p></Fold></div>
-      <GlassDialogFooter className="px-2 pb-1">
-        <GlassDialogClose>{closeLabel}</GlassDialogClose>
-        {save && <GlassDialogClose type="submit" variant="solid" disabled={doing === 'long'} className="gap-1.5 bg-green! text-on! disabled:opacity-60"><Doings doing={doing} label={saveLabel} done={done} /></GlassDialogClose>}
-      </GlassDialogFooter>
+      <div className="tidy-scroll -mx-2 min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain px-2 pb-1"><Rows as="div" className="flex flex-col gap-4">{children}</Rows></div>
+      <Wrong error={error} doing={doing} className="[&_p]:pt-3" />
+      {/* (The row of the kit's own GlassDialogFooter, whose buttons come and go.) */}
+      <Rows as="div" className="-mx-2 mt-2.5 flex flex-wrap-reverse gap-2.5 px-2 pb-1 *:grow *:basis-[calc(50%-5px)]">
+        <GlassDialogClose key={save ? 'one of two' : 'alone'} data-row="close">{closeLabel}</GlassDialogClose>
+        {save && <GlassDialogClose type="submit" variant="solid" data-row="save" disabled={doing === 'long'} className="gap-1.5 bg-green! text-on! disabled:opacity-60"><Doings doing={doing} label={saveLabel} done={done} /></GlassDialogClose>}
+      </Rows>
     </form>
   )
 }
@@ -324,80 +334,6 @@ export function Empty({ title, body, bare, children }: { title: string; body?: s
       {children && <div className="mt-5">{children}</div>}
     </div>
   )
-}
-export const Fold = ({ open, children }: { open: boolean; children: ReactNode }) => <div className="fold" data-open={open} aria-hidden={!open}><div>{children}</div></div>
-
-/**
- * Rows glide to their new places when a list changes, new ones fade in, removed ones fade out where they
- * stood, and the list itself grows or shrinks to fit. Give the list the ref and `relative`, and each row a
- * `data-row` that names it.
- */
-export function useGlide<T extends HTMLElement>(): RefObject<T | null> {
-  const ref = useRef<T>(null)
-  const last = useRef<{ list: T; height: number; rows: Map<string, { row: HTMLElement; top: number; left: number; width: number; height: number }> } | null>(null)
-  const sizing = useRef<Animation | null>(null)
-  const watched = useRef<{ list: T; stop: () => void } | null>(null)
-  useEffect(() => () => { watched.current?.stop(); watched.current = null }, [])
-  useLayoutEffect(() => {
-    const list = ref.current
-    if (watched.current && watched.current.list !== list) { watched.current.stop(); watched.current = null }
-    if (!list) { last.current = null; return }
-    const read = () => {
-      const rows: NonNullable<typeof last.current>['rows'] = new Map()
-      for (const row of list.querySelectorAll<HTMLElement>('[data-row]')) {
-        if (row.parentElement === list) rows.set(row.dataset.row!, { row, top: row.offsetTop, left: row.offsetLeft, width: row.offsetWidth, height: row.offsetHeight })
-      }
-      return { list, height: list.offsetHeight, rows }
-    }
-    if (!watched.current) {
-      // A row may also open or close by itself. The next change starts from where things are then.
-      const watch = new ResizeObserver(() => { if (last.current?.list === list && sizing.current?.playState !== 'running') last.current = read() })
-      watch.observe(list)
-      watched.current = { list, stop: () => watch.disconnect() }
-    }
-    const seen = sizing.current?.playState === 'running' ? list.offsetHeight : 0 // caught halfway through the last change
-    sizing.current?.cancel()
-    const before = last.current?.list === list ? last.current : null // another list (another day, another filter) has its own entrance
-    const { height, rows } = (last.current = read())
-    if (!before || calm()) return
-    for (const [key, { row, top, left }] of rows) {
-      const was = before.rows.get(key)
-      if (!was) row.animate([{ opacity: 0, scale: 0.96 }, { opacity: 1, scale: 1 }], { duration: 300, easing: 'ease-out' })
-      else if (Math.abs(was.top - top) > 1 || Math.abs(was.left - left) > 1) row.animate([{ transform: `translate(${was.left - left}px, ${was.top - top}px)` }, { transform: 'none' }], { duration: 380, easing: EASE })
-    }
-    for (const [key, was] of before.rows) {
-      if (rows.has(key) || was.row.isConnected) continue
-      const ghost = was.row
-      delete ghost.dataset.row
-      ghost.dataset.ghost = ''
-      ghost.inert = true
-      Object.assign(ghost.style, { position: 'absolute', top: `${was.top}px`, left: `${was.left}px`, width: `${was.width}px`, height: `${was.height}px`, margin: '0', pointerEvents: 'none' })
-      list.append(ghost)
-      const leave = ghost.animate([{ opacity: 1, scale: 1 }, { opacity: 0, scale: 0.94 }], { duration: 260, easing: 'ease-in-out', fill: 'forwards' })
-      leave.onfinish = leave.oncancel = () => ghost.remove()
-    }
-    const from = seen || before.height
-    if (Math.abs(from - height) > 1) sizing.current = list.animate([{ height: `${from}px` }, { height: `${height}px` }], { duration: 380, easing: EASE })
-  })
-  return ref
-}
-/** What is around a block follows smoothly when the block grows or shrinks: a sheet whose link has just arrived. */
-function useGrow() {
-  const ref = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const block = ref.current!, frame = block.parentElement!
-    let was = 0, run: Animation | null = null
-    const watch = new ResizeObserver(() => {
-      const height = block.offsetHeight
-      const from = run?.playState === 'running' ? frame.offsetHeight : was
-      const pad = frame.offsetHeight - frame.clientHeight + parseFloat(getComputedStyle(frame).paddingBottom)
-      if (from && Math.abs(from - height - pad) > 1 && !calm()) { run?.cancel(); run = frame.animate([{ height: `${from}px` }, { height: `${height + pad}px` }], { duration: 300, easing: EASE }) }
-      was = height + pad
-    })
-    watch.observe(block)
-    return () => watch.disconnect()
-  }, [])
-  return ref
 }
 
 // The page scrolls in a box of its own, never the document (see `.shell` in the styles).
@@ -467,14 +403,17 @@ export function useLevel() {
 export function useFound(focus: string | null) {
   useLayoutEffect(() => {
     if (!focus) return
-    const id = setTimeout(() => {
+    let id = 0
+    const look = () => {
       const row = document.querySelector<HTMLElement>(`[data-row="${CSS.escape(focus)}"]`), box = page()
       if (!row || !box) return
       // To the middle of the page. (`scrollIntoView` would move the screen around it as well.)
       const at = row.getBoundingClientRect(), around = box.getBoundingClientRect()
       box.scrollTo({ top: box.scrollTop + at.top - around.top + (at.height - around.height) / 2, behavior: calm() ? 'auto' : 'smooth' })
       row.classList.remove('found'); void row.offsetWidth; row.classList.add('found')
-    }, 60)
-    return () => clearTimeout(id)
+    }
+    let here = true
+    void cleared.then(() => { if (here) id = window.setTimeout(look, 60) })
+    return () => { here = false; clearTimeout(id) }
   }, [focus])
 }

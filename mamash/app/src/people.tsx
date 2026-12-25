@@ -6,7 +6,8 @@ import { toast } from '@/components/liquid-glass/glass-toast'
 import { NAATS, showPhone, type View } from '../../shared/core.ts'
 import { Swap } from './motion'
 import { messageOf, useTeam } from './team'
-import { Avatar, Chip, Do, Fold, Heading, Icon, Input, More, Sheet, TextArea, Titles, useConfirm, useFound, useGlide } from './ui'
+import { Fold, Rows } from './settle'
+import { Avatar, Chip, Do, Group, Heading, Icon, Input, More, Sheet, TextArea, Titles, useConfirm, useFound } from './ui'
 
 type Person = View['members'][number]
 export const whatsapp = (phone: string, text = '') => `https://wa.me/${phone}${text ? `?text=${encodeURIComponent(text)}` : ''}`
@@ -28,13 +29,12 @@ export function People({ focus }: { focus: string | null }) {
   const boss = person(v.mamash.id)!
   const quiet = (v.quiet ?? []).filter((id) => id !== v.me)
   const rest = v.members.filter((m) => m.id !== boss.id).sort((a, b) => a.name.localeCompare(b.name, 'he'))
-  const list = useGlide<HTMLUListElement>()
   useFound(focus)
   const show = (id: string) => { setLook(id); setOpen('person') }
   const since = new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'long' }).format(v.mamash.since)
   return (
-    <div className="flex flex-col gap-5">
-      <Heading title={v.team.name} detail={v.members.length === 1 ? 'אדם אחד' : `${v.members.length} אנשים`}>
+    <Rows as="div" className="flex flex-col gap-5">
+      <Heading title={v.team.name} detail={<Swap>{v.members.length === 1 ? 'אדם אחד' : `${v.members.length} אנשים`}</Swap>}>
         {manager && <GlassButton size="lg" material="tinted" className="bg-green text-on" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={() => setOpen('add')}>אדם</GlassButton>}
       </Heading>
       {manager && (
@@ -44,7 +44,7 @@ export function People({ focus }: { focus: string | null }) {
         </div>
       )}
 
-      <section key={boss.id} data-row={boss.id} aria-label="הממ״ש הנוכחי" className="arrive panel p-5">
+      <section key={boss.id} data-row={boss.id} aria-label="הממ״ש הנוכחי" className="panel p-5">
         <div className="flex items-center gap-4">
           <button type="button" onClick={() => show(boss.id)} className="press flex min-w-0 flex-1 items-center gap-4 rounded-2xl text-start">
             <Avatar name={boss.name} size={64} strong same />
@@ -60,7 +60,7 @@ export function People({ focus }: { focus: string | null }) {
       </section>
 
       <Fold open={rest.length > 0}>
-        <ul ref={list} className="panel relative overflow-hidden py-1">
+        <Rows className="panel overflow-hidden py-1">
           {rest.map((m) => (
             <li key={m.id} data-row={m.id} className="flex items-center gap-2 pe-4">
               <button type="button" onClick={() => show(m.id)} className="press flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2.5 ps-4 text-start">
@@ -73,14 +73,14 @@ export function People({ focus }: { focus: string | null }) {
               {m.id !== v.me && <Reach person={m} />}
             </li>
           ))}
-        </ul>
+        </Rows>
       </Fold>
       <PersonSheet key={look} id={look} open={open === 'person'} onClose={() => setOpen(null)} />
       <AddPerson open={open === 'add'} onClose={() => setOpen(null)} />
       <Invite open={open === 'invite'} onClose={() => setOpen(null)} />
       <Give open={open === 'give'} onClose={() => setOpen(null)} />
       <Quiet ids={quiet} open={open === 'quiet'} onClose={() => setOpen(null)} />
-    </div>
+    </Rows>
   )
 }
 /** A row that opens one of the ממ״ש's tools. */
@@ -95,16 +95,15 @@ const Tool = ({ icon, title, detail, onClick }: { icon: IconSvgElement; title: s
 /** Who gets no notifications: the app takes the group's place only once everyone does. */
 function Quiet({ ids, open, onClose }: { ids: string[]; open: boolean; onClose: () => void }) {
   const { v, person } = useTeam()
-  const list = useGlide<HTMLUListElement>()
   return (
     <Sheet open={open} onClose={onClose} title="בלי התראות" description="מי שכאן לא יודע על עדכון חדש עד שהאפליקציה נפתחת אצלו. ההודעה בווצאפ כבר כתובה, עם ההסבר איך מפעילים.">
-      <ul ref={list} className="relative">
+      <Rows>
         {ids.map((id) => {
           const m = person(id)
           return m && <li key={id} data-row={id} className="flex min-h-14 items-center gap-2"><span className="min-w-0 flex-1 leading-snug font-medium break-words">{m.name}</span><Reach person={m} text={`היי ${m.name.split(' ')[0]}, כדי לקבל את העדכונים של ${v.team.name} צריך להפעיל התראות בממ״ש קל:\n1. פותחים את האפליקציה מהאייקון שבמסך הבית\n2. לוחצים על גלגל השיניים למעלה\n3. מפעילים "התראות בטלפון הזה"`} /></li>
         })}
         {!ids.length && <li data-row="none" className="py-2">לכולם יש התראות.</li>}
-      </ul>
+      </Rows>
     </Sheet>
   )
 }
@@ -139,15 +138,14 @@ function PersonSheet({ id, open, onClose }: { id: string | null; open: boolean; 
         {me && <button type="button" className={`${row} border-t border-current/12`} onClick={() => { onClose(); setPart('edit') }}>עריכת שם וטלפון<Icon icon={ArrowLeft01Icon} /></button>}
         {manager && (
           <More label="ניהול" className="border-t border-current/12 pt-1">
-            <fieldset className="px-0.5 pt-1 pb-3">
-              <legend className="mb-2 px-1 text-[14px] font-medium">נע״ת</legend>
-              <div className="flex flex-wrap gap-2">
+            <Group label="נע״ת" className="px-0.5 pt-1 pb-3">
+              <Rows as="div" className="flex flex-wrap gap-2">
                 {NAATS.map((n) => {
                   const holder = v.naats[n.key]
                   return <Chip key={n.key} on={holder === p.id} onClick={() => void tryAct('naat.assign', { key: n.key, id: holder === p.id ? null : p.id })}>{n.name}{holder && holder !== p.id && <span className="text-[13px] opacity-65">({person(holder)?.name})</span>}</Chip>
                 })}
-              </div>
-            </fieldset>
+              </Rows>
+            </Group>
             {canManage && (
               <div className="border-t border-current/12 pt-1">
                 <button type="button" className={row} onClick={() => { onClose(); setPart('edit') }}>עריכת שם וטלפון<Icon icon={ArrowLeft01Icon} /></button>
@@ -264,7 +262,7 @@ function Give({ open, onClose }: { open: boolean; onClose: () => void }) {
         {v.members.filter((m) => m.id !== v.mamash.id).map((m) => <Chip key={m.id} on={to === m.id} onClick={() => setTo(m.id)}>{m.name}{had.has(m.id) && <span className="text-[13px] opacity-65">(כבר היה)</span>}</Chip>)}
       </div>
       {/* The slide runs left to right, as the thumb of a phone's own slide does. */}
-      <Fold open={!!p}><div dir="ltr" className="h-14 pt-1">
+      <Fold open={!!p}><div dir="ltr" className="h-17 pt-1">
         {p && <GlassSlideToConfirm key={p.id} size="lg" className="w-full" fillClassName="bg-green text-on" pendingLabel="מעביר" successLabel="עבר" errorLabel="לא עבר, נסו שוב"
           onConfirm={async () => { await act('mamash.give', { id: p.id }); setTimeout(() => { onClose(); setTo(null); toast.success(`הממ״ש החדש: ${p.name}`) }, 900) }}>
           {`החליקו להעברה אל ${p.name.split(' ')[0]}`}

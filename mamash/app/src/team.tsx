@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { clock, isMamash, isManager, NAATS, type Id, type NaatKey, type View } from '../../shared/core.ts'
-import { Offline, OFFLINE, Refused, type Backend } from './api'
+import { emblemUrl, Offline, OFFLINE, Refused, type Backend } from './api'
 import { guess, type Guess } from './guess'
 import { mine } from './which'
 
@@ -29,7 +29,9 @@ const CACHE = mine('view')
 export const SEEN = mine('seen'), TOKEN = mine('token')
 /** What this phone was asked about notifications (alerts.tsx): that the icon has asked, and until when nobody asks. */
 export const ASKED = mine('asked'), LATER = mine('later')
-export const forget = () => { try { for (const key of [CACHE, SEEN, ASKED, LATER, TOKEN]) localStorage.removeItem(key) } catch { /* private mode */ } }
+/** The team's name and picture, for the opening (index.html). */
+const BADGE = mine('badge')
+export const forget = () => { try { for (const key of [CACHE, BADGE, SEEN, ASKED, LATER, TOKEN]) localStorage.removeItem(key) } catch { /* private mode */ } }
 /** The last view this phone saw, only if it belongs to the same link. */
 const cached = (key: string): View | null => { try { const c = JSON.parse(localStorage.getItem(CACHE) ?? 'null'); return c?.key === key ? c.view : null } catch { return null } }
 
@@ -51,7 +53,7 @@ export function TeamProvider({ api, onRefused, waiting, children }: { api: Backe
     if (ticket < order.current.shown) return
     order.current.shown = ticket
     setSure(next); setOnline(true)
-    if (!api.demo) try { localStorage.setItem(TOKEN, api.key); localStorage.setItem(CACHE, JSON.stringify({ key: api.key, view: next })) } catch { /* full or private */ }
+    if (!api.demo) try { localStorage.setItem(TOKEN, api.key); localStorage.setItem(BADGE, JSON.stringify({ name: next.team.name, emblem: next.team.emblem && emblemUrl(next.team.emblem) })); localStorage.setItem(CACHE, JSON.stringify({ key: api.key, view: next })) } catch { /* full or private */ }
   }, [api])
 
   const refresh = useCallback(async () => {

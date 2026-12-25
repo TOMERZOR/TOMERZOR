@@ -4,11 +4,12 @@ import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { isTime, NAATS, naatName, runsNaat, showSeconds, soundsLikeTime, toSeconds, weekOf, type NaatKey, type Task, type Tracker } from '../../shared/core.ts'
 import { handOver, tableFile } from './excel'
-import { Swap, useKept } from './motion'
+import { Swap, useKept, useTurned } from './motion'
 import { Dot, useNews, withNews } from './news'
+import { Rows } from './settle'
 import { TaskForm, TaskList } from './tasks'
 import { useClock, useTeam } from './team'
-import { Chip, Empty, Heading, Icon, Input, More, NAAT_ICONS, Sheet, useConfirm, useGlide } from './ui'
+import { Chip, Empty, Group, Heading, Icon, Input, More, NAAT_ICONS, Sheet, useConfirm } from './ui'
 import { Compose, UpdateList } from './updates'
 import { Reach } from './people'
 
@@ -51,6 +52,7 @@ export function NaatSpace({ naat, onBack }: { naat: NaatKey; onBack: () => void 
   const runs = runsNaat(v, v.me, naat)
   const holder = person(v.naats[naat])
   const kept = useKept()
+  const turned = useTurned(tab)
   const others = (id: string) => NAATS.filter((n) => n.key !== naat && v.naats[n.key] === id).map((n) => n.name).join(', ')
   const edit = (task: Task | null) => { setForm({ task, key: Date.now() }); setOpen('task') }
   const add = { tables: ['טבלה חדשה', () => setOpen('table')], tasks: ['משימה חדשה', () => edit(null)], posts: ['עדכון חדש', () => setOpen('post')] } as const
@@ -58,14 +60,14 @@ export function NaatSpace({ naat, onBack }: { naat: NaatKey; onBack: () => void 
     <div ref={kept} className="flex flex-col gap-5">
       <div>
         <button type="button" onClick={onBack} className="press -ms-2 flex min-h-11 items-center gap-1 rounded-full pe-3 ps-1 text-[16px] font-medium text-leaf"><Icon icon={ArrowRight01Icon} />כל הנע״תים</button>
-        <div className="mt-1 flex items-center gap-4">
+        <Rows as="div" className="mt-1 flex items-center gap-4">
           <span data-keep={naat} aria-hidden className={`grid size-14 shrink-0 place-items-center rounded-[18.7px] ${holder?.id === v.me ? 'brand' : 'bg-tint text-leaf'}`}><Icon icon={NAAT_ICONS[naat]} size={28} /></span>
           <div className="min-w-0 flex-1">
             <h2 className="text-[26px] leading-tight font-bold tracking-tight"><span data-keep={`${naat}-name`}>{naatName(naat)}</span></h2>
             <p className="text-[15px] text-soft"><Swap>{holder ? holder.id === v.me ? 'באחריותך' : `באחריות ${holder.name}` : 'עוד לא חולק'}</Swap></p>
           </div>
-          {holder && holder.id !== v.me && <span key={holder.id} className="arrive"><Reach person={holder} /></span>}
-        </div>
+          {holder && holder.id !== v.me && <span key={holder.id} data-row={holder.id}><Reach person={holder} /></span>}
+        </Rows>
         {manager && <button type="button" onClick={() => setOpen('assign')} className="press mt-3 min-h-11 rounded-full bg-tint px-4 text-[15px] font-semibold text-leaf"><Swap>{holder ? 'החלפת אחראי' : 'בחירת אחראי'}</Swap></button>}
       </div>
 
@@ -74,7 +76,7 @@ export function NaatSpace({ naat, onBack }: { naat: NaatKey; onBack: () => void 
         {runs && <GlassButton size="lg" material="tinted" className="w-12 bg-green !px-0 text-on" aria-label={add[tab][0]} icon={<Icon icon={Add01Icon} />} onClick={add[tab][1]} />}
       </div>
 
-      <div key={tab} className="arrive flex flex-col gap-5">
+      <div key={tab} className={`${turned} flex flex-col gap-5`}>
         {tab === 'tables' && <Tables naat={naat} runs={runs} />}
         {tab === 'tasks' && <TaskList inNaat tasks={v.tasks.filter((t) => t.naat === naat)} onOpen={edit} empty={<Empty bare title="אין משימות פתוחות" body={runs ? 'משימות שתוסיפו כאן יופיעו גם ברשימת המשימות של הצוות.' : undefined} />} />}
         {tab === 'posts' && <UpdateList items={updates.filter((p) => p.key === naat)} empty={<Empty title="אין עדיין עדכונים" body={runs ? 'כותבים פעם אחת, כולם מקבלים התראה ועונים בלחיצה.' : undefined} />} />}
@@ -95,13 +97,12 @@ export function NaatSpace({ naat, onBack }: { naat: NaatKey; onBack: () => void 
 
 function Tables({ naat, runs }: { naat: NaatKey; runs: boolean }) {
   const { v } = useTeam()
-  const list = useGlide<HTMLDivElement>()
   const { trackers } = v.spaces[naat]
   return (
-    <div ref={list} className="relative flex flex-col gap-5">
+    <Rows as="div" className="flex flex-col gap-5">
       {trackers.map((t) => <Table key={t.id} t={t} naat={naat} runs={runs} />)}
       {!trackers.length && <div data-row="empty"><Empty title="אין עדיין טבלת מעקב" body={runs ? 'טבלה עוקבת אחרי כל אנשי הצוות לאורך שבועות הקורס: תוצאות, ציונים, או מי כבר ביצע.' : 'כשתהיה טבלה היא תופיע כאן.'} /></div>}
-    </div>
+    </Rows>
   )
 }
 
@@ -111,10 +112,9 @@ function NewTable({ open, onClose, naat }: { open: boolean; onClose: () => void;
   return (
     <Sheet open={open} onClose={onClose} title="טבלת מעקב חדשה" saveLabel="יצירה" done="נוצרה" save={(f) => act('tracker.add', { key: naat, title: f.get('title'), kind, metrics: String(f.get('metrics')).split(/[,\n]/).map((x) => x.trim()) })}>
       <Input label="שם הטבלה" name="title" required maxLength={40} placeholder="למשל: ריצות" />
-      <fieldset>
-        <legend className="mb-1.5 px-1 text-[14px] font-medium">מה רושמים לכל אחד בכל שבוע</legend>
+      <Group label="מה רושמים לכל אחד בכל שבוע">
         <div className="flex flex-wrap gap-2"><Chip on={kind === 'number'} onClick={() => setKind('number')}>מספר</Chip><Chip on={kind === 'time'} onClick={() => setKind('time')}>זמן</Chip><Chip on={kind === 'check'} onClick={() => setKind('check')}>ביצע או לא</Chip></div>
-      </fieldset>
+      </Group>
       <Input label="אחרי מה עוקבים" name="metrics" required placeholder="מתח, מקבילים, טראפ בר" hint="כמה דברים? הפרידו בפסיקים." />
     </Sheet>
   )
@@ -130,10 +130,9 @@ function NewMetric({ open, onClose, t, naat, onAdded }: { open: boolean; onClose
     <Sheet open={open} onClose={close} title={`הוספה ל${t.title}`} saveLabel="הוספה" done="נוסף" save={() => act('metric.add', { key: naat, id: t.id, name, ...(t.kind === 'number' && { time }) })} onSaved={(id) => { if (id) onAdded(id) }}>
       <Input label="אחרי מה עוקבים" name="name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={24} />
       {t.kind === 'number' && (
-        <fieldset>
-          <legend className="mb-1.5 px-1 text-[14px] font-medium">מה רושמים</legend>
+        <Group label="מה רושמים">
           <div className="flex flex-wrap gap-2"><Chip on={!time} onClick={() => setChosen(false)}>מספר</Chip><Chip on={time} onClick={() => setChosen(true)}>זמן (דקות ושניות)</Chip></div>
-        </fieldset>
+        </Group>
       )}
     </Sheet>
   )
@@ -151,7 +150,6 @@ function Table({ t, naat, runs }: { t: Tracker; naat: NaatKey; runs: boolean }) 
   const weeks = Array.from({ length: v.team.weeks }, (_, i) => i + 1)
   const values = t.values[metric.id] ?? {}
   const people = [...v.members].sort((a, b) => a.name.localeCompare(b.name, 'he'))
-  const chips = useGlide<HTMLDivElement>()
   const box = useRef<HTMLDivElement>(null)
   // The current week is in view when the table opens.
   useEffect(() => {
@@ -180,10 +178,10 @@ function Table({ t, naat, runs }: { t: Tracker; naat: NaatKey; runs: boolean }) 
         <h3 className="text-[20px] font-bold break-words">{t.title}</h3>
         <span className="shrink-0 text-[15px] text-soft">שבוע {week} מתוך {v.team.weeks}</span>
       </div>
-      <div ref={chips} className="tidy-scroll relative flex gap-2 overflow-x-auto px-4 pt-3 pb-1">
+      <Rows as="div" className="tidy-scroll flex gap-2 overflow-x-auto px-4 pt-3 pb-1">
         {t.metrics.map((m) => <Chip key={m.id} data-row={m.id} on={m.id === metric.id} onClick={() => setPicked(m.id)}>{m.name}</Chip>)}
         {runs && <Chip data-row="add" on={false} onClick={() => setAdding(true)} aria-label="הוספת עמודת מעקב"><Icon icon={Add01Icon} size={16} /></Chip>}
-      </div>
+      </Rows>
       <div ref={box} className="mt-2 overflow-x-auto overscroll-x-contain">
         <table key={metric.id} className="fade w-full border-separate border-spacing-0 text-[16px]">
           <thead>

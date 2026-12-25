@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
+import { INNER, NUMBERS, SHIELD } from './src/numbers.ts'
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url))
 
@@ -11,6 +12,13 @@ const here = (p: string) => fileURLToPath(new URL(p, import.meta.url))
 const SITE = 'https://tomerzor.github.io/TOMERZOR/mamash/'
 /** The other teams of the course. Team 5 has the root, as it had before there were others. */
 const TEAMS = [1, 2, 3, 4, 6, 7]
+
+/** The emblem in the opening, for a team that is not the first: the shield, the line inside it and the number, each of which moves on its own. (The one of ui.tsx, in parts.) */
+const shield = (n: number) => [
+  `<svg class="op-body" viewBox="0 0 292 310"><defs><linearGradient id="op-paint" x2="0" y2="1"><stop class="op-from" /><stop class="op-to" offset="1" /></linearGradient></defs><path class="op-rim" d="${SHIELD}" /><path d="${SHIELD}" fill="url(#op-paint)" stroke="#111411" stroke-width="13" stroke-linejoin="round" /></svg>`,
+  `<svg class="op-inner" viewBox="0 0 292 310"><path d="${INNER}" stroke-opacity=".5" stroke-width="7" stroke-linejoin="round" /></svg>`,
+  `<svg class="op-number" viewBox="0 0 292 310"><path d="${NUMBERS[n]}" /></svg>`,
+].map((part) => `          ${part}\n`).join('')
 
 /**
  * The pages around the app. index.html is team 5's. Every other team has a folder with a page that says whose it is, its
@@ -37,6 +45,8 @@ const pages = (): Plugin => ({
       let page = html.replaceAll('"./assets/', '"../assets/')
       page = change(page, '<html ', `<html data-team="${n}" `)
       page = change(page, 'content="#0f120f"', `content="${dark}"`)
+      page = change(page, /<!--emblem-->[^]*?<!--\/emblem-->/, `<!--emblem-->\n${shield(n)}          <!--/emblem-->`)
+      page = change(page, '<p class="op-team">צוות 5</p>', `<p class="op-team">צוות ${n}</p>`)
       page = change(page, /<meta name="description"[^>]*>/, [
         `<meta name="description" content="הלוז, המשימות והאנשים של צוות ${n}" />`,
         `<meta property="og:title" content="ממ״ש קל · צוות ${n}" />`,

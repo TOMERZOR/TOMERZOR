@@ -3,10 +3,11 @@ import { useEffect, useRef, useState } from 'react'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { addDays, canEditTask, canTick, MEDICAL, naatName, type Id, type NaatKey, type Task } from '../../shared/core.ts'
-import { InGlass, ring, Swap, Tick, wait } from './motion'
+import { InGlass, ring, Swap, Tick, useTurned, wait } from './motion'
 import { Dot, useNews } from './news'
+import { Fold, Rows } from './settle'
 import { useClock, useTeam } from './team'
-import { Arrow, Avatar, Chip, dayName, Empty, Fold, Heading, Icon, Input, PeoplePicker, Select, Sheet, TextArea, useColour, useConfirm, useFound, useGlide } from './ui'
+import { Arrow, Avatar, Chip, dayName, Empty, Heading, Icon, Input, PeoplePicker, Select, Sheet, TextArea, useColour, useConfirm, useFound } from './ui'
 
 const order = (a: Task, b: Task) => (a.due ?? '9').localeCompare(b.due ?? '9') || a.at - b.at
 
@@ -17,26 +18,26 @@ export function Tasks({ filter, setFilter, focus }: { filter: string; setFilter:
   const [form, setForm] = useState<{ task: Task | null; key: number } | null>(null)
   const [open, setOpen] = useState<'task' | 'area' | null>(null)
   const ask = useConfirm()
-  const chips = useGlide<HTMLDivElement>()
   const mine = (t: Task) => t.who.includes(v.me) || !t.who.length
   const area = v.areas.find((a) => a.id === filter)
   const shown = v.tasks.filter((t) => (filter === 'mine' ? mine(t) : area ? t.area === area.id : true))
   const edit = (task: Task | null) => { setForm({ task, key: Date.now() }); setOpen('task') }
   const medic = v.medic[today]?.count ?? 0
+  const turned = useTurned(filter)
 
   return (
     <div className="flex flex-col gap-5">
-      <Heading title="משימות" detail={openWords(shown.filter((t) => !t.done).length)}>
+      <Heading title="משימות" detail={<Swap>{openWords(shown.filter((t) => !t.done).length)}</Swap>}>
         {manager && <GlassButton size="lg" material="tinted" className="bg-green text-on" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={() => edit(null)}>משימה</GlassButton>}
       </Heading>
-      <div ref={chips} role="group" aria-label="סינון לפי תחום" className="tidy-scroll relative -mx-4 flex gap-2 overflow-x-auto px-4 py-1">
+      <Rows as="div" role="group" aria-label="סינון לפי תחום" className="tidy-scroll -mx-4 flex gap-2 overflow-x-auto px-4 py-1">
         <Chip on={filter === 'all' || (!area && filter !== 'mine')} onClick={() => setFilter('all')}>הכול</Chip>
         <Chip on={filter === 'mine'} onClick={() => setFilter('mine')}>שלי<Dot on={fresh.some((t) => !t.area && !t.naat)} className="end-1.5 top-0.5" /></Chip>
         {v.areas.map((a) => <Chip key={a.id} data-row={a.id} on={filter === a.id} onClick={() => setFilter(a.id)}>{a.name}<Dot on={fresh.some((t) => t.area === a.id)} className="end-1.5 top-0.5" /></Chip>)}
         {manager && <Chip data-row="add" on={false} onClick={() => setOpen('area')} aria-label="הוספת תחום"><Icon icon={Add01Icon} size={16} />תחום</Chip>}
-      </div>
+      </Rows>
 
-      <div key={filter} className="arrive flex flex-col gap-5">
+      <div key={filter} className={`${turned} flex flex-col gap-5`}>
         {filter === MEDICAL && <Medic />}
         {filter === 'all' && (
           <button type="button" onClick={() => setFilter(MEDICAL)} className="press panel flex min-h-14 items-center gap-3 px-4 py-3 text-start">
@@ -78,7 +79,6 @@ export function TaskList({ tasks, onOpen, empty, focus = null, inNaat, glance = 
   }
   const open = tasks.filter((t) => !among(t)).sort(order)
   const done = tasks.filter(among).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0))
-  const list = useGlide<HTMLUListElement>(), finished = useGlide<HTMLUListElement>()
   const unfold = showDone || done.some((t) => t.id === focus)
   useFound(focus)
   // Showing them here counts as seen, but they stay marked for as long as this list is open.
@@ -94,16 +94,16 @@ export function TaskList({ tasks, onOpen, empty, focus = null, inNaat, glance = 
   const openTask = (t: Task) => { see([t.id]); onOpen(t) }
   return (
     <>
-      <ul ref={list} className="panel relative overflow-hidden py-1">
+      <Rows className="panel overflow-hidden py-1">
         {open.map((t) => <Row key={t.id} t={t} isNew={isNew(t)} onOpen={openTask} onTick={tick} inNaat={inNaat} />)}
         {!open.length && <li data-row="empty">{empty}</li>}
-      </ul>
+      </Rows>
       <Fold open={done.length > 0}>
         <section>
           <button type="button" aria-expanded={unfold} onClick={() => setShowDone(!unfold)} className="press flex min-h-11 items-center gap-1.5 rounded-full px-2 text-[15px] font-semibold text-soft">
-            בוצעו ({done.length})<Arrow open={unfold} />
+            <Swap>{`בוצעו (${done.length})`}</Swap><Arrow open={unfold} />
           </button>
-          <Fold open={unfold}><ul ref={finished} className="panel relative mt-2 overflow-hidden py-1">{done.slice(0, 50).map((t) => <Row key={t.id} t={t} onOpen={onOpen} onTick={tick} inNaat={inNaat} />)}</ul></Fold>
+          <Fold open={unfold}><Rows className="panel mt-2 overflow-hidden py-1">{done.slice(0, 50).map((t) => <Row key={t.id} t={t} onOpen={onOpen} onTick={tick} inNaat={inNaat} />)}</Rows></Fold>
         </section>
       </Fold>
     </>
@@ -198,7 +198,6 @@ function AreaForm({ open, onClose, onAdded }: { open: boolean; onClose: () => vo
 function Medic() {
   const { v, mamash, person, tryAct } = useTeam()
   const { date: today } = useClock()
-  const names = useGlide<HTMLUListElement>()
   const button = useRef<HTMLDivElement>(null)
   const [which, setWhich] = useState<'today' | 'tomorrow'>('today')
   /** The day just signed up for: the button says so before it becomes the one that cancels. */
@@ -234,9 +233,9 @@ function Medic() {
       <p className="mt-3 text-[14px] text-soft">{mamash ? 'רק אתם, כממ״ש, רואים את השמות. הם נמחקים בסוף היום.' : 'רק הממ״ש רואה מי נרשם. הרשימה נמחקת בסוף היום.'}</p>
       {mamash && (
         <Fold open={!!day.who?.length}>
-          <ul ref={names} className="relative mt-4 flex flex-col gap-2 border-t border-line pt-4">
+          <Rows className="mt-4 flex flex-col gap-2 border-t border-line pt-4">
             {day.who?.map((id) => <li key={id} data-row={id} className="flex items-center gap-3"><Avatar name={person(id)?.name ?? ''} size={34} /><span className="font-medium">{person(id)?.name}</span></li>)}
-          </ul>
+          </Rows>
         </Fold>
       )}
     </section>

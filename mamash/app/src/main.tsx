@@ -14,11 +14,13 @@ import { People } from './people'
 import { renew } from './push'
 import { Schedule } from './schedule'
 import { CourseFields, Settings } from './settings'
+import { Fold } from './settle'
 import { keepFresh, keepPlace, lastPlace, unsaved } from './fresh'
 import { InGlass, Swap } from './motion'
+import { opened } from './opening'
 import { Tasks } from './tasks'
 import { forget, messageOf, TeamProvider, TOKEN, useClock, useTeam } from './team'
-import { ago, Chip, Confirms, dayName, Doings, Icon, Input, Logo, nearTop, toTop, useDoing, useLevel, type Badge } from './ui'
+import { ago, Chip, Confirms, dayName, Doings, Group, Icon, Input, Logo, nearTop, toTop, useDoing, useLevel, Wrong, type Badge } from './ui'
 import { Updates } from './updates'
 import { FIRST, NAME } from './which'
 import './styles.css'
@@ -85,6 +87,7 @@ function App({ onLeave }: { onLeave: () => void }) {
   const { date: today } = useClock()
   const [place, setPlace] = useState<Place>(() => ({ tab: 'schedule', naat: null, day: clock(Date.now()).date, filter: 'all', focus: null, n: 0, ...placeOf(new URLSearchParams(location.search).get('go'), clock(Date.now()).date), ...lastPlace<Place>() }))
   useEffect(() => keepPlace(place), [place])
+  useEffect(opened, [])
   useLevel()
   // How far down the person was when the app changed over to a new version. What stood above comes in again a moment
   // later (the word about notifications), and until then the phone does not make up for it by itself.
@@ -170,7 +173,7 @@ function App({ onLeave }: { onLeave: () => void }) {
             {(face) => <GlassButton size="lg" className="w-12 !px-0" aria-label={place.tab === 'settings' ? 'סגירת ההגדרות' : 'הגדרות'} icon={face} onClick={() => (place.tab === 'settings' ? leaveDeep() : go({ tab: 'settings', naat: null }))} />}
           </InGlass>
         </div>
-        <div className="fold" data-open={!online}><div><p role="status" className="mt-3 rounded-2xl bg-ink px-4 py-2.5 text-[15px] text-bg">אין חיבור. מוצג המצב האחרון שנשמר בטלפון.</p></div></div>
+        <Fold open={!online}><p role="status" className="mt-3 rounded-2xl bg-ink px-4 py-2.5 text-[15px] text-bg">אין חיבור. מוצג המצב האחרון שנשמר בטלפון.</p></Fold>
       </header>
 
       <main key={`${place.tab}-${place.naat ?? ''}`} data-from={side} className="arrive flex-1">
@@ -203,8 +206,9 @@ function App({ onLeave }: { onLeave: () => void }) {
 const hashOf = (key: string) => new URLSearchParams(location.hash.slice(1)).get(key)
 const stored = () => { try { return localStorage.getItem(TOKEN) } catch { return null } }
 
-/** `badge`: the team's name and emblem, as far as they are known here. */
-function Gate({ title, body, badge = { name: NAME }, children }: { title: string; body: string; badge?: Badge; children?: React.ReactNode }) {
+/** `badge`: the team's name and emblem, as far as they are known here. `soon`: what comes next is on its way, and the opening stays over this until then. */
+function Gate({ title, body, badge = { name: NAME }, soon, children }: { title: string; body: string; badge?: Badge; soon?: boolean; children?: React.ReactNode }) {
+  useEffect(() => { if (!soon) opened() }, [soon])
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5 pt-[calc(var(--top)+40px)] pb-10">
       <Rays />
@@ -224,13 +228,12 @@ function GateForm({ label, run, children }: { label: string; run: (data: FormDat
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const data = new FormData(e.currentTarget)
-    setError('')
-    try { await start(() => run(data)) } catch (err) { setError(messageOf(err)) }
+    try { if (await start(() => run(data))) setError('') } catch (err) { setError(messageOf(err)) }
   }
   return (
     <form onSubmit={submit} className="panel mt-7 flex flex-col gap-4 p-5">
       {children}
-      <p role="alert" className="text-[15px] font-medium text-alarm empty:hidden">{error}</p>
+      <Wrong error={error} doing={doing} className="-mt-4 [&_p]:pt-4 [&_p]:text-[15px]" />
       <InGlass id="face" shows={<Doings doing={doing} label={label} done="נכנסים" />}>
         {(face) => <GlassButton type="submit" size="lg" material="tinted" disabled={doing === 'long'} className="w-full bg-green text-on">{face}</GlassButton>}
       </InGlass>
@@ -271,7 +274,7 @@ function Join({ joinKey, onToken, onClosed }: { joinKey: string; onToken: (token
   useEffect(() => { void look() }, [look])
   if (!free) {
     return (
-      <Gate title="הרשמה לצוות" body={problem || 'רגע…'}>
+      <Gate title="הרשמה לצוות" body={problem || 'רגע…'} soon={!problem}>
         {problem && <Again run={look} />}
       </Gate>
     )
@@ -284,13 +287,12 @@ function Join({ joinKey, onToken, onClosed }: { joinKey: string; onToken: (token
       }}>
         <Input label="שם מלא" name="name" required maxLength={40} autoComplete="name" />
         <Input label="טלפון" name="phone" type="tel" dir="ltr" required placeholder="050-1234567" autoComplete="tel" />
-        <fieldset>
-          <legend className="mb-1.5 px-1 text-[14px] font-medium">איזה נע״ת אתם?</legend>
+        <Group label="איזה נע״ת אתם?">
           <div className="flex flex-wrap gap-2">
             <Chip on={!mine} onClick={() => setMine(null)}>אין לי נע״ת</Chip>
             {NAATS.map((n) => <Chip key={n.key} on={mine === n.key} disabled={!free.includes(n.key)} onClick={() => setMine(n.key)}>{n.name}{!free.includes(n.key) && <span className="text-[13px]">(תפוס)</span>}</Chip>)}
           </div>
-        </fieldset>
+        </Group>
       </GateForm>
     </Gate>
   )
@@ -349,7 +351,7 @@ function Root() {
   if (!api) return <Enter message={message} onToken={enter} />
   return (
     <TeamProvider key={token} api={api} onRefused={refused} waiting={(online, retry) => (
-      <Gate title="ממ״ש קל" body={online ? 'טוען את הלוז של הצוות…' : 'אין חיבור לשרת. בדקו את האינטרנט.'}>
+      <Gate title="ממ״ש קל" body={online ? 'טוען את הלוז של הצוות…' : 'אין חיבור לשרת. בדקו את האינטרנט.'} soon={online}>
         {!online && <Again run={retry} />}
       </Gate>
     )}>
@@ -358,11 +360,14 @@ function Root() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(
+const start = () => createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <Root />
     {/* No gather: it redraws the page as a bent picture, and there Hebrew lines with numbers come out scrambled. */}
     <GlassToaster gather={false} tint={0.88} blur={18} optics={{ frostMix: 1 }} side="top" align="center" title="התראות" labels={{ less: 'סגירה', clear: 'ניקוי' }} />
   </StrictMode>,
 )
+// The opening is on the screen first, and the app starts underneath it.
+if (document.getElementById('opening')) requestAnimationFrame(() => setTimeout(start))
+else start()
 if (import.meta.env.PROD && !DEMO) keepFresh()

@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import './teams.css';
+@import './opening.css';
 
 /* Rubik (SIL Open Font License) travels with the app: the same letters on every phone, and offline. */
 @font-face {
@@ -59,6 +60,10 @@
   --ray: #2a8f41;
   --clock: #12351f;
   --edge: #111411;
+  /* The app's own icon, as logo.mjs draws it. */
+  --icon-1: #43c46b;
+  --icon-2: #0b6b32;
+  --icon-ink: #fff;
   --focus: var(--green);
   --glass-surface: var(--panel);
 }
@@ -161,29 +166,19 @@ img.emblem { filter: drop-shadow(0 0 0.6px rgb(0 0 0 / 0.55)); }
  * The page of a tab arrives; what is in it is already in place. What is opened many times a day only clears up: the more
  * something is used, the less it should move. A step in or back out shows which way it went.
  */
-.arrive { animation: arrive 0.14s ease-out both; }
+.arrive { animation: arrive 0.14s ease-out backwards; }
 .arrive[data-from] { animation-duration: 0.3s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
 .arrive[data-from='deep'] { --x: -22px; }
 .arrive[data-from='back'] { --x: 22px; }
 .arrive[data-from='below'] { --y: 10px; }
 @keyframes arrive { from { opacity: 0; translate: var(--x, 0) var(--y, 0); } }
 /* Only fades: a table with a column that sticks must not move while it does. */
-.fade { animation: fade 0.3s ease-out both; }
+.fade { animation: fade 0.3s ease-out backwards; }
 @keyframes fade { from { opacity: 0; } }
-/* Uncovered from its upper edge, and the words follow it down. */
-.reveal { animation: reveal 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
-@keyframes reveal { from { clip-path: inset(0 0 100% round 20px); translate: 0 -8px; } to { clip-path: inset(-8px -8px -8px round 20px); } }
 
 /* Words and icons that change in place (Swap in motion.tsx). */
 .swap { position: relative; display: inline-flex; align-items: center; gap: inherit; }
 .swap > * { display: inline-flex; align-items: center; gap: inherit; }
-/* Something small beside a word makes its own room: a tick, a count. */
-.side { display: inline-grid; grid-template-columns: 0fr; opacity: 0; scale: 0.6; transition: grid-template-columns 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), scale 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s; }
-.side > * { min-width: 0; overflow: hidden; visibility: hidden; transition: visibility 0.3s; }
-.side[data-on='true'] { grid-template-columns: 1fr; opacity: 1; scale: 1; }
-.side[data-on='true'] > * { visibility: visible; }
-.side .tick path { stroke-dasharray: 1 2; stroke-dashoffset: 1.05; transition: stroke-dashoffset 0.3s 0.09s; }
-.side[data-on='true'] .tick path { stroke-dashoffset: 0; }
 /* The line through what has been done is drawn along it. */
 .strike { background: linear-gradient(currentColor, currentColor) no-repeat 100% 56% / 0 1px; transition: background-size 0.35s cubic-bezier(0.4, 0, 0.2, 1) 0.08s; }
 .strike[data-on='true'] { background-size: 100% 1px; }
@@ -194,6 +189,9 @@ img.emblem { filter: drop-shadow(0 0 0.6px rgb(0 0 0 / 0.55)); }
 
 /* A dialog keeps clear of the clock. */
 .sheet { top: var(--top) !important; max-height: calc(100dvh - var(--top) - 2rem) !important; }
+/* One that nobody pressed for, and a message, come up along this curve. (The kit's own is made of points, and Safari draws such a one step by step, in between whatever else the page has to do.) */
+.sheet { transition: opacity 0.2s ease-out, scale 0.44s cubic-bezier(0.32, 0.72, 0, 1) !important; }
+[data-glass-toast][data-arriving]:not([data-starting-style], [data-ending-style], [data-swiping]) { transition: opacity 0.2s ease-out, scale 0.44s cubic-bezier(0.32, 0.72, 0, 1), translate 0.45s cubic-bezier(0.22, 1, 0.36, 1), height 0.45s cubic-bezier(0.22, 1, 0.36, 1) !important; }
 /* Only one thing is in focus. Behind a dialog the page is dimmed, blurred and a step further back. */
 [style*='--glass-dialog-dim'], .dim { backdrop-filter: blur(4px); }
 /* (On the page of an icon what is fixed ends that much above the bottom of an iPhone's screen.) */
@@ -209,11 +207,19 @@ main::after { content: ''; position: absolute; z-index: 10; inset: -20px -16px -
 
 /* How a dialog comes out of what was pressed, and goes back into it (motion.tsx). A layer over everything: */
 .above { position: fixed; inset: 0; z-index: 2147483647; display: block; width: auto; height: auto; margin: 0; padding: 0; border: 0; overflow: visible; background: none; color: inherit; pointer-events: none; }
-/* the box that grows, */
-.growing { position: absolute; overflow: hidden; contain: layout; }
-.part { position: absolute; inset: 0; }
+/* the box that grows: four windows one in the other, each held by one corner of the box, */
+.growing, .window, .part, .part > * { position: absolute; left: 0; top: 0; }
+.window { width: var(--far); height: var(--far); overflow: hidden; will-change: transform; }
+.window > .window { left: calc(-1 * var(--far)); }
+.window > .window > .window { left: 0; top: calc(-1 * var(--far)); }
+.window > .window > .window > .window { left: var(--far); top: 0; }
+.ground { position: absolute; inset: 0; opacity: 0; }
+/* what is in it, */
+.part { top: var(--far); will-change: opacity; }
+.part > * { transform-origin: 0 0; will-change: transform; }
+.part > * > * { margin: var(--y) 0 0 var(--x) !important; }
 /* (whose shadow is there on its own) */
-.part > * > span:empty { box-shadow: none !important; }
+.part > * > * > span:empty { box-shadow: none !important; }
 /* the dialog itself, which stands behind it until it has grown, */
 .sheet[data-growing] { transition: none !important; scale: 1 !important; }
 .sheet[data-growing='yet'] { opacity: 0 !important; }
@@ -221,19 +227,37 @@ main::after { content: ''; position: absolute; z-index: 10; inset: -20px -16px -
 /* and on the way out only its still: the dialog is gone at once. */
 .sheet[data-ending-style], [style*='--glass-dialog-dim'][data-ending-style] { display: none !important; }
 .over { position: fixed; inset: 0; z-index: 50; pointer-events: none; }
-.dim { position: absolute; inset: 0; background: rgb(0 0 0 / 0.4); }
+.dim, .cast { position: absolute; inset: 0; }
+.dim { background: rgb(0 0 0 / 0.4); }
 /* What had already come in does not come in again. */
 :is(.growing, .over, .above) * { animation: none !important; transition: none !important; }
 
-/* Opens to the height of what is inside. */
-.fold { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.32s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.22s; }
-.fold > * { min-height: 0; overflow: hidden; visibility: hidden; transition: visibility 0.32s; }
-.fold[data-open='true'] { grid-template-rows: 1fr; opacity: 1; }
-.fold[data-open='true'] > * { visibility: visible; }
-/* A switch that is held grows over its own edges. Once open, what is around it does not cut it. */
-@supports (transition-behavior: allow-discrete) {
-  .fold[data-open='true'] > :has([role='switch']) { overflow: visible; transition: visibility 0.32s, overflow 0s 0.32s allow-discrete; }
-}
+/* Opens to the height of what is inside. How it gets there, and what is around it: settle.tsx. */
+.fold { position: relative; }
+.fold > div { display: flow-root; }
+.fold[data-open='false'] > [data-part] { height: 0; overflow: hidden; visibility: hidden; }
+/* (The window lies over what is above it, too: only what is seen through it can be pressed.) */
+.fold[data-opening] > div { overflow: hidden; pointer-events: none; }
+.fold[data-opening] > [data-part] > * { pointer-events: auto; }
+.fold > [data-ghost] { position: absolute; inset: 0 0 auto; pointer-events: none; }
+/* The box of a text that gets longer while it is written. Its colour and its ring are a layer of their own. */
+.writing { position: relative; isolation: isolate; }
+.writing > textarea { background: none; outline: none; }
+.writing::before { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: 16px; background: color-mix(in srgb, currentColor 8%, transparent); }
+.writing:has(:focus-visible)::before { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* While a panel gets higher or lower, what is painted of it is a layer that is moved. Its top is cut off, and the line of the panel's own top, or the ring around it, lies over that. */
+[data-backed] { position: relative; isolation: isolate; overflow: visible !important; background: none !important; border-color: transparent !important; box-shadow: none !important; clip-path: inset(var(--back-over) var(--back-over) calc(var(--back-more) + var(--back-over)) round calc(var(--back-round) - var(--back-over))); }
+[data-backed]::before, [data-backed]:not([data-backed=''])::after { content: ''; position: absolute; z-index: -1; inset: var(--back-out) var(--back-out) auto; height: var(--back-tall); background: var(--back-image) var(--back-colour); border: var(--back-border); border-radius: var(--back-round); box-shadow: var(--back-shadow); outline: var(--back-ring); outline-offset: 1px; }
+[data-backed]:not([data-backed=''])::after { clip-path: inset(var(--back-over) var(--back-over) calc(100% - var(--back-round))); }
+[data-backed][data-backed='ring']::after { background: none; }
+/* (What is painted from dark to light is not as dark there as the layer that has come up behind it: the one runs into the other.) */
+[data-backed][data-backed='image']::after { clip-path: none; mask-image: linear-gradient(#000 var(--back-round), transparent calc(2 * var(--back-round))); }
+[data-loose] { overflow: visible !important; }
+/* The glass of a pane is as high as the pane from the start, and is seen in pieces while that gets higher or lower. */
+.sheet > canvas { height: calc(100% + 20px) !important; }
+.pieces { position: absolute; z-index: -1; inset: 0; pointer-events: none; }
+.piece, .piece > canvas { position: absolute; transform-origin: 50% 0; }
+.piece > canvas { inset: 0; width: 100%; height: 100%; max-width: none; }
 
 /* The bell of the pane that asks for notifications rings, once. */
 .bell { transform-origin: 50% 10%; animation: bell 0.9s 0.5s ease-in-out; }
@@ -255,7 +279,8 @@ main::after { content: ''; position: absolute; z-index: 10; inset: -20px -16px -
 [data-glass-toast] [aria-label='Close']::after { content: ''; position: absolute; inset: -11px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .arrive, .found, .reveal, .fade, .bell { animation: none; }
-  .fold, .fold > *, .bar, .bar > *, .side, .side > *, .side .tick path, .strike, .page, main::after { transition: none; }
+  .arrive, .found, .fade, .bell { animation: none; }
+  .bar, .bar > *, .strike, .page, main::after { transition: none; }
+  .sheet, [data-glass-toast][data-arriving] { transition-property: opacity !important; }
   :root:has(.sheet[data-open]) .page { scale: none; }
 }

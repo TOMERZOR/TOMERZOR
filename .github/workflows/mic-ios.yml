@@ -35,10 +35,6 @@ jobs:
             sleep 6
             xcrun simctl spawn "$id" launchctl list | grep com.tomerzor.mic
             xcrun simctl io "$id" screenshot "shots/$demo.png"
+            sips -Z 900 -s format jpeg -s formatOptions 60 "shots/$demo.png" --out "shots/$demo.jpg" > /dev/null
+            echo "SHOT $demo $(base64 -i "shots/$demo.jpg" | tr -d '\n')"
           done
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: shots
-          path: mic-ios/shots
-          retention-days: 3

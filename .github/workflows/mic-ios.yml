@@ -1,0 +1,44 @@
+# Checks that the iPhone microphone app builds. It signs nothing and uploads nothing to Apple.
+name: Check מיקרופון for iPhone
+on:
+  push:
+    paths: ["mic-ios/**", ".github/workflows/mic-ios.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: mic-ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: mic-ios
+      - name: Howl guard
+        run: swiftc -O mic-ios/Mic/HowlGuard.swift mic-ios/test/main.swift -o /tmp/howl && /tmp/howl
+      - name: Build for a real iPhone
+        working-directory: mic-ios
+        run: xcodebuild -project Mic.xcodeproj -target Mic -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|warning:|BUILD" ; exit ${PIPESTATUS[0]}
+      - name: Open it in the simulator
+        working-directory: mic-ios
+        run: |
+          set -o pipefail
+          xcodebuild -project Mic.xcodeproj -target Mic -configuration Debug -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD"
+          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for r in json.load(sys.stdin)['devices'].values() for d in r if 'iPhone' in d['name']))")
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" build/Debug-iphonesimulator/Mic.app
+          mkdir shots
+          for demo in off on; do
+            xcrun simctl launch --terminate-running-process "$id" com.tomerzor.mic -demo $demo
+            sleep 6
+            xcrun simctl spawn "$id" launchctl list | grep com.tomerzor.mic
+            xcrun simctl io "$id" screenshot "shots/$demo.png"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: mic-ios/shots
+          retention-days: 3

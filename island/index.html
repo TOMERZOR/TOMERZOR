@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>האחרון על האי</title>
+<meta name="claude:search" content="A Hebrew survival reality game, in the style of Survivor. Six cartoon contestants on an island, five episodes, each with a camp scene, a playable immunity challenge, a strategy round, a tribal council vote and one elimination. Play as one contestant or watch the whole season as a spectator. Illustrated island scenes that turn from beach to night council.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="שישה מתמודדים, חמישה פרקים, הדחה אחת בכל פרק.">
+<meta name="theme-color" content="#0a5f6e">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;800&family=Gveret+Levin&family=Karantina:wght@400;700&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-s="beach">
+<header id="hud" hidden>
+  <div id="torches" role="list" aria-label="המתמודדים"></div>
+  <p id="ep"></p>
+  <nav>
+    <button type="button" id="b-log">יומן</button>
+    <button type="button" id="b-snd" aria-pressed="true">צליל</button>
+    <button type="button" id="b-new">עונה חדשה</button>
+  </nav>
+</header>
+<main>
+  <div id="stage"><div id="art"></div><canvas id="cv" hidden aria-label="משימת החסינות"></canvas><p id="status" role="status" hidden></p></div>
+  <section id="panel" tabindex="-1" aria-live="polite"></section>
+</main>
+<dialog id="dlg" aria-labelledby="dlg-t"><div id="dlg-b"></div></dialog>
+<noscript>המשחק צריך JavaScript.</noscript>
+<script src="js/cast.js"></script>
+<script src="js/story.js"></script>
+<script src="js/challenges.js"></script>
+<script src="js/season.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>

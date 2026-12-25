@@ -19,7 +19,7 @@ export function useNudge() {
   const { api, online } = useTeam()
   const [need, setNeed] = useState<'first' | 'on' | 'install' | null>(null)
   const [open, setOpen] = useState(false)
-  const since = useRef(0)
+  const since = useRef(Infinity)
   useEffect(() => {
     if (api.demo) return
     let here = true
@@ -34,7 +34,7 @@ export function useNudge() {
   useEffect(() => {
     if (need !== 'first' || !online) return
     let timer = 0, here = true
-    const soon = () => { clearTimeout(timer); timer = window.setTimeout(() => { if (!busy()) { since.current = performance.now(); setOpen(true) } }, 1000) }
+    const soon = () => { clearTimeout(timer); timer = window.setTimeout(() => { if (!busy()) setOpen(true) }, 1000) }
     const heard = ['pointerdown', 'pointerup', 'keydown', 'scroll'] as const
     void cleared.then(() => {
       if (!here) return
@@ -43,6 +43,14 @@ export function useNudge() {
     })
     return () => { here = false; clearTimeout(timer); for (const type of heard) window.removeEventListener(type, soon, { capture: true }) }
   }, [need, online])
+  // It counts from when the pane is seen: its first few frames, in which the glass is drawn, may take a busy phone a while.
+  useEffect(() => {
+    if (!open) return
+    let frames = 4, id = 0
+    const next = () => { if (frames--) id = requestAnimationFrame(next); else since.current = performance.now() }
+    next()
+    return () => cancelAnimationFrame(id)
+  }, [open])
   return {
     need, open,
     on: async () => { await turnOn(api); since.current = 0 },

@@ -36,6 +36,7 @@
 | `app/logo.mjs` | Draws team 5's emblem and the app's own icon, in every team's colour. The font is Rubik (SIL OFL, `rubik-OFL.txt`) |
 | `app/src/teams.css`, `app/src/which.ts` | The other teams' colours, and whose page this is (`<html data-team>`; without it, team 5's) |
 | `app/index.html`, `app/src/opening.css`, `app/src/opening.ts` | The opening: its parts and how they move, how it looks at rest, and how it gives way to the app. It is on the page itself, so it plays before the app's code is there. It has the emblem and the icon of `logo.mjs` in parts: change them together |
+| `app/src/motion.tsx`, `app/src/settle.tsx` | How things move: a pane that grows out of what was pressed and goes back into it, and what opens, closes, comes and goes on a page. All of it is moves and fading, which a phone does by itself, evenly and also while the page is busy; nothing is laid out again on the way |
 | `app/src/excel.ts` | Writes a tracking table as an `.xlsx` file, without a library. It holds the teams' colours for paper: change them together with `teams.css` |
 | `shared/core.ts` | Every rule: who may do what, what each person may see, who is notified. Used by the server and by the demo |
 | `server/` | A Cloudflare Worker with one SQLite Durable Object for every team, a WebSocket for live updates and Web Push |

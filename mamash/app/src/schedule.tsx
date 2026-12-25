@@ -6,10 +6,11 @@ import { toast } from '@/components/liquid-glass/glass-toast'
 import { addDays, dayEvents, endOf, minutesOf, noEnd, nowAndNext, optionsOf, overAt, timeOf, type Event, type Id } from '../../shared/core.ts'
 import { dayFor, meets, readDay, settle, type Draft } from '../../shared/read-day.ts'
 import { unsaved } from './fresh'
-import { calm, Swap } from './motion'
+import { calm, Swap, useTurned } from './motion'
 import { useNews } from './news'
+import { Fold, Rows } from './settle'
 import { useClock, useTeam } from './team'
-import { Arrow, Chip, dayLetter, dayName, Empty, Fold, Heading, Icon, Input, longDay, Mark, Sheet, span, TextArea, useConfirm, useFound, useGlide } from './ui'
+import { Arrow, Chip, dayLetter, dayName, Empty, Group, Heading, Icon, Input, longDay, Mark, Sheet, span, TextArea, useConfirm, useFound } from './ui'
 import { Body, firstLine, Waiting } from './updates'
 
 /** Its hours in words, or the one hour of what has no end. */
@@ -31,7 +32,7 @@ export function Schedule({ day, setDay, focus, onUpdates, onSettings }: { day: s
   const [builder, setBuilder] = useState(0)
   const [way, setWay] = useState<Way>('paste')
   const [noting, setNoting] = useState(0)
-  const list = useGlide<HTMLOListElement>()
+  const turned = useTurned(day)
   useFound(focus)
 
   const edit = (event: Event | null) => { setForm({ event, key: Date.now() }); setOpen(manager ? 'form' : 'look') }
@@ -86,7 +87,7 @@ export function Schedule({ day, setDay, focus, onUpdates, onSettings }: { day: s
         {manager && <GlassButton size="lg" material="tinted" className="bg-green text-on" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={() => edit(null)}>פעילות</GlassButton>}
       </Heading>
 
-      <ol ref={list} key={day} className="arrive panel relative overflow-hidden py-2">
+      <Rows as="ol" key={day} className={`${turned} panel overflow-hidden py-2`}>
         {turns.map((p) => (
           <li key={p.id} data-row={`turn-${p.id}`} className="px-2 pb-1.5">
             <button type="button" onClick={() => onUpdates(p.id)} className="press flex min-h-14 w-full items-center gap-3 rounded-[18px] bg-tint px-3.5 py-2.5 text-start">
@@ -137,7 +138,7 @@ export function Schedule({ day, setDay, focus, onUpdates, onSettings }: { day: s
             </Empty>
           </li>
         )}
-      </ol>
+      </Rows>
 
       {form && <EventForm key={form.key} open={open === 'form'} onClose={() => setOpen(null)} event={form.event} day={day} last={events[events.length - 1]} />}
       {form?.event && (
@@ -169,11 +170,11 @@ function Now({ current: { now, next, left, until }, minutes, today }: { current:
   const empty = !v.events.some((e) => e.date === today)
   const total = now ? endOf(now) - minutesOf(now.start) : 0
   /** What to bring is wanted before it begins, so the next one shows it too. */
-  const note = (e: Event | null | undefined, look: string) => e?.note && <p className={`line-clamp-2 text-[15px] break-words whitespace-pre-line ${look}`}>{e.note}</p>
+  const note = (e: Event | null | undefined, row: string, look: string) => e?.note && <p data-row={row} className={`line-clamp-2 text-[15px] break-words whitespace-pre-line ${look}`}>{e.note}</p>
   return (
     <section aria-label="עכשיו בלוז" className="relative overflow-hidden rounded-[28px] brand p-5">
       <Mark />
-      <div className="relative" aria-live="polite">
+      <Rows as="div" aria-live="polite">
         <p className="text-[15px] text-on-brand/80">{now ? 'עכשיו' : next ? 'עכשיו פנוי' : empty ? 'אין לוז להיום' : 'הלוז של היום הסתיים'}</p>
         <p className="mt-0.5 text-[28px] leading-tight font-bold tracking-tight break-words">
           <Swap id={now?.id ?? next?.id ?? 'none'}><span className="min-w-0">{now ? now.title : next ? `${next.title} בעוד ${span(until)}` : later ? `הבא: ${later.title}` : empty ? 'יום פנוי' : 'סיימתם להיום'}</span></Swap>
@@ -181,16 +182,16 @@ function Now({ current: { now, next, left, until }, minutes, today }: { current:
         <p className="mt-1 text-[15px] text-on-brand/85">
           {now ? <>{now.place && `${now.place} · `}{noEnd(now) ? `התחיל ב־${now.start}` : `עד ${now.end}, נשארו ${span(left)}`}</> : next ? <>{next.place && `${next.place} · `}{noEnd(next) ? `ב־${next.start}` : hours(next)}</> : later ? `${dayName(later.date, today)} ב־${later.start}` : 'עוד לא נכנס לוז לימים הבאים'}
         </p>
-        {note(now ?? next, 'mt-1 text-on-brand/85')}
+        {note(now ?? next, 'note', 'mt-1 text-on-brand/85')}
         {now && !noEnd(now) && (
-          <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-on-brand/25" role="progressbar" aria-label="כמה עבר מהפעילות" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(((total - left) / total) * 100)}>
-            <div className="h-full rounded-full bg-on-brand transition-[width] duration-700" style={{ width: `${((total - left) / total) * 100}%` }} />
+          <div data-row="bar" className="mt-4 h-1.5 overflow-hidden rounded-full bg-on-brand/25" role="progressbar" aria-label="כמה עבר מהפעילות" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(((total - left) / total) * 100)}>
+            <div className="h-full rounded-full bg-on-brand transition-[translate] duration-700" style={{ translate: `${(left / total) * 100}%` }} />
           </div>
         )}
-        {now && next && <p className="mt-3 text-[15px]"><span className="text-on-brand/80">הבא בתור · </span><span className="font-semibold tabular-nums">{next.start}</span> {next.title}</p>}
-        {now && note(next, 'mt-0.5 text-on-brand/80')}
+        {now && next && <p data-row="next" className="mt-3 text-[15px]"><span className="text-on-brand/80">הבא בתור · </span><span className="font-semibold tabular-nums">{next.start}</span> {next.title}</p>}
+        {now && note(next, 'bring', 'mt-0.5 text-on-brand/80')}
         <span className="sr-only">{timeOf(minutes)}</span>
-      </div>
+      </Rows>
     </section>
   )
 }
@@ -301,7 +302,7 @@ function EventForm({ open, onClose, event, day, last }: { open: boolean; onClose
           <Input label="התחלה" type="time" className="px-3!" value={start} onChange={(e) => moveStart(e.target.value)} required />
           <Input label="סיום" type="time" className="px-3!" value={end} onChange={(e) => setEnd(e.target.value)} required />
         </div>
-        {end && start && end <= start && <p className="-mt-2 px-1 text-[13px] opacity-70">{end === start ? 'בלי שעת סיום' : `מסתיים למחרת ב־${end}`}</p>}
+        {end && start && end <= start && <p data-row="end" className="-mt-2 px-1 text-[13px]"><span className="opacity-70">{end === start ? 'בלי שעת סיום' : `מסתיים למחרת ב־${end}`}</span></p>}
         <Input label="תאריך" name="date" type="date" defaultValue={event?.date ?? day} required />
         <Input label="מיקום" name="place" defaultValue={event?.place} maxLength={60} placeholder="לא חובה" />
         <TextArea label="הערה" name="note" defaultValue={event?.note} maxLength={500} placeholder="מה להביא, מי אחראי" />
@@ -351,7 +352,6 @@ function DayForm({ open, onClose, onSaved, shown, way, setWay }: { open: boolean
   const [note, setNote] = useState<string | null>(null)
   const [picked, setPicked] = useState<Record<Id, boolean>>({})
   const [look, setLook] = useState(false)
-  const list = useGlide<HTMLOListElement>()
   const set = (id: number, change: Partial<Draft>) => setLines((all) => all.map((l) => (l.id === id ? { ...l, ...change } : l)))
   const moveStart = (l: Line, start: string) => {
     const whole = [start, l.start, l.end].every((t) => /^\d\d:\d\d$/.test(t))
@@ -400,22 +400,21 @@ function DayForm({ open, onClose, onSaved, shown, way, setWay }: { open: boolean
       <div role="group" aria-label="איך מכניסים" className="flex flex-wrap gap-2">
         {([['paste', 'הדבקה'], ['write', 'כתיבה'], ['copy', 'מיום אחר']] as const).map(([value, name]) => (value !== 'copy' || others.length > 0) && <Chip key={value} on={way === value} onClick={() => { setWay(value); setSaid('') }}>{name}</Chip>)}
       </div>
-      {said && <p role="status" key={said} className="reveal px-1 text-[15px] font-medium">{said}</p>}
+      {said && <p role="status" key={said} data-row="said" className="px-1 text-[15px] font-medium">{said}</p>}
       {way === 'paste' ? (
-        <div key="paste" className="reveal flex flex-col gap-3">
+        <div key="paste" data-row="paste" className="flex flex-col gap-3">
           <TextArea label="מדביקים כאן את ההודעה כמו שהיא" rows={8} value={text} placeholder={'06:00-07:00 אימון בוקר (מגרש)\n07:15 ארוחת בוקר\n\nדגשים\nלהביא מים'}
             onChange={(e) => { setText(e.target.value); setSaid('') }} />
           <p className="-mt-1 px-1 text-[14px] opacity-70">גם עדכון של חלק מהיום. מוחלפות רק השעות שבטקסט, והשאר נשאר.</p>
           <button type="button" disabled={!text.trim()} onClick={() => read(text)} className="press min-h-12 rounded-full bg-green font-semibold text-on disabled:opacity-40">המשך לבדיקה</button>
         </div>
       ) : way === 'copy' ? (
-        <fieldset key="copy" className="reveal">
-          <legend className="mb-1.5 px-1 text-[14px] font-medium">מאיזה יום להעתיק</legend>
+        <Group key="copy" data-row="copy" label="מאיזה יום להעתיק">
           <div className="flex flex-wrap gap-2">{others.map((d) => <Chip key={d} on={d === source} onClick={() => setOther(d)}>{dayName(d, today)} ({dayEvents(v.events, d).length})</Chip>)}</div>
           {there.length > 0 && <p className="mt-3 px-1 text-[14px] opacity-70">ביום הזה כבר יש {there.length === 1 ? 'פעילות אחת' : `${there.length} פעילויות`}. ההעתקה מתווספת אליהן.</p>}
-        </fieldset>
+        </Group>
       ) : (
-        <div key="write" className="reveal flex flex-col gap-3">
+        <div key="write" data-row="write" className="flex flex-col gap-3">
           <div>
           <Input label="לאיזה יום" type="date" value={day} onChange={(e) => { if (e.target.value) setChosen(e.target.value) }} required />
           <Fold open={met.length > 0}>
@@ -433,7 +432,7 @@ function DayForm({ open, onClose, onSaved, shown, way, setWay }: { open: boolean
             </div>
           </Fold>
           </div>
-          <ol ref={list} className="relative flex flex-col gap-3">
+          <Rows as="ol" className="flex flex-col gap-3">
             {lines.map((l, i) => (
               <li key={l.id} data-row={l.id} className="rounded-[20px] bg-current/6 p-2.5">
                 <div className="flex items-center gap-2">
@@ -449,7 +448,7 @@ function DayForm({ open, onClose, onSaved, shown, way, setWay }: { open: boolean
                 {(l.place || l.note) && <p className="mt-2 px-1 text-[14px] break-words whitespace-pre-line opacity-70">{[l.place, l.note].filter(Boolean).join('\n')}</p>}
               </li>
             ))}
-          </ol>
+          </Rows>
           <button type="button" onClick={() => addAfter(lines[lines.length - 1])} className="press flex min-h-12 items-center justify-center gap-2 rounded-full bg-current/8 font-semibold"><Icon icon={Add01Icon} size={18} />עוד פעילות</button>
           <TextArea label="דגשים ליום" value={words} onChange={(e) => setNote(e.target.value)} maxLength={2000} placeholder="לא חובה. מה להביא, מה חשוב לדעת" />
         </div>

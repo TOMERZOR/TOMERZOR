@@ -6,8 +6,9 @@ import { EmblemPicker } from './emblem'
 import { Swap } from './motion'
 import { EditPerson } from './people'
 import { can, current, iPhone, standalone, turnOff, turnOn } from './push'
+import { Fold } from './settle'
 import { messageOf, useClock, useTeam } from './team'
-import { Avatar, dayMonth, Do, Fold, Heading, Input, Logo, Sheet, Titles, Toggle, useConfirm } from './ui'
+import { Avatar, dayMonth, Do, Heading, Input, Logo, Sheet, Titles, Toggle, useConfirm } from './ui'
 import { FIRST } from './which'
 
 const Card = ({ title, children }: { title: string; children: ReactNode }) => <section className="panel p-5"><h3 className="text-[19px] font-bold">{title}</h3>{children}</section>
@@ -132,7 +133,7 @@ function HomeScreen() {
       {iPhone() && (
         <div className="mt-4 border-t border-line pt-4">
           <p className="text-[15px] text-soft">אם האייקון מבקש להיכנס מחדש, מקלידים בו קוד חד־פעמי:</p>
-          <Fold open={!code}><Do run={async () => setCode(await api.pairCode())} label="הצגת קוד" done="הנה הקוד" className="mt-3 bg-tint text-leaf" /></Fold>
+          <Fold open={!code}><Do run={async () => setCode(await api.pairCode())} label="הצגת קוד" className="mt-3 bg-tint text-leaf" /></Fold>
           <Fold open={!!code}><p className="pt-2 text-[32px] font-bold tracking-widest tabular-nums"><bdi dir="ltr">{code.slice(0, 3)} {code.slice(3)}</bdi><span className="block text-[14px] font-normal tracking-normal text-soft">בתוקף ל־10 דקות</span></p></Fold>
         </div>
       )}

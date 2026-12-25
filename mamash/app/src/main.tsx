@@ -14,12 +14,13 @@ import { People } from './people'
 import { renew } from './push'
 import { Schedule } from './schedule'
 import { CourseFields, Settings } from './settings'
+import { Fold } from './settle'
 import { keepFresh, keepPlace, lastPlace, unsaved } from './fresh'
 import { InGlass, Swap } from './motion'
 import { opened } from './opening'
 import { Tasks } from './tasks'
 import { forget, messageOf, TeamProvider, TOKEN, useClock, useTeam } from './team'
-import { ago, Chip, Confirms, dayName, Doings, Icon, Input, Logo, nearTop, toTop, useDoing, useLevel, type Badge } from './ui'
+import { ago, Chip, Confirms, dayName, Doings, Group, Icon, Input, Logo, nearTop, toTop, useDoing, useLevel, Wrong, type Badge } from './ui'
 import { Updates } from './updates'
 import { FIRST, NAME } from './which'
 import './styles.css'
@@ -172,7 +173,7 @@ function App({ onLeave }: { onLeave: () => void }) {
             {(face) => <GlassButton size="lg" className="w-12 !px-0" aria-label={place.tab === 'settings' ? 'סגירת ההגדרות' : 'הגדרות'} icon={face} onClick={() => (place.tab === 'settings' ? leaveDeep() : go({ tab: 'settings', naat: null }))} />}
           </InGlass>
         </div>
-        <div className="fold" data-open={!online}><div><p role="status" className="mt-3 rounded-2xl bg-ink px-4 py-2.5 text-[15px] text-bg">אין חיבור. מוצג המצב האחרון שנשמר בטלפון.</p></div></div>
+        <Fold open={!online}><p role="status" className="mt-3 rounded-2xl bg-ink px-4 py-2.5 text-[15px] text-bg">אין חיבור. מוצג המצב האחרון שנשמר בטלפון.</p></Fold>
       </header>
 
       <main key={`${place.tab}-${place.naat ?? ''}`} data-from={side} className="arrive flex-1">
@@ -227,13 +228,12 @@ function GateForm({ label, run, children }: { label: string; run: (data: FormDat
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const data = new FormData(e.currentTarget)
-    setError('')
-    try { await start(() => run(data)) } catch (err) { setError(messageOf(err)) }
+    try { if (await start(() => run(data))) setError('') } catch (err) { setError(messageOf(err)) }
   }
   return (
     <form onSubmit={submit} className="panel mt-7 flex flex-col gap-4 p-5">
       {children}
-      <p role="alert" className="text-[15px] font-medium text-alarm empty:hidden">{error}</p>
+      <Wrong error={error} doing={doing} className="-mt-4 [&_p]:pt-4 [&_p]:text-[15px]" />
       <InGlass id="face" shows={<Doings doing={doing} label={label} done="נכנסים" />}>
         {(face) => <GlassButton type="submit" size="lg" material="tinted" disabled={doing === 'long'} className="w-full bg-green text-on">{face}</GlassButton>}
       </InGlass>
@@ -287,13 +287,12 @@ function Join({ joinKey, onToken, onClosed }: { joinKey: string; onToken: (token
       }}>
         <Input label="שם מלא" name="name" required maxLength={40} autoComplete="name" />
         <Input label="טלפון" name="phone" type="tel" dir="ltr" required placeholder="050-1234567" autoComplete="tel" />
-        <fieldset>
-          <legend className="mb-1.5 px-1 text-[14px] font-medium">איזה נע״ת אתם?</legend>
+        <Group label="איזה נע״ת אתם?">
           <div className="flex flex-wrap gap-2">
             <Chip on={!mine} onClick={() => setMine(null)}>אין לי נע״ת</Chip>
             {NAATS.map((n) => <Chip key={n.key} on={mine === n.key} disabled={!free.includes(n.key)} onClick={() => setMine(n.key)}>{n.name}{!free.includes(n.key) && <span className="text-[13px]">(תפוס)</span>}</Chip>)}
           </div>
-        </fieldset>
+        </Group>
       </GateForm>
     </Gate>
   )

@@ -48,9 +48,10 @@ async function leave(el: HTMLElement) {
   const from = drawn(emblem), to = home && drawn(home)
 
   // The screen comes in while the rest clears away. (Once it can be seen it can be pressed: not before, or the finger that ended the opening would press what is under it.)
-  document.querySelector('main')?.animate([{ opacity: 0, translate: '0 14px' }, { opacity: 1, translate: '0 0' }], { duration: 560, delay: 180, easing: EASE, fill: 'backwards' })
+  // (Whatever waits stands still as part of its own move: then the phone does all of it, however busy the page is by then.)
+  document.querySelector('main')?.animate([{ opacity: 0, translate: '0 14px' }, { opacity: 0, translate: '0 14px', offset: 180 / 740, easing: EASE }, { opacity: 1, translate: '0 0' }], { duration: 740 })
   for (const name of ['word', 'team', 'at', 'credit']) part(name).animate([{ opacity: 1, translate: '0 0' }, { opacity: 0, translate: '0 6px' }], { duration: 320, easing: SOFT, fill: 'forwards' })
-  const clear = part('page').animate({ opacity: [1, 0] }, { duration: 560, delay: 140, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' }).finished
+  const clear = part('page').animate([{ opacity: 1 }, { opacity: 1, offset: 0.2, easing: 'cubic-bezier(.4,0,.2,1)' }, { opacity: 0 }], { duration: 700, fill: 'forwards' }).finished
   setTimeout(() => { el.style.pointerEvents = 'none' }, 450)
 
   // The emblem goes to its own place on that screen. When it cannot be seen there, it only fades.

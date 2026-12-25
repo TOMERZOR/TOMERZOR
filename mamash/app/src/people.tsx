@@ -75,7 +75,8 @@ export function People({ focus }: { focus: string | null }) {
           ))}
         </Rows>
       </Fold>
-      <PersonSheet key={look} id={look} open={open === 'person'} onClose={() => setOpen(null)} />
+      {/* (A name of its own: the ממ״ש's card above goes by the same id, and React would leave a copy of it behind.) */}
+      <PersonSheet key={`pane-${look}`} id={look} open={open === 'person'} onClose={() => setOpen(null)} />
       <AddPerson open={open === 'add'} onClose={() => setOpen(null)} />
       <Invite open={open === 'invite'} onClose={() => setOpen(null)} />
       <Give open={open === 'give'} onClose={() => setOpen(null)} />

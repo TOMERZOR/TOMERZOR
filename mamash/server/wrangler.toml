@@ -17,6 +17,15 @@ SETUP_HASH_7 = "r7JL4snr2MOGFxWLCWJOKikXQvKhaB17O-3EDq0dGd8"
 name = "TEAM"
 class_name = "Team"
 
+# What all the teams share.
+[[durable_objects.bindings]]
+name = "COURSE"
+class_name = "Course"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Team"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Course"]

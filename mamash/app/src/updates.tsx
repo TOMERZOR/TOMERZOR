@@ -4,7 +4,7 @@ import { Add01Icon, ArrowLeft01Icon, Cancel01Icon, Home01Icon, Notification01Ico
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { GlassButton } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { addDays, ANSWER, ANSWERS, clock, isPoll, mamashAt, minutesOf, naatName, nextAt, NO_TURN, optionsOf, picksOf, remindAt, runsPost, timeOf, turnNow, TURNS, type Id, type NaatKey } from '../../shared/core.ts'
+import { addDays, ANSWER, ANSWERS, clock, followsPost, isPoll, isWide, mamashAt, minutesOf, naatName, nextAt, NO_TURN, optionsOf, picksOf, remindAt, runsPost, timeOf, turnNow, TURNS, type Id, type NaatKey } from '../../shared/core.ts'
 import { AskAlerts, useNudge } from './alerts'
 import { unsaved } from './fresh'
 import { chosen } from './guess'
@@ -13,7 +13,7 @@ import { Dot, useNews, type Item } from './news'
 import { Invite, Reach, whatsapp } from './people'
 import { Fold, Rows } from './settle'
 import { useClock, useTeam } from './team'
-import { ago, Avatar, Chip, dayName, Do, Empty, Group, Heading, Icon, Input, NAAT_ICONS, nearTop, Sheet, TextArea, Toggle, useConfirm, useFound } from './ui'
+import { ago, Avatar, Chip, dayName, Do, Empty, Group, Heading, Icon, Input, Level, naatIcon, nearTop, Sheet, TextArea, Toggle, useConfirm, useFound } from './ui'
 import { FIRST } from './which'
 
 export const firstLine = (text: string, max = 80) => { const line = text.split('\n')[0]!; return line.length > max ? `${line.slice(0, max - 1)}…` : line }
@@ -70,8 +70,8 @@ function Card({ p, brief, onDone }: { p: Item; brief?: boolean; onDone?: () => v
   const [look, setLook] = useState<'answers' | 'edit' | null>(null)
   const [edits, setEdits] = useState(0)
   const writer = person(p.by), mine = p.mine, own = p.by === v.me
-  const mayRun = !brief && runsPost(v, v.me, p, p.key)
-  const runs = mayRun && !!p.missing
+  const mayRun = !brief && runsPost(v, v.me, p, p.key), follows = !brief && followsPost(v, v.me, p, p.key)
+  const runs = follows && !!p.missing
   const answer = async (choice: number, button: Element) => {
     if (choice === mine) return
     ring(button)
@@ -89,19 +89,19 @@ function Card({ p, brief, onDone }: { p: Item; brief?: boolean; onDone?: () => v
   }
   const remove = () => ask({ title: 'למחוק את העדכון?', body: firstLine(p.text, 120), yes: 'מחיקה', run: () => void tryAct('post.delete', { id: p.id }) })
   const edit = () => { setEdits((n) => n + 1); setLook('edit') }
-  const source = p.key ? naatName(p.key) : mamashAt(v, p.at) === p.by ? 'הממ״ש' : v.team.name
+  const source = p.key ? naatName(v, p.key) : mamashAt(v, p.at) === p.by ? 'הממ״ש' : v.team.name
   const late = !!p.until && p.until <= Date.now()
   return (
     <article aria-label={`${source}: ${firstLine(p.text)}`} className="flex flex-col p-4">
       <div className="flex items-center gap-3">
         <span className="relative shrink-0">
-          {p.key ? <span className="grid size-11 place-items-center rounded-2xl bg-tint text-leaf"><Icon icon={NAAT_ICONS[p.key]} size={22} /></span> : <Avatar name={writer?.name ?? v.team.name} strong />}
+          {p.key ? <span className="grid size-11 place-items-center rounded-2xl bg-tint text-leaf"><Icon icon={naatIcon(p.key)} size={22} /></span> : <Avatar name={writer?.name ?? v.team.name} strong />}
           <Dot on={!!p.waits && !brief} what="מחכה לתשובה שלך" className="-end-0.5 -top-0.5" />
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-[17px] leading-snug font-semibold">{source}</span>
           <Rows as="span" className="flex flex-wrap items-center gap-x-1.5 text-[14px] text-soft">
-            <span className="break-words">{writer?.name ?? 'מי שעזב את הצוות'} · {ago(p.at)}{p.edited ? ' · נערך' : ''}</span>
+            <span className="break-words">{writer?.name ?? (p.from ? `${p.from.name}, צוות ${p.from.team}` : 'מי שעזב את הצוות')} · {ago(p.at)}{p.edited ? ' · נערך' : ''}</span>
             {p.until && (p.waits || runs) && <span className={`font-semibold ${late && p.waits ? 'text-alarm' : late ? '' : 'text-ink'}`}>{late ? 'היה עד' : 'עד'} {hourOf(p.until)}</span>}
             {p.ask === 'read' && !own && !brief && mine !== undefined && !told && <span data-row="told" className="flex items-center gap-1.5 font-medium text-leaf"><Tick size={16} />{p.did ? 'ביצעת' : 'קראת'}</span>}
           </Rows>
@@ -134,7 +134,7 @@ function Card({ p, brief, onDone }: { p: Item; brief?: boolean; onDone?: () => v
         </div>
       )}
       {p.one && <Turns p={p} brief={brief} onOpen={() => setLook('answers')} />}
-      {mayRun && (
+      {follows && (
         <div className="-mb-2">
           {runs ? (
             <>
@@ -149,7 +149,7 @@ function Card({ p, brief, onDone }: { p: Item; brief?: boolean; onDone?: () => v
           )}
         </div>
       )}
-      {(runs || p.one) && <Answers p={p} runs={runs} open={look === 'answers'} onClose={() => setLook(null)} onEdit={edit} onDelete={remove} />}
+      {(runs || p.one) && <Answers p={p} runs={runs} own={mayRun} open={look === 'answers'} onClose={() => setLook(null)} onEdit={edit} onDelete={remove} />}
       {edits > 0 && <Edit key={edits} p={p} open={look === 'edit'} onClose={() => setLook(null)} />}
     </article>
   )
@@ -157,12 +157,13 @@ function Card({ p, brief, onDone }: { p: Item; brief?: boolean; onDone?: () => v
 
 /** How far it has come: in a count only those who are here, otherwise everyone who has answered. */
 function progress(p: Item) {
-  const got = Object.values(p.got ?? {}), total = got.length + (p.missing?.length ?? 0)
-  const n = p.ask === 'count' ? got.filter((x) => x === 0).length : got.length
+  const got = Object.values(p.got ?? {}), sum = (list: number[]) => list.reduce((a, b) => a + b, 0)
+  const total = p.teams ? sum(p.teams.map((t) => t.of)) : got.length + (p.missing?.length ?? 0)
+  const n = p.teams ? sum(p.teams.map((t) => t.n)) : p.ask === 'count' ? got.filter((x) => x === 0).length : got.length
   const say = wordsOf(p)
-  return { part: total ? n / total : 0, words: total && n === total ? say.all : `${say.some} ${n} מתוך ${total}` }
+  return { part: total ? n / total : 0, all: total > 0 && n === total, words: (total && n === total ? say.all : `${say.some} ${n} מתוך ${total}`) + (p.from && !p.teams ? ' בצוות שלנו' : '') }
 }
-const Bar = ({ p }: { p: Item }) => <div aria-hidden className="mt-4 h-1 overflow-hidden rounded-full bg-tint"><div className="h-full rounded-full bg-green transition-[translate] duration-500 ease-out" style={{ translate: `${(1 - progress(p).part) * 100}%` }} /></div>
+const Bar = ({ p }: { p: Item }) => <Level part={progress(p).part} className="mt-4" />
 
 /** The answers of a poll as in WhatsApp, one under the other: a circle for one, a box where there may be several, and how many chose each. */
 function Poll({ p, vote }: { p: Item; vote: (choice: number, mark: Element) => void }) {
@@ -280,8 +281,8 @@ function Hours({ p, onClose }: { p: Item; onClose: () => void }) {
   )
 }
 
-/** Who has answered and who has not yet, each a press away from a message or a call. In turns, everyone sees the hours. */
-function Answers({ p, runs, open, onClose, onEdit, onDelete }: { p: Item; runs: boolean; open: boolean; onClose: () => void; onEdit: () => void; onDelete: () => void }) {
+/** Who has answered and who has not yet, each a press away from a message or a call. In turns, everyone sees the hours. What went to all the teams is counted for each of them. */
+function Answers({ p, runs, own, open, onClose, onEdit, onDelete }: { p: Item; runs: boolean; own: boolean; open: boolean; onClose: () => void; onEdit: () => void; onDelete: () => void }) {
   const { v, person, act, tryAct } = useTeam()
   const { date: today } = useClock()
   const say = wordsOf(p), missing = p.missing ?? []
@@ -291,18 +292,28 @@ function Answers({ p, runs, open, onClose, onEdit, onDelete }: { p: Item; runs: 
   const report = [
     p.ask === 'count' ? `*מצבה ${v.team.name} · ${new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }).format(Date.now())}*` : `*${firstLine(p.text, 120)}*`,
     ...(p.one ? [`${dayName(p.day!, today)}:`, ...optionsOf(p).map((hour, i) => `${hour} ${names(who(i))[0] ?? 'פנוי'}`)] : p.ask === 'choose' ? [] : [progress(p).words]),
+    ...(p.teams ?? []).map((t) => `צוות ${t.team}: ${t.n} מתוך ${t.of}`),
     ...groups.filter((g, i) => g.ids.length && (p.ask === 'choose' || (p.ask === 'count' && i > 0))).map((g) => `${g.title}${p.ask === 'choose' ? ` (${g.ids.length})` : ''}: ${names(g.ids).join(', ')}`),
-    ...(missing.length ? [`${say.not}: ${names(missing).join(', ')}`] : []),
+    ...(missing.length && !p.teams ? [`${say.not}: ${names(missing).join(', ')}`] : []),
   ].join('\n')
   const title = 'text-[15px] font-semibold'
   return (
     <Sheet open={open} onClose={onClose} title={p.one ? `תורים · ${dayName(p.day!, today)}` : say.title} description={p.ask === 'count' && p.text === 'מצבה' ? undefined : firstLine(p.text)}>
       {p.one && <Hours p={p} onClose={onClose} />}
+      {p.teams && (
+        <section aria-label="לפי צוותים">
+          <h3 className={title}>לפי צוותים</h3>
+          <Rows className="mt-1">
+            {p.teams.map((t) => <li key={t.team} data-row={t.team} className="flex min-h-11 items-center gap-3 text-[16px]"><span className="w-16 shrink-0 font-medium">צוות {t.team}</span><Level part={t.n / t.of} className="flex-1" /><span className="w-20 shrink-0 text-end text-[15px] tabular-nums opacity-70"><Swap>{`${t.n} מתוך ${t.of}`}</Swap></span></li>)}
+          </Rows>
+          <Fold open={!progress(p).all}><Do run={() => act('post.remind', { id: p.id })} icon={Notification01Icon} label="תזכורת לכל מי שחסר" done="התזכורת נשלחה" className="mt-2 w-full bg-current/8" /></Fold>
+        </section>
+      )}
       {runs && (
         <div>
           <Fold open={missing.length > 0}>
-            <section aria-label={say.not} className={p.one ? 'pt-2' : 'pb-5'}>
-              <h3 className={title}>{say.not} <span className="tabular-nums opacity-70"><Swap>{String(missing.length)}</Swap></span></h3>
+            <section aria-label={say.not} className={p.one ? 'pt-2' : p.teams ? '' : 'pb-5'}>
+              <h3 className={title}>{say.not}{p.teams && ' בצוות שלנו'} <span className="tabular-nums opacity-70"><Swap>{String(missing.length)}</Swap></span></h3>
               <Rows className="mt-1">
                 {missing.map((id) => {
                   const m = person(id)
@@ -315,11 +326,12 @@ function Answers({ p, runs, open, onClose, onEdit, onDelete }: { p: Item; runs: 
                   )
                 })}
               </Rows>
-              <Do run={() => act('post.remind', { id: p.id })} icon={Notification01Icon} label="שליחת תזכורת" done={missing.length === 1 ? 'התזכורת נשלחה' : `נשלחה ל־${missing.length} אנשים`} className="mt-2 w-full bg-current/8" />
+              {!p.teams && <Do run={() => act('post.remind', { id: p.id })} icon={Notification01Icon} label="שליחת תזכורת" done={missing.length === 1 ? 'התזכורת נשלחה' : `נשלחה ל־${missing.length} אנשים`} className="mt-2 w-full bg-current/8" />}
             </section>
           </Fold>
+          {/* (Of all the teams, names would be only of this one.) */}
           <Rows as="div" className="flex flex-col gap-4">
-            {groups.filter((g) => g.ids.length || p.ask === 'choose').map((g) => (
+            {(p.teams ? [] : groups).filter((g) => g.ids.length || p.ask === 'choose').map((g) => (
             <section key={g.title} data-row={g.title} aria-label={g.title}>
               <h3 className={title}>{g.title} <span className="tabular-nums opacity-70"><Swap>{String(g.ids.length)}</Swap></span></h3>
               {p.ask === 'count' ? (
@@ -331,7 +343,7 @@ function Answers({ p, runs, open, onClose, onEdit, onDelete }: { p: Item; runs: 
         </div>
       )}
       {runs && <a href={`https://wa.me/?text=${encodeURIComponent(report)}`} target="_blank" rel="noreferrer" className="press flex min-h-12 items-center justify-center gap-2 rounded-full bg-green font-semibold text-on"><Icon icon={WhatsappIcon} />{p.one ? 'שליחת הרשימה בווצאפ' : 'שליחת הסיכום בווצאפ'}</a>}
-      {runs && (
+      {runs && own && (
         <div className="flex gap-1 text-[15px] font-medium">
           <button type="button" onClick={() => { onClose(); onEdit() }} className="press min-h-11 rounded-full px-3">עריכת העדכון</button>
           <button type="button" onClick={() => { onClose(); onDelete() }} className="press min-h-11 rounded-full px-3 text-alarm">מחיקת העדכון</button>
@@ -394,14 +406,15 @@ export function Updates({ focus }: { focus: string | null }) {
   const { v, manager, naatsOf } = useTeam()
   const { updates, waiting } = useNews()
   const [open, setOpen] = useState(false)
-  const from = manager ? null : naatsOf(v.me)[0] // whoever is neither only reads
+  const titles = naatsOf(v.me), from = manager ? null : titles[0] // whoever is neither only reads
+  const wide = titles.find(isWide)
   return (
     <div className="flex flex-col gap-5">
       <Heading title="עדכונים" detail={<Swap>{waiting.length ? (waiting.length === 1 ? 'עדכון אחד מחכה לך' : `${waiting.length} עדכונים מחכים לך`) : 'מהממ״ש ומהנע״תים'}</Swap>}>
         {from !== undefined && <GlassButton size="lg" material="tinted" className="bg-green text-on" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={() => setOpen(true)}>עדכון</GlassButton>}
       </Heading>
       <UpdateList items={updates} focus={focus} empty={<Empty title="אין עדיין עדכונים" body={from === undefined ? 'מה שהממ״ש והנע״תים יכתבו יופיע כאן.' : 'כותבים פעם אחת, כולם מקבלים התראה ועונים בלחיצה.'} />} />
-      {from !== undefined && <Compose open={open} onClose={() => setOpen(false)} naat={from} />}
+      {from !== undefined && <Compose open={open} onClose={() => setOpen(false)} naat={from} wide={wide} />}
     </div>
   )
 }
@@ -499,8 +512,10 @@ const ASKS = [
   { value: 'count', label: 'מצבה', hint: 'כל אחד לוחץ "נמצא" או "לא נמצא". המצבה נמחקת בסוף היום.' },
   { value: 'turns', label: 'תורים', hint: 'כל אחד בוחר שעה פנויה. מי שמסיים לוחץ, והבא בתור מקבל התראה.' },
 ] as const
-type Draft = { text: string; options: string[]; many: boolean; ask: (typeof ASKS)[number]['value']; until: string; day: string; from: string; to: string; every: number }
-const EMPTY: Draft = { text: '', options: [], many: false, ask: 'read', until: '', day: '', from: '', to: '', every: 15 }
+/** What every team can be asked: how each of them stands is only a number. */
+const TO_ALL = ASKS.filter((x) => x.value === 'read' || x.value === 'did')
+type Draft = { all: boolean; text: string; options: string[]; many: boolean; ask: (typeof ASKS)[number]['value']; until: string; day: string; from: string; to: string; every: number }
+const EMPTY: Draft = { all: false, text: '', options: [], many: false, ask: 'read', until: '', day: '', from: '', to: '', every: 15 }
 const EVERY = [5, 10, 15, 20, 30]
 /** From the first hour until the last, which may be after midnight. */
 function hoursOf({ from, to, every }: Draft) {
@@ -534,12 +549,13 @@ function Choices({ value, onChange, used }: { value: string[]; onChange: (option
 }
 /** What was begun stays when the pane is closed, and while one looks something up on another screen. */
 const drafts = new Map<NaatKey | null, Draft>()
-/** Writing an update: the words, and what the team presses. */
-export function Compose({ open, onClose, naat }: { open: boolean; onClose: () => void; naat: NaatKey | null }) {
+/** Writing an update: the words, and what the team presses. `wide`: the course's title they have besides, so it may go to every team as well. */
+export function Compose({ open, onClose, naat, wide }: { open: boolean; onClose: () => void; naat: NaatKey | null; wide?: NaatKey }) {
   const { act, v } = useTeam()
   const { date: today, minutes } = useClock()
   const [draft, setDraft] = useState(() => drafts.get(naat) ?? EMPTY)
   const { text, options, many, ask, until, day, from, to, every } = draft
+  const both = !!wide && wide !== naat, key = both && draft.all ? wide : naat, course = isWide(key)
   const change = (next: Partial<Draft>) => {
     const to = { ...draft, ...next }
     setDraft(to); drafts.set(naat, to)
@@ -557,18 +573,26 @@ export function Compose({ open, onClose, naat }: { open: boolean; onClose: () =>
     if (ask === 'turns' && (hours.length < 2 || hours.length > TURNS)) throw new Error(hours.length < 2 ? 'צריך לפחות שני תורים. כדאי לבדוק את השעות' : `אפשר עד ${TURNS} תורים, וכאן יש ${hours.length}`)
     sent.current = draft
     return act('post.add', {
-      key: naat ?? undefined, text, ...(until && ask !== 'turns' && { until }),
+      key: key ?? undefined, text, ...(until && ask !== 'turns' && { until }),
       ...(ask === 'turns' ? { ask: 'choose', one: true, day, options: hours } : ask === 'yesno' ? { ask: 'choose', options: ['כן', 'לא'] } : ask === 'poll' ? { ask: 'choose', options, many } : ask === 'did' ? { ask: 'read', did: true } : { ask }),
     })
   }
   return (
-    <Sheet open={open} onClose={onClose} title={naat ? `עדכון מ${naatName(naat)}` : 'עדכון לצוות'} description="יגיע כהתראה לכל הצוות." saveLabel="פרסום" done="נשלח לכולם" save={save}
+    <Sheet open={open} onClose={onClose} title={<Swap>{key ? `עדכון מ${naatName(v, key)}` : 'עדכון לצוות'}</Swap>} description={<Swap>{course ? 'יגיע כהתראה לכל הצוותים שבאפליקציה.' : 'יגיע כהתראה לכל הצוות.'}</Swap>} saveLabel="פרסום" done="נשלח לכולם" save={save}
       // (Unless something else has been begun since.)
       onSaved={() => { if ((drafts.get(naat) ?? EMPTY) === sent.current) change(EMPTY) }}>
+      {both && (
+        <Group label="למי">
+          <div className="flex flex-wrap gap-2">
+            <Chip on={!course} onClick={() => change({ all: false })}>הצוות שלנו</Chip>
+            <Chip on={course} onClick={() => change({ all: true, ...(!TO_ALL.some((x) => x.value === ask) && { ask: 'read' }) })}>כל המסלול</Chip>
+          </div>
+        </Group>
+      )}
       <TextArea label={ask === 'turns' ? 'למה התורים' : ask === 'poll' ? 'השאלה' : 'מה חדש'} name="text" rows={4} tall={ask !== 'turns' && ask !== 'poll'} required={ask !== 'count'} maxLength={1000} value={text} onChange={(e) => change({ text: e.target.value })} placeholder={ask === 'count' ? 'אפשר להשאיר ריק' : ask === 'turns' ? 'שיחות אישיות, מכונת כביסה' : undefined} />
-      <Group label="איך הצוות עונה">
-        <div className="flex flex-wrap gap-2">{ASKS.map((x) => <Chip key={x.value} on={ask === x.value} onClick={() => pick(x.value)}>{x.label}</Chip>)}</div>
-        <p className="mt-2 px-1 text-[14px] opacity-70"><Swap>{ASKS.find((x) => x.value === ask)!.hint}</Swap></p>
+      <Group label={course ? 'איך הצוותים עונים' : 'איך הצוות עונה'}>
+        <div className="flex flex-wrap gap-2">{(course ? TO_ALL : ASKS).map((x) => <Chip key={x.value} on={ask === x.value} onClick={() => pick(x.value)}>{x.label}</Chip>)}</div>
+        <p className="mt-2 px-1 text-[14px] opacity-70"><Swap>{ASKS.find((x) => x.value === ask)!.hint.replace('ורואים מי עוד לא', course ? 'ורואים כמה בכל צוות' : '$&')}</Swap></p>
         <div className="-mx-[3px]"><Fold open={ask === 'poll'}>
           <div className="px-[3px] pt-3">
             <Choices value={options} onChange={(options) => change({ options })} used={ask === 'poll'} />

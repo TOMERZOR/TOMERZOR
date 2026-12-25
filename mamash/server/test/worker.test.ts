@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test, type TestContext } from 'node:test'
-import worker, { Team } from '../worker.ts'
-import type { Push } from '../../shared/core.ts'
+import worker, { Course, Team } from '../worker.ts'
+import type { Push, View } from '../../shared/core.ts'
 
 const MIN = 60_000
 /** Noon in Israel, in winter. */
@@ -31,7 +31,7 @@ async function start(t: TestContext) {
   let alarm = Infinity
   const storage = shelf((at) => { alarm = at })
   const make = () => {
-    const team = new Team(place(storage), { SETUP_HASH: hashed('k') } as never)
+    const team = new Team(place(storage), { SETUP_HASH: hashed('k'), COURSE: teams().COURSE } as never)
     team.send = async (list) => { if (list.length) sent.push(list); return list.length }
     return team
   }
@@ -104,18 +104,32 @@ test('an hour to answer until: one reminder, one result, and a schedule edit in 
 
 /** The whole server, with an object for every team that someone has asked for. */
 function teams() {
-  const objects = new Map<string, Team>()
+  const objects = new Map<string, Team>(), courses = new Map<string, Course>(), sent: Record<string, Push[]> = {}
+  let busy: Promise<unknown>[] = []
+  const place = (storage: object) => ({ storage, waitUntil: (p: Promise<unknown>) => { busy.push(p) }, getWebSockets: () => [], blockConcurrencyWhile: (f: () => Promise<void>) => f() }) as never
+  // (An object answers a request in the form it comes in: a request, or an address with what to send.)
+  const asked = <T extends Team | Course>(all: Map<string, T>, make: () => T) => (name: string) => {
+    const object = all.get(name) ?? (all.set(name, make()), all.get(name)!)
+    return { fetch: (request: Request | string, init?: RequestInit) => object.fetch(request instanceof Request ? request : new Request(request, init)) }
+  }
   const env = {
     SETUP_HASH: hashed('five'), SETUP_HASH_3: hashed('three'), SETUP_HASH_6: hashed('six'),
-    TEAM: { idFromName: (name: string) => name, get: (name: string) => objects.get(name) ?? (objects.set(name, new Team(place(shelf()), env as never)), objects.get(name)!) },
+    TEAM: { idFromName: (name: string) => name, get: (name: string) => asked(objects, () => {
+      const team = new Team(place(shelf()), env as never)
+      team.send = async (list) => { (sent[name.slice(5)] ??= []).push(...list); return list.length }
+      return team
+    })(name) },
+    COURSE: { idFromName: (name: string) => name, get: asked(courses, () => new Course(place(shelf()), env as never)) },
   }
+  /** Until everything that goes on after an answer is over. */
+  const settled = async () => { while (busy.length) { const now = busy; busy = []; await Promise.all(now) } }
   const call = async (path: string, body?: object, token = '') => {
     const res = await worker.fetch(new Request('http://x' + path, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { Authorization: `Bearer ${token}` } }), env as never)
-    const data = await res.json() as { token: string; key: string; error?: string; free: string[]; team: object; view: { me: string; team: { name: string; emblem?: string }; members: { name: string }[] } }
+    const data = await res.json() as { token: string; key: string; error?: string; free: string[]; own: object[]; id: string; team: object; view: { me: string; team: { name: string; emblem?: string }; members: { name: string }[] } }
     return { status: res.status, ...data }
   }
   const get = (path: string) => worker.fetch(new Request('http://x' + path), env as never)
-  return { objects, call, get }
+  return { objects, courses, sent, settled, call, get, COURSE: env.COURSE }
 }
 const FIRST = { name: 'אבי', phone: '0501112222', courseStart: '2026-01-04', weeks: 14 }
 
@@ -188,4 +202,88 @@ test('the emblem a team puts up: who may, how it is read, and taking it off', as
   assert.equal((await (await get(`/t/3/emblem/${second}`)).arrayBuffer()).byteLength, 200_000)
   assert.equal('emblem' in (await call('/t/3/emblem', { image: null }, lead)).view.team, false)
   assert.equal((await get(`/t/3/emblem/${second}`)).status, 404)
+})
+
+test('the whole course: one update and one task in every team, answered in each, and counted for whoever sent them', async () => {
+  const { objects, courses, sent, settled, call, get } = teams()
+  type Seen = View & { error?: string }
+  const lead: Record<string, string> = {}, at = (team: string, path: string) => (team === '5' ? path : `/t/${team}${path}`)
+  const act = async (team: string, token: string, type: string, rest: object = {}) => { const r = await call(at(team, '/act'), { type, ...rest }, token); await settled(); return r as unknown as { status: number; id: string; error?: string; view: Seen } }
+  const see = async (team: string, token: string, v = '?v=2') => (await call(at(team, `/state${v}`), undefined, token)).view as unknown as Seen
+  for (const [team, key] of [['5', 'five'], ['3', 'three']]) lead[team!] = (await call(at(team!, '/setup'), { ...FIRST, name: `ממש ${team}`, key })).token
+  const { key } = await call('/invite', {}, lead[5])
+  const dana = (await call('/join', { key, name: 'דנה', phone: '0503334444' })).token, id = (await see('5', dana)).me
+  await settled()
+  assert.equal(objects.has('team-6'), false)
+
+  // Team 5's ממ״ש gives it to somebody there; team 3 sees who, and may not take it.
+  assert.equal((await act('3', (await call('/t/3/link', { id: (await see('3', lead[3]!)).me }, lead[3])).token, 'post.add', { key: 'c-knowledge', text: 'שלום', ask: 'read' })).status, 403)
+  assert.equal((await act('5', lead[5]!, 'naat.assign', { key: 'c-knowledge', id })).view.naats['c-knowledge'], id)
+  assert.deepEqual((await see('3', lead[3]!)).wide.map((t) => [t.name, t.holder]), [['ניהול ידע', { team: '5', id, name: 'דנה' }]])
+  assert.equal((await see('3', lead[3]!)).naats['c-knowledge'], null)
+  assert.deepEqual(sent[5]!.at(-1)!.to, [id])
+  const taken = await act('3', lead[3]!, 'naat.assign', { key: 'c-knowledge', id: (await see('3', lead[3]!)).me })
+  assert.equal(taken.status, 409)
+  assert.match(taken.error!, /דנה מצוות 5/)
+
+  sent[3] = []
+  const post = await act('5', dana, 'post.add', { key: 'c-knowledge', text: 'להעלות סיכומים', ask: 'read', did: true })
+  const task = await act('5', dana, 'task.add', { naat: 'c-knowledge', title: 'לסדר תיקייה', due: '2026-02-01' })
+  assert.deepEqual(sent[3].map((p) => [p.title, p.body, p.to.length]), [['נע״ת ניהול ידע מסלולי', 'להעלות סיכומים', 1], ['משימה לכל המסלול', 'לסדר תיקייה', 1]])
+  const three = await see('3', lead[3]!), [there] = three.spaces['c-knowledge']!.posts
+  assert.deepEqual([there!.id, there!.waits, there!.from!.name, there!.teams], [post.id, true, 'דנה', undefined])
+  assert.deepEqual([three.tasks[0]!.id, three.tasks[0]!.from!.team, three.tasks[0]!.teams], [task.id, '5', undefined])
+
+  // Each team answers for itself, and only the numbers go back.
+  await act('3', lead[3]!, 'post.answer', { id: post.id, choice: 0 })
+  await act('3', lead[3]!, 'task.tick', { id: task.id, done: true })
+  let mine = await see('5', dana)
+  assert.deepEqual(mine.spaces['c-knowledge']!.posts[0]!.teams, [{ team: '3', n: 1, of: 1 }, { team: '5', n: 0, of: 1 }])
+  assert.deepEqual(mine.tasks[0]!.teams, [{ team: '3', n: 1, of: 1 }, { team: '5', n: 0, of: 1 }])
+  assert.deepEqual([mine.tasks[0]!.done, (await see('3', lead[3]!)).tasks[0]!.done], [false, true])
+  assert.equal(JSON.stringify(mine).includes('ממש 3'), false)
+  assert.equal((await act('3', lead[3]!, 'task.delete', { id: task.id })).status, 403)
+
+  // An app from before all this gets what it can show.
+  assert.deepEqual((await see('3', lead[3]!, '')).tasks, [])
+
+  // A team that starts later has it all, and nobody there is asked about what was before them.
+  sent[6] = []
+  const six = (await call('/t/6/setup', { ...FIRST, key: 'six' })).token
+  await settled()
+  const late = await see('6', six)
+  assert.deepEqual([late.spaces['c-knowledge']!.posts.length, late.spaces['c-knowledge']!.posts[0]!.waits, late.tasks.length, sent[6].length], [1, false, 1, 0])
+
+  // Edited and taken back everywhere; answers that are there stay.
+  await act('5', dana, 'post.edit', { id: post.id, text: 'להעלות סיכומים עד מחר' })
+  const again = (await see('3', lead[3]!)).spaces['c-knowledge']!.posts[0]!
+  assert.deepEqual([again.text, again.waits], ['להעלות סיכומים עד מחר', false])
+  await act('5', dana, 'post.delete', { id: post.id }); await act('5', dana, 'task.delete', { id: task.id })
+  const after = await see('3', lead[3]!)
+  assert.deepEqual([after.spaces['c-knowledge']!.posts, after.tasks], [[], []])
+
+  // Someone who leaves their team leaves the title too, and then another team can have it.
+  await act('5', lead[5]!, 'member.remove', { id })
+  assert.equal((await see('3', lead[3]!)).wide[0]!.holder, null)
+  assert.equal((await act('3', lead[3]!, 'naat.assign', { key: 'c-knowledge', id: (await see('3', lead[3]!)).me })).status, 200)
+  assert.equal((await see('6', six)).wide[0]!.holder!.team, '3')
+
+  // Nobody speaks for a team from outside.
+  for (const path of ['/in/course', '/t/3/in/course', '/t/3/in/']) assert.equal((await call(path, courses.get('course')!.state)).status, 404, path)
+  for (const path of ['/errand', '/t/3/report', '//in/course', '/t/3//in/course']) assert.notEqual((await get(path)).status, 200, path)
+})
+
+test('a team that cannot be reached for a moment gets it a minute later', async (t) => {
+  t.mock.method(console, 'error', () => {})
+  const { objects, courses, settled, call } = teams()
+  const five = (await call('/setup', { ...FIRST, key: 'five' })).token, three = (await call('/t/3/setup', { ...FIRST, key: 'three' })).token
+  const { me } = (await call('/state', undefined, five)).view
+  await settled()
+  const down = t.mock.method(objects.get('team-3')!, 'fetch', async () => { throw new Error('restarting') })
+  await call('/act', { type: 'naat.assign', key: 'c-knowledge', id: me }, five); await settled()
+  down.mock.restore()
+  const holder = async () => ((await call('/t/3/state', undefined, three)).view as unknown as View).wide[0]!.holder?.name
+  assert.equal(await holder(), undefined)
+  await courses.get('course')!.alarm(); await settled()
+  assert.equal(await holder(), 'אבי')
 })

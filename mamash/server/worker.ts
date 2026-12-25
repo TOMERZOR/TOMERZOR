@@ -1,6 +1,8 @@
 // ממ״ש קל: the teams' server (Cloudflare Worker). One Durable Object holds one whole team, so every
 // change happens in order, reaches the open phones over a WebSocket and goes out as a Web Push.
-// Nothing passes between teams: each has its own object, its own links and its own setup key.
+// Each team has its own object, its own links and its own setup key. Between teams passes only what a נע״ת מסלולי sends to
+// all of them, with their name and team, and how many in each team have read or done it (see shared/course.ts):
+// one more object, the Course, keeps that and brings it to the teams.
 //
 // Everybody has a personal link. Only the SHA-256 of a link's key is stored.
 //
@@ -9,10 +11,10 @@
 //   POST /setup       { key, team, emblem, name, phone, courseStart, weeks } -> { token }   once, with the team's setup key
 //   GET  /emblem/<id>                             the picture the team put up
 //   POST /pair        { code } -> { token }       the one-time code that moves a person to their Home Screen app
-//   POST /join/info   { key } -> { free, team }   the נע״תים still free, for someone holding the team's sign-up link
+//   POST /join/info   { key } -> { free, own, team }   the נע״תים still free, for someone holding the team's sign-up link
 //   POST /join        { key, name, phone, naat } -> { token }   signs up
 //   GET  /ws          WebSocket; the first message is { token }, then { t: 'changed' } on every change
-//  with Authorization: Bearer <token>:
+//  with Authorization: Bearer <token>, and ?v=2 from an app that knows of titles other than the first seven:
 //   GET  /state       what this person may see; for the ממ״ש also who has no notifications on
 //   POST /act         { type, ... } -> { view, id }       see shared/core.ts
 //   POST /link        { id } -> { token }         a new personal link for someone (ממ״ש, administrator)
@@ -22,14 +24,17 @@
 //   POST /pair/new    -> { code }
 //   GET  /push/key    POST /push/on { subscription }    POST /push/off { endpoint }    POST /push/test
 
-import { act, AppError, clock, create, dayWas, forgetPast, freeNaats, hasPassing, isManager, join, managers, nextStep, phone, runSteps, schedulePush, upgrade, view, waiting, wants, type Action, type DayWas, type Push, type State, type View } from '../shared/core.ts'
+import { act, AppError, clock, create, dayWas, forgetPast, freeNaats, hasPassing, isManager, join, managers, NAATS, nextStep, phone, runSteps, schedulePush, upgrade, view, waiting, wants, type Action, type DayWas, type Errand, type Push, type Report, type State, type View } from '../shared/core.ts'
+import { hear, holding, newCourse, reportOf, runErrand, take, TEAMS, type Course as Shared } from '../shared/course.ts'
 import { encryptPayload, vapidHeader, newVapidKeys, cleanSubscription, type Subscription, type VapidKeys } from './push.ts'
 
-type Env = { TEAM: DurableObjectNamespace; SETUP_HASH: string; [more: `SETUP_HASH_${number}`]: string | undefined }
+type Env = { TEAM: DurableObjectNamespace; COURSE: DurableObjectNamespace; SETUP_HASH: string; [more: `SETUP_HASH_${number}`]: string | undefined }
 /** `before`: the days as they were before the edits that wait to be told. */
 type Jobs = { flushAt?: number; dates?: string[]; by?: string[]; before?: Record<string, DayWas>; purgeAt?: number }
 /** The sign-up link's key is kept as it is, so the same link can be shown and sent again until it closes. */
 type Invite = { key: string; until: number }
+/** What a team says to the course, and how much of the course it knew then. */
+type Said = { report: Report; rev: number }
 type SavedSub = { m: string; sub: Subscription }
 type Picture = { type: string; bytes: Uint8Array }
 
@@ -54,6 +59,15 @@ const newId = () => random(9)
 
 const TEAM = /^\/t\/([1-7])(?=\/)/
 const teamOf = (path: string) => TEAM.exec(path)?.[1] ?? '5'
+/** Where the objects of this server speak to each other. Nobody comes in here from outside. */
+const inside = (path: string) => path.replace(TEAM, '').startsWith('/in/')
+/** What has changed, a part at a time: a value has a size limit, and most changes touch one part. */
+function parts<T extends object>(prefix: string, before: T | null, next: T) {
+  const changed: Record<string, unknown> = {}
+  for (const key of Object.keys(next) as (keyof T & string)[]) if (!before || JSON.stringify(before[key]) !== JSON.stringify(next[key])) changed[prefix + key] = next[key]
+  return changed
+}
+const whole = (saved: Map<string, unknown>) => Object.fromEntries([...saved].map(([k, v]) => [k.slice(2), v]))
 function pictureOf(value: unknown): Picture {
   const [, type, data] = /^data:(image\/(?:png|webp|jpeg));base64,(.+)$/.exec(String(value)) ?? []
   try { return { type: type!, bytes: Uint8Array.from(atob(data!), (c) => c.charCodeAt(0)) } } catch { throw new AppError('התמונה לא נקלטה. נסו תמונה אחרת') }
@@ -70,25 +84,20 @@ export class Team {
     this.env = env
     this.storage = ctx.storage
     ctx.blockConcurrencyWhile(async () => {
-      // One key per part: a value has a size limit, and most changes touch one part.
-      const parts = await this.storage.list({ prefix: 's:' })
-      if (parts.size) this.state = upgrade(Object.fromEntries([...parts].map(([k, v]) => [k.slice(2), v])) as State)
+      const saved = await this.storage.list({ prefix: 's:' })
+      if (saved.size) this.state = upgrade(whole(saved) as State)
     })
   }
 
   async save(next: State) {
-    const before = this.state
-    const changed: Record<string, unknown> = {}
-    for (const key of Object.keys(next) as (keyof State)[]) {
-      if (!before || JSON.stringify(before[key]) !== JSON.stringify(next[key])) changed[`s:${key}`] = next[key]
-    }
+    const changed = parts('s:', this.state, next)
     // First here, then on the disk: many answers may arrive together, and each must start from the one before it.
     this.state = next
     if (Object.keys(changed).length) await this.storage.put(changed)
   }
-  /** The team as one person sees it. */
-  async see(me: string, now: number): Promise<View> {
-    const v = view(this.state!, me, now)
+  /** The team as one person sees it. An `old` app falls over a task of a title it has never heard of. */
+  async see(me: string, now: number, old: boolean): Promise<View> {
+    const all = view(this.state!, me, now), v = old ? { ...all, tasks: all.tasks.filter((t) => !t.naat || NAATS.some((n) => n.key === t.naat)) } : all
     if (!isManager(this.state!, me)) return v
     const on = new Set([...(await this.storage.list<SavedSub>({ prefix: 'sub:' })).values()].map((s) => s.m))
     return { ...v, quiet: v.members.map((m) => m.id).filter((id) => !on.has(id)) }
@@ -124,6 +133,31 @@ export class Team {
     for (const ws of this.ctx.getWebSockets()) if ((ws.deserializeAttachment() as { me?: string } | null)?.me === member) ws.close(4001, 'revoked')
   }
 
+  // ---------- the whole course ----------
+
+  /** Asks the course, and is brought up to date with it on the way. */
+  async course(path: string, team: string, body: object = {}, by?: string, quiet = false) {
+    const res = await this.env.COURSE.get(this.env.COURSE.idFromName('course')).fetch(`https://course/${path}`, { method: 'POST', body: JSON.stringify({ team, ...body }) })
+    const data = await res.json() as Shared & { error?: string }
+    if (!res.ok) throw new AppError(data.error ?? 'משהו השתבש בשרת. נסו שוב', res.status)
+    await this.learn(data, team, by, quiet)
+  }
+  async learn(course: Shared, team: string, by?: string, quiet = false) {
+    const now = Date.now(), was = this.state!, r = take(was, course, team, { now, id: newId }, by, quiet)
+    if (r.state === was) return
+    await this.save(r.state)
+    if (nextStep(r.state) < Infinity) await this.plan([], '', now, was)
+    this.changed(r.tell)
+    if (r.push.length) this.ctx.waitUntil(this.send(r.push))
+  }
+  /** Says to the course how this team stands, when that has changed. What does not get through goes with the next. */
+  async tell(team: string) {
+    const { state } = this
+    if (!state?.course.rev) return
+    const report = reportOf(state)
+    if (JSON.stringify(report) !== JSON.stringify(state.course.reports[team])) await this.course('report', team, { report, rev: state.course.rev }).catch((e) => console.error('course', e))
+  }
+
   // ---------- requests ----------
 
   async fetch(request: Request) {
@@ -137,8 +171,14 @@ export class Team {
   }
 
   async route(request: Request): Promise<Response> {
-    const { pathname } = new URL(request.url), team = teamOf(pathname), path = pathname.replace(TEAM, '')
+    const { pathname, searchParams } = new URL(request.url), team = teamOf(pathname), path = pathname.replace(TEAM, ''), old = !searchParams.has('v')
     if (path === '/ws') return this.connect(request)
+    if (path === '/in/course') {
+      // From the course. A team that has not started yet has nothing to say.
+      if (!this.state) return json({})
+      await this.learn(await request.json(), team)
+      return json({ report: reportOf(this.state), rev: this.state.course.rev })
+    }
 
     let body: Record<string, unknown> = {}
     if (request.method === 'POST') {
@@ -161,6 +201,8 @@ export class Team {
       const picture = body.emblem ? pictureOf(body.emblem) : null
       await this.save(create({ ...body, team: body.team || `צוות ${team}` } as never, { now, id: newId }))
       if (picture) await this.wear(picture)
+      // What the course has already said. (Without it the team starts all the same, and hears the next time.)
+      try { await this.course('look', team, {}, undefined, true); this.ctx.waitUntil(this.tell(team)) } catch (e) { console.error('course', e) }
       return json({ token: await this.issue(this.state!.mamash.id) })
     }
     if (path.startsWith('/emblem/') && request.method === 'GET') {
@@ -172,11 +214,12 @@ export class Team {
     if ((path === '/join/info' || path === '/join') && request.method === 'POST') {
       const invite = await this.invite(now)
       if (!this.state || !invite || (await hash(String(body.key ?? ''))) !== (await hash(invite.key))) throw new AppError('קישור ההרשמה כבר לא פעיל. בקשו מהממ״ש קישור חדש', 403)
-      if (path === '/join/info') return json({ free: freeNaats(this.state), team: { name: this.state.team.name, emblem: this.state.team.emblem } })
+      if (path === '/join/info') return json({ free: freeNaats(this.state), own: this.state.own, team: { name: this.state.team.name, emblem: this.state.team.emblem } })
       const r = join(this.state, body as never, { now, id: newId })
       await this.save(r.state)
       this.changed()
       this.ctx.waitUntil(this.send(r.push))
+      this.ctx.waitUntil(this.tell(team))
       return json({ token: await this.issue(r.id!) })
     }
     if (path === '/pair' && request.method === 'POST') return this.pair(String(body.code ?? ''), now)
@@ -185,20 +228,26 @@ export class Team {
     if (!me || !this.state) throw new AppError('הקישור לא בתוקף. בקשו מהממ״ש קישור חדש', 401)
 
     if (request.method === 'GET') {
-      if (path === '/state') return json({ view: await this.see(me, now) })
+      if (path === '/state') return json({ view: await this.see(me, now, old) })
       if (path === '/push/key') return json({ key: (await this.vapid()).publicKey })
       throw new AppError('לא נמצא', 404)
     }
     switch (path) {
       case '/act': {
         const was = this.state, r = act(was, me, body as Action, { now, id: newId })
+        if (r.errand) {
+          await this.course('errand', team, { errand: r.errand }, me)
+          this.ctx.waitUntil(this.tell(team))
+          return json({ view: await this.see(me, now, old), id: r.id })
+        }
         await this.save(r.state)
         for (const id of r.revoke) await this.revoke(id)
         if (r.schedule.length || hasPassing(r.state) || nextStep(r.state) < Infinity) await this.plan(r.schedule, me, now, was)
         this.changed(r.tell)
         if (r.push.length) this.ctx.waitUntil(this.send(r.push))
+        this.ctx.waitUntil(this.tell(team))
         // Someone can take away their own access.
-        return json({ view: this.state.members.some((m) => m.id === me) ? await this.see(me, now) : null, id: r.id })
+        return json({ view: this.state.members.some((m) => m.id === me) ? await this.see(me, now, old) : null, id: r.id })
       }
       case '/link': {
         const target = this.state.members.find((m) => m.id === body.id)
@@ -221,7 +270,7 @@ export class Team {
         if (!isManager(this.state, me)) throw new AppError('אין לך הרשאה לפעולה הזאת', 403)
         await this.wear(body.image === null ? null : pictureOf(body.image))
         this.changed()
-        return json({ view: await this.see(me, now) })
+        return json({ view: await this.see(me, now, old) })
       }
       case '/pair/new': {
         const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, '0')
@@ -370,11 +419,82 @@ export class Team {
   }
 }
 
+/** What all the teams share, in one place, so that every change to it happens in order. */
+export class Course {
+  ctx: DurableObjectState
+  env: Env
+  storage: DurableObjectStorage
+  state: Shared = newCourse()
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    this.ctx = ctx
+    this.env = env
+    this.storage = ctx.storage
+    ctx.blockConcurrencyWhile(async () => {
+      const saved = await this.storage.list({ prefix: 'c:' })
+      if (saved.size) this.state = whole(saved) as Shared
+    })
+  }
+  async save(next: Shared) {
+    const changed = parts('c:', this.state.rev ? this.state : null, next)
+    this.state = next
+    await this.storage.put(changed)
+  }
+
+  /** Only from a team's object, which knows who is asking. */
+  async fetch(request: Request) {
+    try {
+      const { pathname } = new URL(request.url), { team, errand, ...said } = await request.json() as { team: string; errand: Errand } & Said
+      if (pathname === '/errand') {
+        await this.save(runErrand(this.state, team, errand, { now: Date.now(), id: newId }))
+        this.ctx.waitUntil(this.spread(TEAMS.filter((t) => t !== team)))
+      }
+      if (pathname === '/report') await this.heard([[team, said]], team)
+      return json(this.state)
+    } catch (e) {
+      if (e instanceof AppError) return json({ error: e.message }, e.status)
+      throw e
+    }
+  }
+  /** Keeps what the teams said. Who holds a title is everyone's news; how all of them stand is only for whoever sent something, so only those teams hear of it. */
+  async heard(reports: [string, Said][], from?: string) {
+    const next = reports.reduce((c, [team, { report, rev }]) => hear(c, team, report, rev), this.state)
+    if (next === this.state) return
+    const who = JSON.stringify(next.titles) === JSON.stringify(this.state.titles) ? holding(next) : TEAMS
+    await this.save(next)
+    this.ctx.waitUntil(this.spread(who.filter((t) => t !== from)))
+  }
+  /** Brings the course to these teams, and hears from each how it stands. A team that could not be reached is tried again. */
+  async spread(teams: string[]) {
+    if (!teams.length) return
+    const late: string[] = [], reports: [string, Said][] = [], body = JSON.stringify(this.state)
+    await Promise.all(teams.map(async (team) => {
+      try {
+        const res = await this.env.TEAM.get(this.env.TEAM.idFromName(`team-${team}`)).fetch(`https://team/t/${team}/in/course`, { method: 'POST', body })
+        if (!res.ok) throw new Error(String(res.status))
+        const said = await res.json() as Partial<Said>
+        if (said.report) reports.push([team, said as Said])
+      } catch (e) { console.error('team', team, e); late.push(team) }
+    }))
+    if (late.length) {
+      await this.storage.put('late', [...new Set([...((await this.storage.get<string[]>('late')) ?? []), ...late])])
+      await this.storage.setAlarm(Date.now() + 60_000)
+    }
+    await this.heard(reports)
+  }
+  async alarm() {
+    const late = (await this.storage.get<string[]>('late')) ?? []
+    await this.storage.delete('late')
+    await this.spread(late)
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env) {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
     const { pathname } = new URL(request.url)
     if (pathname === '/health') return json({ ok: true, service: 'mamash-api' })
+    if (inside(pathname)) return json({ error: 'לא נמצא' }, 404)
     return env.TEAM.get(env.TEAM.idFromName(`team-${teamOf(pathname)}`)).fetch(request)
   },
 }

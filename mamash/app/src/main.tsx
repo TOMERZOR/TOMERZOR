@@ -5,10 +5,10 @@ import { GlassButton, GlassTabs, setGlassTempo } from '@/components/liquid-glass
 import { GlassSearch, type GlassSearchLayer } from '@/components/liquid-glass/glass-search'
 import { followGlass } from '@/components/liquid-glass/glass-layer'
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
-import { addDays, clock, isPoll, MEDICAL, NAATS, naatName, showPhone, type NaatKey } from '../../shared/core.ts'
+import { addDays, clock, isPoll, MEDICAL, NAATS, naatName, showPhone, titlesOf, type NaatKey, type Title } from '../../shared/core.ts'
 import { DEMO, demo, join, joinInfo, pair, Refused, server, setup, type Backend } from './api'
 import { EmblemPicker } from './emblem'
-import { Naats, NaatSpace } from './naats'
+import { holderElsewhere, Naats, NaatSpace } from './naats'
 import { Dot, NewsProvider, useAdded, useNews, withNews } from './news'
 import { People } from './people'
 import { renew } from './push'
@@ -70,8 +70,7 @@ function placeOf(go: string | null, today: string): Partial<Place> {
   if (go === 'medic') return { tab: 'tasks', filter: MEDICAL }
   if (go.startsWith('post-')) return { tab: 'updates', naat: null, focus: go.slice(5) }
   if (go === 'tasks' || go === 'team') return { tab: go, naat: null, ...(go === 'tasks' && { filter: 'all' }) }
-  const naat = NAATS.find((n) => go === `naat-${n.key}`)
-  if (naat) return { tab: 'naats', naat: naat.key }
+  if (go.startsWith('naat-')) return { tab: 'naats', naat: go.slice(5) }
   const day = /^schedule-(\d{4}-\d{2}-\d{2})$/.exec(go)?.[1]
   return { tab: 'schedule', day: day ?? today }
 }
@@ -114,16 +113,19 @@ function App({ onLeave }: { onLeave: () => void }) {
   useAdded(waiting, (now) => {
     // At the top of these two it shows itself.
     if ((place.tab === 'schedule' || place.tab === 'updates') && nearTop()) return
-    toast.info(now.length > 1 ? `${now.length} עדכונים חדשים` : now[0].ask === 'count' ? 'מצבה' : now[0].one ? 'נפתחה הרשמה לתורים' : `${isPoll(now[0]) ? 'סקר' : 'עדכון'} חדש ${now[0].key ? `מ${naatName(now[0].key)}` : 'לצוות'}`)
+    toast.info(now.length > 1 ? `${now.length} עדכונים חדשים` : now[0].ask === 'count' ? 'מצבה' : now[0].one ? 'נפתחה הרשמה לתורים' : `${isPoll(now[0]) ? 'סקר' : 'עדכון'} חדש ${now[0].key ? `מ${naatName(v, now[0].key)}` : 'לצוות'}`)
   })
 
-  const isDeep = place.tab === 'settings' || place.naat !== null
+  // (One that has been deleted meanwhile, here or by someone else: back to all of them.)
+  const naat = place.naat !== null && titlesOf(v).some((n) => n.key === place.naat) ? place.naat : null
+  const isDeep = place.tab === 'settings' || naat !== null
   useEffect(() => {
     if (isDeep && !history.state?.deep) history.pushState({ deep: true }, '')
     const back = () => { if (isDeep) go(place.tab === 'settings' ? { tab: 'schedule', naat: null } : { naat: null }) }
     window.addEventListener('popstate', back)
     return () => window.removeEventListener('popstate', back)
   }, [isDeep, place.tab, go])
+  useEffect(() => { if (place.naat !== null && naat === null) { if (history.state?.deep) history.back(); setSide('back'); setPlace((old) => ({ ...old, naat: null })) } }, [place.naat, naat])
   const leaveDeep = () => { if (history.state?.deep) history.back(); else go(place.tab === 'settings' ? { tab: 'schedule' } : { naat: null }) }
 
   useEffect(() => {
@@ -136,13 +138,13 @@ function App({ onLeave }: { onLeave: () => void }) {
   }, [api, go])
 
   const layers = useMemo<GlassSearchLayer[]>(() => [
-    { value: 'people', label: 'אנשים', icon: <Icon icon={UserGroupIcon} />, items: v.members.map((m) => ({ value: m.id, label: m.name, description: v.mamash.id === m.id ? 'ממ״ש' : NAATS.filter((n) => v.naats[n.key] === m.id).map((n) => naatName(n.key)).join(', ') || showPhone(m.phone), keywords: [showPhone(m.phone), showPhone(m.phone).replace(/-/g, ''), ...(v.mamash.id === m.id ? ['ממש', 'ממ״ש'] : [])] })) },
+    { value: 'people', label: 'אנשים', icon: <Icon icon={UserGroupIcon} />, items: v.members.map((m) => ({ value: m.id, label: m.name, description: v.mamash.id === m.id ? 'ממ״ש' : titlesOf(v).filter((n) => v.naats[n.key] === m.id).map((n) => naatName(v, n.key)).join(', ') || showPhone(m.phone), keywords: [showPhone(m.phone), showPhone(m.phone).replace(/-/g, ''), ...(v.mamash.id === m.id ? ['ממש', 'ממ״ש'] : [])] })) },
     { value: 'events', label: 'לוז', icon: <Icon icon={Calendar03Icon} />, items: v.events.filter((e) => e.date >= addDays(today, -7)).sort((a, b) => Number(a.date < today) - Number(b.date < today) || a.date.localeCompare(b.date) || a.start.localeCompare(b.start)).map((e) => ({ value: e.id, label: e.title, description: `${dayName(e.date, today)} ${e.start}${e.place ? ` · ${e.place}` : ''}`, keywords: [e.place, e.note].filter(Boolean) })).concat(Object.entries(v.notes ?? {}).filter(([d]) => d >= addDays(today, -7)).sort().map(([d, note]) => ({ value: d, label: note.split('\n')[0]!.slice(0, 80), description: `דגשים · ${dayName(d, today)}`, keywords: [note, 'דגשים'] }))) },
-    { value: 'updates', label: 'עדכונים', icon: <Icon icon={Megaphone01Icon} />, items: updates.map((p) => ({ value: p.id, label: p.text.split('\n')[0]!.slice(0, 80), description: `${p.key ? naatName(p.key) : v.members.find((m) => m.id === p.by)?.name ?? v.team.name} · ${ago(p.at)}`, keywords: [p.text] })) },
+    { value: 'updates', label: 'עדכונים', icon: <Icon icon={Megaphone01Icon} />, items: updates.map((p) => ({ value: p.id, label: p.text.split('\n')[0]!.slice(0, 80), description: `${p.key ? naatName(v, p.key) : v.members.find((m) => m.id === p.by)?.name ?? v.team.name} · ${ago(p.at)}`, keywords: [p.text] })) },
     { value: 'tasks', label: 'משימות', icon: <Icon icon={CheckListIcon} />, items: v.tasks.map((t) => ({ value: t.id, label: t.title, description: t.done ? 'בוצע' : t.due ? `עד ${dayName(t.due, today)}` : 'פתוחה', keywords: [t.note, ...t.who.map((id) => v.members.find((m) => m.id === id)?.name ?? '')].filter(Boolean) })) },
     { value: 'places', label: 'נע״תים ועוד', icon: <Icon icon={StarAward01Icon} />, items: [
       { value: 'medic', label: 'מסדר חובש', description: 'הרשמה', keywords: ['רפואה', 'חובש', 'מרפאה', 'רופא'] },
-      ...NAATS.map((n) => ({ value: `naat-${n.key}`, label: naatName(n.key), description: v.members.find((m) => m.id === v.naats[n.key])?.name ?? 'עוד לא חולק', keywords: [n.name, 'נעת', n.name.replace(/״/g, ''), ...v.spaces[n.key].trackers.flatMap((t) => [t.title, ...t.metrics.map((m) => m.name)])] })),
+      ...titlesOf(v).map((n) => ({ value: `naat-${n.key}`, label: naatName(v, n.key), description: v.members.find((m) => m.id === v.naats[n.key])?.name ?? holderElsewhere(v, n.key) ?? 'עוד לא חולק', keywords: [n.name, 'נעת', n.name.replace(/״/g, ''), ...v.spaces[n.key].trackers.flatMap((t) => [t.title, ...t.metrics.map((m) => m.name)])] })),
       { value: 'settings', label: 'הגדרות', description: 'התראות, פרטים אישיים', keywords: ['התראות', 'פוש'] },
     ] },
   ], [v, updates, today])
@@ -176,12 +178,12 @@ function App({ onLeave }: { onLeave: () => void }) {
         <Fold open={!online}><p role="status" className="mt-3 rounded-2xl bg-ink px-4 py-2.5 text-[15px] text-bg">אין חיבור. מוצג המצב האחרון שנשמר בטלפון.</p></Fold>
       </header>
 
-      <main key={`${place.tab}-${place.naat ?? ''}`} data-from={side} className="arrive flex-1">
+      <main key={`${place.tab}-${naat ?? ''}`} data-from={side} className="arrive flex-1">
         {place.tab === 'schedule' && <Schedule day={place.day} setDay={(day) => go({ day })} focus={place.focus} onUpdates={(focus) => go({ tab: 'updates', focus: focus ?? null })} onSettings={() => go({ tab: 'settings' })} />}
         {place.tab === 'updates' && <Updates focus={place.focus} />}
         {place.tab === 'tasks' && <Tasks filter={place.filter} setFilter={(filter) => go({ filter })} focus={place.focus} />}
         {place.tab === 'team' && <People focus={place.focus} />}
-        {place.tab === 'naats' && (place.naat ? <NaatSpace naat={place.naat} onBack={leaveDeep} /> : <Naats onOpen={(naat) => go({ naat })} />)}
+        {place.tab === 'naats' && (naat ? <NaatSpace naat={naat} onBack={leaveDeep} /> : <Naats onOpen={(naat) => go({ naat })} />)}
         {place.tab === 'settings' && <Settings onLeave={onLeave} />}
       </main>
       </div>
@@ -265,11 +267,12 @@ function Enter({ message, onToken }: { message: string; onToken: (token: string)
 /** Signing up by the link the ממ״ש sent to the whole team. */
 function Join({ joinKey, onToken, onClosed }: { joinKey: string; onToken: (token: string) => void; onClosed: (why: string) => void }) {
   const [free, setFree] = useState<NaatKey[] | null>(null)
+  const [own, setOwn] = useState<Title[]>([])
   const [badge, setBadge] = useState<Badge>()
   const [mine, setMine] = useState<NaatKey | null>(null)
   const [problem, setProblem] = useState('')
   const look = useCallback(async () => {
-    try { const next = await joinInfo(joinKey); setBadge(next.team); setFree(next.free); setMine((old) => (old && next.free.includes(old) ? old : null)) } catch (e) { if (e instanceof Refused) onClosed(e.message); else setProblem(messageOf(e)) }
+    try { const next = await joinInfo(joinKey); setBadge(next.team); setOwn(next.own ?? []); setFree(next.free); setMine((old) => (old && next.free.includes(old) ? old : null)) } catch (e) { if (e instanceof Refused) onClosed(e.message); else setProblem(messageOf(e)) }
   }, [joinKey, onClosed])
   useEffect(() => { void look() }, [look])
   if (!free) {
@@ -290,7 +293,7 @@ function Join({ joinKey, onToken, onClosed }: { joinKey: string; onToken: (token
         <Group label="איזה נע״ת אתם?">
           <div className="flex flex-wrap gap-2">
             <Chip on={!mine} onClick={() => setMine(null)}>אין לי נע״ת</Chip>
-            {NAATS.map((n) => <Chip key={n.key} on={mine === n.key} disabled={!free.includes(n.key)} onClick={() => setMine(n.key)}>{n.name}{!free.includes(n.key) && <span className="text-[13px]">(תפוס)</span>}</Chip>)}
+            {[...NAATS, ...own].map((n) => <Chip key={n.key} on={mine === n.key} disabled={!free.includes(n.key)} onClick={() => setMine(n.key)}>{n.name}{!free.includes(n.key) && <span className="text-[13px]">(תפוס)</span>}</Chip>)}
           </div>
         </Group>
       </GateForm>

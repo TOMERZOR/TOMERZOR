@@ -1,7 +1,7 @@
 // What every screen shares: the team as this person sees it, and how to change it.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { clock, isMamash, isManager, NAATS, type Id, type NaatKey, type View } from '../../shared/core.ts'
+import { clock, isMamash, isManager, titlesOf, type Id, type NaatKey, type View } from '../../shared/core.ts'
 import { emblemUrl, Offline, OFFLINE, Refused, type Backend } from './api'
 import { guess, type Guess } from './guess'
 import { mine } from './which'
@@ -116,7 +116,7 @@ export function TeamProvider({ api, onRefused, waiting, children }: { api: Backe
     v, sure, api, online, act, tryAct,
     manager: isManager(v, v.me), mamash: isMamash(v, v.me),
     person: (id) => v.members.find((m) => m.id === id),
-    naatsOf: (id) => NAATS.filter((n) => v.naats[n.key] === id).map((n) => n.key),
+    naatsOf: (id) => titlesOf(v).filter((n) => v.naats[n.key] === id).map((n) => n.key),
   }, [v, sure, api, online, act, tryAct])
   if (!value) return waiting(online, refresh)
   return <Context.Provider value={value}>{children}</Context.Provider>

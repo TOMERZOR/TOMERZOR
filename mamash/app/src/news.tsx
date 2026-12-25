@@ -2,7 +2,7 @@
 // yet on this phone. Each is a small mark on its place until it is dealt with.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { NAATS, turnNow, type Id, type NaatKey, type Task, type Update, type View } from '../../shared/core.ts'
+import { titlesOf, turnNow, type Id, type NaatKey, type Task, type Update, type View } from '../../shared/core.ts'
 import { cleared } from './opening'
 import { SEEN, useTeam } from './team'
 import { worker } from './which'
@@ -12,7 +12,7 @@ export type Item = Update & { key: NaatKey | null }
 /** All of them, the newest first. (A view kept on the phone by an older version has none from the ממ״ש.) */
 const everyUpdate = (v: View): Item[] => [
   ...(v.posts ?? []).map((p) => ({ ...p, key: null })),
-  ...NAATS.flatMap((n) => v.spaces[n.key].posts.map((p) => ({ ...p, key: n.key }))),
+  ...titlesOf(v).flatMap((n) => v.spaces[n.key].posts.map((p) => ({ ...p, key: n.key }))),
 ].sort((a, b) => b.at - a.at)
 
 type News = { fresh: Task[]; see: (ids: Id[]) => void; updates: Item[]; waiting: Item[] }

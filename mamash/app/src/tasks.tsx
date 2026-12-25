@@ -2,13 +2,15 @@ import { Add01Icon, StethoscopeIcon } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState } from 'react'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
-import { addDays, canEditTask, canTick, MEDICAL, naatName, type Id, type NaatKey, type Task } from '../../shared/core.ts'
+import { addDays, canEditTask, canTick, isWide, MEDICAL, naatName, type Id, type NaatKey, type Standing, type Task } from '../../shared/core.ts'
 import { InGlass, ring, Swap, Tick, useTurned, wait } from './motion'
 import { Dot, useNews } from './news'
 import { Fold, Rows } from './settle'
 import { useClock, useTeam } from './team'
-import { Arrow, Avatar, Chip, dayName, Empty, Heading, Icon, Input, PeoplePicker, Select, Sheet, TextArea, useColour, useConfirm, useFound } from './ui'
+import { Arrow, Avatar, Chip, dayName, Empty, Group, Heading, Icon, Input, PeoplePicker, Select, Sheet, TextArea, TeamsDone, useColour, useConfirm, useFound } from './ui'
 
+/** (Only whoever sent it to all the teams sees how they stand.) */
+type Wide = Task & { teams?: Standing[] }
 const order = (a: Task, b: Task) => (a.due ?? '9').localeCompare(b.due ?? '9') || a.at - b.at
 
 export function Tasks({ filter, setFilter, focus }: { filter: string; setFilter: (filter: string) => void; focus: string | null }) {
@@ -110,14 +112,14 @@ export function TaskList({ tasks, onOpen, empty, focus = null, inNaat, glance = 
   )
 }
 
-function Row({ t, onOpen, onTick, inNaat, isNew = false }: { isNew?: boolean; t: Task; onOpen: (t: Task) => void; onTick: (t: Task, done: boolean) => void; inNaat?: boolean }) {
+function Row({ t, onOpen, onTick, inNaat, isNew = false }: { isNew?: boolean; t: Wide; onOpen: (t: Task) => void; onTick: (t: Task, done: boolean) => void; inNaat?: boolean }) {
   const { v, person } = useTeam()
   const { date: today } = useClock()
   const on = useColour('switch')
   const box = useRef<HTMLSpanElement>(null)
   const tick = (done: boolean) => { if (done) ring(box.current!.querySelector('[role=checkbox]')); onTick(t, done) }
   const late = !t.done && t.due !== null && t.due < today
-  const where = inNaat ? null : t.naat ? naatName(t.naat) : v.areas.find((a) => a.id === t.area)?.name
+  const where = inNaat ? null : t.naat ? naatName(v, t.naat) : v.areas.find((a) => a.id === t.area)?.name
   return (
     <li data-row={t.id} className="flex items-stretch rounded-2xl">
       <span ref={box} className="whole-label relative flex w-14 shrink-0 items-start justify-center pt-4">
@@ -129,6 +131,7 @@ function Row({ t, onOpen, onTick, inNaat, isNew = false }: { isNew?: boolean; t:
           <span className="mt-0.5 flex flex-wrap gap-x-2 text-[14px] text-soft">
             {isNew && <span className="font-semibold text-news">חדשה</span>}
             {where && <span>{where}</span>}
+            {t.teams && <span className="font-medium text-leaf"><Swap>{t.teams.every((x) => x.n) ? 'כל הצוותים סיימו' : `סיימו ${t.teams.filter((x) => x.n).length} מתוך ${t.teams.length} צוותים`}</Swap></span>}
             {t.due && !t.done && <span className={late ? 'font-semibold text-alarm' : ''}>{late ? `באיחור, עד ${dayName(t.due, today)}` : `עד ${dayName(t.due, today)}`}</span>}
             {t.done && t.doneBy && <span>בוצע: {person(t.doneBy)?.name ?? 'מי שעזב את הצוות'}</span>}
           </span>
@@ -144,25 +147,33 @@ function Row({ t, onOpen, onTick, inNaat, isNew = false }: { isNew?: boolean; t:
   )
 }
 
-export function TaskForm({ open, onClose, task, area = null, naat = null }: { open: boolean; onClose: () => void; task: Task | null; area?: string | null; naat?: NaatKey | null }) {
-  const { v, act, tryAct, person } = useTeam()
+export function TaskForm({ open, onClose, task, area = null, naat = null }: { open: boolean; onClose: () => void; task: Wide | null; area?: string | null; naat?: NaatKey | null }) {
+  const { v, manager, act, tryAct, person } = useTeam()
   const { date: today } = useClock()
   const [who, setWho] = useState(task?.who ?? [])
   const [due, setDue] = useState(task?.due ?? '')
   const ask = useConfirm()
-  const inNaat = task ? task.naat : naat
+  const inNaat = task ? task.naat : naat, wide = isWide(inNaat)
   if (task && !canEditTask(v, v.me, task)) {
+    // What came to all the teams is not theirs to change. Who does it here, their ממ״ש says.
+    const choose = wide && manager
     return (
-      <Sheet open={open} onClose={onClose} title={<span data-same="title">{task.title}</span>} description={[task.naat ? naatName(task.naat) : v.areas.find((a) => a.id === task.area)?.name, task.due && `עד ${dayName(task.due, today)}`].filter(Boolean).join(' · ') || undefined}>
+      <Sheet open={open} onClose={onClose} title={<span data-same="title">{task.title}</span>} save={choose ? () => act('task.who', { id: task.id, who }) : undefined} description={[task.naat ? naatName(v, task.naat) : v.areas.find((a) => a.id === task.area)?.name, task.due && `עד ${dayName(task.due, today)}`].filter(Boolean).join(' · ') || undefined}>
         {task.note && <p className="text-[16px] whitespace-pre-line">{task.note}</p>}
-        <p className="text-[15px]">באחריות: {task.who.length ? task.who.map((id) => person(id)?.name).join(', ') : 'כל הצוות'}</p>
+        {task.from && <p className="text-[15px]">נשלחה לכל המסלול מאת {task.from.name}, צוות {task.from.team}.</p>}
+        {choose ? <PeoplePicker label="מי עושה את זה אצלנו" value={who} onChange={setWho} /> : <p className="text-[15px]">באחריות: {task.who.length ? task.who.map((id) => person(id)?.name).join(', ') : 'כל הצוות'}</p>}
       </Sheet>
     )
   }
   return (
     <>
-      <Sheet open={open} onClose={onClose} title={task ? 'עריכת משימה' : 'משימה חדשה'} saveLabel={task ? 'שמירה' : 'הוספה'} done={task ? 'נשמר' : 'נוספה'}
-        save={(f) => act(task ? 'task.update' : 'task.add', { id: task?.id, title: f.get('title'), note: f.get('note'), area: f.get('area') || null, naat: inNaat, who, due: due || null })}>
+      <Sheet open={open} onClose={onClose} title={task ? 'עריכת משימה' : wide ? 'משימה לכל המסלול' : 'משימה חדשה'} description={wide ? (task ? 'מה שמשתנה כאן משתנה אצל כל הצוותים.' : 'תגיע לכל הצוותים. כל צוות מסמן לעצמו כשסיים.') : undefined} saveLabel={task ? 'שמירה' : wide ? 'שליחה' : 'הוספה'} done={task ? 'נשמר' : wide ? 'נשלחה לכולם' : 'נוספה'}
+        save={async (f) => {
+          const id = await act(task ? 'task.update' : 'task.add', { id: task?.id, title: f.get('title'), note: f.get('note'), area: f.get('area') || null, naat: inNaat, who, due: due || null })
+          if (wide && task && who.join() !== task.who.join()) await act('task.who', { id: task.id, who })
+          return id
+        }}>
+        {task?.teams && <Group label="מי סיים"><TeamsDone list={task.teams} /></Group>}
         <Input label="מה צריך לעשות" name="title" data-same="title" defaultValue={task?.title} required maxLength={120} />
         {!inNaat && (
           <Select label="תחום" name="area" defaultValue={task ? (task.area ?? '') : (area ?? '')}>
@@ -170,7 +181,7 @@ export function TaskForm({ open, onClose, task, area = null, naat = null }: { op
             {v.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </Select>
         )}
-        <PeoplePicker label="באחריות" value={who} onChange={setWho} />
+        {(!wide || (task && manager)) && <PeoplePicker label={wide ? 'מי עושה את זה אצלנו' : 'באחריות'} value={who} onChange={setWho} />}
         <div>
           <Input label="עד מתי" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
           <div className="mt-2 flex flex-wrap gap-2">
@@ -180,7 +191,7 @@ export function TaskForm({ open, onClose, task, area = null, naat = null }: { op
           </div>
         </div>
         <TextArea label="פרטים" name="note" defaultValue={task?.note} maxLength={1000} placeholder="לא חובה" />
-        {task && <button type="button" className="press min-h-11 self-start rounded-full px-3 text-[15px] font-medium text-alarm" onClick={() => { onClose(); ask({ title: 'למחוק את המשימה?', body: task.title, yes: 'מחיקה', run: () => void tryAct('task.delete', { id: task.id }) }) }}>מחיקת המשימה</button>}
+        {task && <button type="button" className="press min-h-11 self-start rounded-full px-3 text-[15px] font-medium text-alarm" onClick={() => { onClose(); ask({ title: 'למחוק את המשימה?', body: wide ? `${task.title}\nהיא תימחק אצל כל הצוותים.` : task.title, yes: 'מחיקה', run: () => void tryAct('task.delete', { id: task.id }) }) }}>מחיקת המשימה</button>}
       </Sheet>
     </>
   )

@@ -61,6 +61,7 @@ function settle(root: HTMLElement) {
   const left: (() => void)[] = []
   const plans = [...was].flatMap(([x, s]) => {
     const at = now.get(x), around = now.get(s.around), from = was.get(s.around)
+    if (at && !at.height && isPane(x)) return [] // it has just been closed
     if (!at) { if (around && from && x.dataset.row !== undefined && seen(s.at)) left.push(leaving(x, s, from)); return [] }
     if (x.dataset.part !== undefined || (!seen(at) && !seen(s.at))) return []
     // What it is in is itself on its way: this is how far it goes beside that. (Not so a pane. It stands where it will be, and only what is in it goes: so its glass, which shows what is behind it, is drawn once and right.)

@@ -1,10 +1,10 @@
-import { ArrowDown01Icon, BookOpen01Icon, Compass01Icon, Dumbbell01Icon, LockIcon, PackageOpenIcon, Shield01Icon, Target02Icon } from '@hugeicons/core-free-icons'
+import { ArrowDown01Icon, Award01Icon, BookOpen01Icon, Books02Icon, Compass01Icon, Dumbbell01Icon, LockIcon, Medal01Icon, PackageOpenIcon, Shield01Icon, Target02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { addDays, naatName, type Id, type NaatKey } from '../../shared/core.ts'
+import { addDays, isWide, KNOWLEDGE, naatName, type Id, type NaatKey, type Standing } from '../../shared/core.ts'
 import { emblemUrl } from './api'
 import { busy } from './fresh'
 import { calm, Grows, landOn, Leaves, ring, Swap, Tick, wait } from './motion'
@@ -20,7 +20,8 @@ const themed = (change: () => void) => { dark.addEventListener('change', change)
 /** One of the team's colours, written out: for a drawing, and for the kit's switches and boxes. */
 export const useColour = (name: string) => useSyncExternalStore(themed, () => colour(name))
 export const Icon = ({ icon, size = 20, className }: { icon: IconSvgElement; size?: number; className?: string }) => <HugeiconsIcon icon={icon} size={size} strokeWidth={1.8} className={`shrink-0 ${className ?? ''}`} aria-hidden />
-export const NAAT_ICONS: Record<NaatKey, IconSvgElement> = { pt: Dumbbell01Icon, nav: Compass01Icon, range: Target02Icon, infosec: LockIcon, education: BookOpen01Icon, safety: Shield01Icon, logistics: PackageOpenIcon }
+const NAAT_ICONS: Record<NaatKey, IconSvgElement> = { [KNOWLEDGE]: Books02Icon, pt: Dumbbell01Icon, nav: Compass01Icon, range: Target02Icon, infosec: LockIcon, education: BookOpen01Icon, safety: Shield01Icon, logistics: PackageOpenIcon }
+export const naatIcon = (key: NaatKey) => NAAT_ICONS[key] ?? (isWide(key) ? Medal01Icon : Award01Icon)
 
 /** What is known of the team before its own view has come: whoever opens a link is told where they are. */
 export type Badge = { name: string; emblem?: string | null }
@@ -100,10 +101,19 @@ export function Titles({ id }: { id: Id }) {
   return (
     <Rows as="span" className="flex flex-wrap gap-1.5">
       {v.mamash.id === id && <span data-row="mamash" className="rounded-full bg-green px-2.5 py-0.5 text-[13px] font-semibold text-on">ממ״ש</span>}
-      {naatsOf(id).map((key) => <span key={key} data-row={key} className="rounded-full bg-tint px-2.5 py-0.5 text-[13px] font-medium text-leaf">{naatName(key)}</span>)}
+      {naatsOf(id).map((key) => <span key={key} data-row={key} className="rounded-full bg-tint px-2.5 py-0.5 text-[13px] font-medium text-leaf">{naatName(v, key)}</span>)}
     </Rows>
   )
 }
+
+/** How far something has come, as a line that fills. */
+export const Level = ({ part, className = '' }: { part: number; className?: string }) => <div aria-hidden className={`h-1 overflow-hidden rounded-full bg-tint ${className}`}><div className="h-full rounded-full bg-green transition-[translate] duration-500 ease-out" style={{ translate: `${(1 - part) * 100}%` }} /></div>
+/** Which teams have done what was given to all of them. */
+export const TeamsDone = ({ list }: { list: Standing[] }) => (
+  <ul className="flex gap-1.5">
+    {list.map((t) => <li key={t.team} className={`grid size-10 min-w-0 place-items-center rounded-full text-[16px] font-semibold tabular-nums transition-colors duration-300 ${t.n ? 'bg-green text-on' : 'bg-current/8'}`}><span className="sr-only">צוות </span>{t.team}<span className="sr-only">{t.n ? ' סיים' : ' עוד לא'}</span></li>)}
+  </ul>
+)
 
 // ---------- Forms ----------
 

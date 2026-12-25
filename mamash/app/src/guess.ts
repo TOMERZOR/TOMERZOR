@@ -1,7 +1,8 @@
 // What a press changes, worked out on the phone. The screen answers the finger at once, and a moment later the
 // server's own answer takes its place; when it refuses, what was there returns. Only what follows from this
 // person's own view is here. A form waits for the server, so that nothing typed is ever lost.
-import { clock, dayEvents, isMamash, isTime, minutesOf, NAATS, timeOf, type Id, type NaatKey, type Tracker, type Update, type View } from '../../shared/core.ts'
+import { clock, dayEvents, isMamash, isTime, isWide, minutesOf, teamTitles, timeOf, titlesOf, type Id, type NaatKey, type Tracker, type Update, type View } from '../../shared/core.ts'
+import { NUMBER } from './which'
 
 /** From the server's view to the one after the press. The server's may have it already, so nothing here adds up twice. */
 export type Guess = (v: View) => View
@@ -10,7 +11,7 @@ const WEEK_MS = 7 * 86_400_000
 
 const onPost = (v: View, id: Id, change: (p: Update) => Update | null): View => {
   const each = (list: Update[] = []) => list.flatMap((p) => (p.id === id ? (change(p) ?? []) : p))
-  return { ...v, posts: each(v.posts), spaces: Object.fromEntries(NAATS.map(({ key }) => [key, { ...v.spaces[key], posts: each(v.spaces[key].posts) }])) as View['spaces'] }
+  return { ...v, posts: each(v.posts), spaces: Object.fromEntries(titlesOf(v).map(({ key }) => [key, { ...v.spaces[key], posts: each(v.spaces[key].posts) }])) }
 }
 const onTracker = (v: View, key: NaatKey, id: Id, change: (t: Tracker) => Tracker | null): View => ({
   ...v, spaces: { ...v.spaces, [key]: { ...v.spaces[key], trackers: v.spaces[key].trackers.flatMap((t) => (t.id === id ? (change(t) ?? []) : t)) } },
@@ -48,7 +49,8 @@ export function guess(v: View, type: string, a: Record<string, any>): Guess | nu
     case 'post.turn': return (v) => onPost(v, a.id, (p) => ({ ...p, turn: a.to }))
     case 'post.delete': return (v) => onPost(v, a.id, () => null)
 
-    case 'task.tick': return (v) => ({ ...v, tasks: v.tasks.map((t) => (t.id === a.id ? { ...t, done: a.done, doneBy: a.done ? v.me : null, doneAt: a.done ? now : null } : t)) })
+    case 'task.tick': return (v) => ({ ...v, tasks: v.tasks.map((t) => (t.id === a.id ? { ...t, done: a.done, doneBy: a.done ? v.me : null, doneAt: a.done ? now : null, ...(t.teams && { teams: t.teams.map((x) => (x.team === String(NUMBER) ? { ...x, n: Number(a.done) } : x)) }) } : t)) })
+    case 'task.who': return (v) => ({ ...v, tasks: v.tasks.map((t) => (t.id === a.id ? { ...t, who: a.who } : t)) })
     case 'task.delete': return (v) => ({ ...v, tasks: v.tasks.filter((t) => t.id !== a.id) })
     case 'area.delete': return (v) => ({ ...v, areas: v.areas.filter((x) => x.id !== a.id), tasks: v.tasks.map((t) => (t.area === a.id ? { ...t, area: null } : t)) })
 
@@ -71,7 +73,18 @@ export function guess(v: View, type: string, a: Record<string, any>): Guess | nu
     }
 
     case 'prefs.set': return (v) => ({ ...v, members: v.members.map((m) => (m.id === v.me && m.prefs ? { ...m, prefs: { ...m.prefs, ...a } } : m)) })
-    case 'naat.assign': return (v) => ({ ...v, naats: Object.fromEntries(NAATS.map(({ key }) => [key, key === a.key ? a.id : a.id && v.naats[key] === a.id ? null : v.naats[key]])) as View['naats'] })
+    case 'naat.delete': return (v) => {
+      // (One of the course's that has something out there is not deleted. That the server says.)
+      if (isWide(a.key) && (v.spaces[a.key].posts.length || v.tasks.some((t) => t.naat === a.key))) return v
+      const rest = <T,>({ [a.key]: _, ...others }: Record<string, T>) => others, stay = (t: { key: string }) => t.key !== a.key
+      return { ...v, own: v.own.filter(stay), wide: v.wide.filter(stay), naats: rest(v.naats), spaces: rest(v.spaces), tasks: v.tasks.map((t) => (t.naat === a.key ? { ...t, naat: null } : t)) }
+    }
+    case 'naat.assign': return (v) => {
+      // One of the team's for each person, and one of the course's.
+      const wide = isWide(a.key), all = wide ? (v.wide ?? []) : teamTitles(v), who = a.id && v.members.find((m) => m.id === a.id)
+      const naats = { ...v.naats, ...Object.fromEntries(all.map(({ key }) => [key, key === a.key ? a.id : a.id && v.naats[key] === a.id ? null : v.naats[key]])) }
+      return { ...v, naats, ...(wide && { wide: v.wide.map((t) => (t.key === a.key ? { ...t, holder: who ? { team: String(NUMBER), id: who.id, name: who.name } : null } : t.holder && v.naats[t.key] === a.id ? { ...t, holder: null } : t)) }) }
+    }
 
     case 'tracker.delete': return (v) => onTracker(v, a.key, a.id, () => null)
     case 'metric.delete': return (v) => onTracker(v, a.key, a.id, (t) => (t.metrics.length > 1 ? { ...t, metrics: t.metrics.filter((m) => m.id !== a.metric) } : t))

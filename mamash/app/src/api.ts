@@ -1,4 +1,5 @@
-import { act as run, addDays, AppError, clock, create, isManager, timeOf, view as viewOf, type Action, type Id, type NaatKey, type Post, type State, type View } from '../../shared/core.ts'
+import { act as run, addDays, AppError, clock, create, isManager, isWide, KNOWLEDGE, timeOf, view as viewOf, type Action, type Id, type NaatKey, type Post, type Report, type State, type Title, type View, type Wish } from '../../shared/core.ts'
+import { hear, newCourse, reportOf, runErrand, take, TEAMS } from '../../shared/course.ts'
 import { FIRST, NAME, NUMBER } from './which'
 
 export type Reply = { view: View | null; id?: Id }
@@ -34,7 +35,8 @@ export class Refused extends Error {
 async function call(path: string, token?: string, body?: object) {
   let res: Response
   try {
-    res = await fetch(API + path, {
+    // (Which app this is: one from before there were other titles is not shown what it cannot name.)
+    res = await fetch(`${API}${path}?v=2`, {
       method: body ? 'POST' : 'GET',
       headers: { ...(body && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) },
       body: body && JSON.stringify(body),
@@ -50,7 +52,7 @@ async function call(path: string, token?: string, body?: object) {
 export const emblemUrl = (emblem: string) => (emblem.startsWith('data:') ? emblem : `${API}/emblem/${emblem}`)
 export const setup = async (body: object): Promise<string> => (await call('/setup', undefined, body)).token
 export const pair = async (code: string): Promise<string> => (await call('/pair', undefined, { code })).token
-export const joinInfo = (key: string): Promise<{ free: NaatKey[]; team?: { name: string; emblem?: string } }> => call('/join/info', undefined, { key })
+export const joinInfo = (key: string): Promise<{ free: NaatKey[]; own?: Title[]; team?: { name: string; emblem?: string } }> => call('/join/info', undefined, { key })
 export const join = async (body: object): Promise<string> => (await call('/join', undefined, body)).token
 const joinLink = (key: string) => `${location.origin}${location.pathname}#join=${key}`
 export const personalLink = (token: string) => `${location.origin}${location.pathname}#k=${token}`
@@ -116,7 +118,21 @@ export function demo(): Backend {
   let s: State = create({ team: NAME, name: 'נועם אלון', phone: '0500000001', courseStart: addDays(today, -21 - new Date(`${today}T12:00:00Z`).getUTCDay()), weeks: 14 }, ctx())
   const me = s.members[0].id
   /** `before`: how many minutes ago it was done. */
-  const go = (type: string, rest: object = {}, who = me, before = 0) => { const c = ctx(), r = run(s, who, { type, ...rest }, { ...c, now: c.now - before * 60_000 }); s = r.state; return r.id! }
+  const go = (type: string, rest: object = {}, who = me, before = 0) => {
+    const c = ctx(), at = { ...c, now: c.now - before * 60_000 }, r = run(s, who, { type, ...rest }, at)
+    if (r.errand) { course = runErrand(course, here, r.errand, at); learn(who) } else s = r.state
+    relay()
+    return r.id!
+  }
+  // The other teams are here only as they are to each other: who has a title of the course's, and numbers.
+  const here = String(NUMBER), others = TEAMS.filter((t) => t !== here), size = (t: string) => 11 + ((Number(t) * 5) % 4)
+  const told: Record<string, Report> = Object.fromEntries(others.map((t) => [t, { holds: {}, posts: {}, done: [] }]))
+  let course = newCourse()
+  const learn = (by?: Id) => { s = take(s, course, here, ctx(), by).state }
+  const relay = () => {
+    for (const t of others) { const r = told[t]!; r.posts = Object.fromEntries(course.posts.map(({ id }) => [id, r.posts[id] ?? [0, size(t)]])); course = hear(course, t, structuredClone(r)) }
+    course = hear(course, here, reportOf(s)); learn()
+  }
   const p = ['איתי לוי', 'עומר כהן', 'דניאל פרץ', 'רועי ביטון', 'יונתן מזרחי', 'גיא שלום', 'עידו ברק', 'אורי נחום'].map((name, i) => go('member.add', { name, phone: `050000000${i + 2}` }))
   const naats = [['pt', p[0]], ['nav', p[1]], ['range', p[2]], ['infosec', p[3]], ['education', p[4]], ['safety', p[5]], ['logistics', p[6]]] as const
   for (const [key, id] of naats) go('naat.assign', { key, id })
@@ -149,6 +165,14 @@ export function demo(): Backend {
   say({ key: 'infosec', text: 'להחליף את קוד הנעילה בטלפון לקוד של שש ספרות.', ask: 'read', did: true, until: timeOf(clock(now()).minutes + 100) }, p[3], 26, [p[0], p[1], p[4], p[6]].map((x) => [x, 0]))
   say({ key: 'logistics', text: 'מכונת הכביסה פנויה לנו מחר אחר הצהריים.', ask: 'choose', one: true, day: addDays(today, 1), options: Array.from({ length: 9 }, (_, i) => timeOf(960 + i * 20)) }, p[6], 18, [[p[1], 0], [p[0], 1], [p[5], 3], [p[7], 4]])
   say({ key: 'education', text: 'מתי נוח לכם מפגש ההכנה לשיעורים?', ask: 'choose', options: ['היום בערב', 'מחר בצהריים', 'מחר בערב'] }, p[4], 12, [[p[0], 0], [p[2], 1], [p[3], 0], [p[6], 2], [p[7], 0]])
+  // Somebody in another team has one of the course's titles, and has written to everyone. Another is still free.
+  const far = others[2]!, by = { id: 'far', name: 'מאור גבע' }, send = (wish: Wish, before = 0) => { const c = ctx(); course = runErrand(course, far, { ...wish, by }, { ...c, now: c.now - before * 60_000 }) }
+  told[far]!.holds[KNOWLEDGE] = by.name
+  send({ type: 'title.give', key: KNOWLEDGE, to: by })
+  send({ type: 'title.add', key: 'c-sport', name: 'ספורט', to: null })
+  send({ type: 'post.add', key: KNOWLEDGE, id: 'far-post', text: 'סיכומי השיעורים של כל הצוותים נמצאים עכשיו בתיקייה אחת. לעבור עליהם לפני המבחן.', did: false }, 150)
+  send({ type: 'task.add', key: KNOWLEDGE, id: 'far-task', title: 'להעלות את סיכומי השבוע לתיקייה', note: 'קובץ אחד לכל שיעור, עם שם השיעור והתאריך.', due: addDays(today, 2) }, 140)
+  relay()
   const wait = () => new Promise((r) => setTimeout(r, 120))
   // The made-up people read what is written here, one after the other.
   let heard = () => {}
@@ -157,6 +181,13 @@ export function demo(): Backend {
     try { go('post.answer', { id, choice: many && i % 2 ? [...new Set([0, pick])] : pick }, who) } catch { /* deleted meanwhile, or an hour that is taken */ }
     heard()
   }, 1500 + i * 900))
+  /** And so do the other teams, each at its own pace. */
+  const elsewhere = (id: Id) => others.forEach((t, i) => [0.4, 0.7, i % 3 ? 1 : 0.9].forEach((part, step) => setTimeout(() => {
+    if (course.posts.some((x) => x.id === id)) told[t]!.posts[id] = [Math.round(size(t) * part), size(t)]
+    else if (step < 2 || i > 3 || !course.tasks.some((x) => x.id === id)) return
+    else told[t]!.done.push(id)
+    relay(); heard()
+  }, 1200 + i * 700 + step * 3000)))
   const see = () => { const v = viewOf(s, me, now()); return { ...v, ...(isManager(s, me) && { quiet: [p[3], p[7]].filter((id) => s.members.some((m) => m.id === id)) }) } }
   const nope = () => { throw new Refused('בהדגמה אין שרת, ולכן זה לא פעיל כאן', 400) }
   return {
@@ -166,7 +197,7 @@ export function demo(): Backend {
     act: async (a) => {
       await wait()
       if (a.type === 'team.emblem') { s = { ...s, team: { ...s.team, emblem: (a.image as string | null) ?? undefined } }; return { view: see() } }
-      try { const id = go(a.type, a); if (a.type === 'post.add' && a.ask) read(id, a as Pick<Post, 'one' | 'many' | 'options'>); return { view: see(), id } } catch (e) { throw e instanceof AppError ? new Refused(e.message, e.status) : e }
+      try { const id = go(a.type, a); if (a.type === 'post.add' && a.ask) read(id, a as Pick<Post, 'one' | 'many' | 'options'>); if (a.type.endsWith('.add') && isWide(String(a.key ?? a.naat))) elsewhere(id); return { view: see(), id } } catch (e) { throw e instanceof AppError ? new Refused(e.message, e.status) : e }
     },
     link: async () => `${location.origin}${location.pathname}#k=demo`,
     invite: async () => ({ link: joinLink('demo'), until: now() + 7 * 86400000 }), inviteOff: async () => {},

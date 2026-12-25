@@ -72,7 +72,7 @@ export function tableFile(t: Tracker, naat: NaatKey, v: View, today: string, ope
     /** The average of some cells, or nothing. A time goes by whole seconds, as in the app. (Parts of a day are never exact: half a second is made half again first.) */
     const averageOf = (list: number[], cells: string) => [list.length ? (timed ? Math.round(mean(list)) / DAY : mean(list)) : '', `IF(COUNT(${cells})=0,"",${timed ? `ROUND(ROUND(AVERAGE(${cells})*${DAY},3),0)/${DAY}` : `AVERAGE(${cells})`})`] as const
 
-    const title = m.name === t.title ? t.title : `${t.title} · ${m.name}`, about = `${naatName(naat)} · ${v.team.name} · שבוע ${weekOf(v.team, today)} מתוך ${v.team.weeks} · ${date}`
+    const title = m.name === t.title ? t.title : `${t.title} · ${m.name}`, about = `${naatName(v, naat)} · ${v.team.name} · שבוע ${weekOf(v.team, today)} מתוך ${v.team.weeks} · ${date}`
     const note = check ? '' : `שיפור: ההפרש בין התוצאה הראשונה לאחרונה.${timed ? ' מינוס אומר שהזמן התקצר.' : ''}`
     const first = Math.min(32, Math.max(16, ...people.map((p) => p.name.length + 4))), room = first + weeks * 9 + extra.length * 10
     const lines = (text: string, size: number) => Math.max(1, Math.ceil((text.length * size) / 10 / room))

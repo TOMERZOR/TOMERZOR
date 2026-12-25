@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { dayFor, meets, readDay, settle } from '../../shared/read-day.ts'
-import { act, changes, clock, create, dayWas, freeNaats, hasPassing, isTime, mamashAt, join, nextAt, nextStep, nowAndNext, NO_TURN, phone, runSteps, schedulePush, showPhone, showSeconds, toSeconds, upgrade, view, waiting, weekOf, addDays, type Action, type Event, type State } from '../../shared/core.ts'
+import { act, changes, clock, create, dayWas, freeNaats, hasPassing, isTime, KNOWLEDGE, mamashAt, join, naatName, nextAt, nextStep, nowAndNext, NO_TURN, phone, runSteps, schedulePush, showPhone, showSeconds, teamTitles, toSeconds, upgrade, view, waiting, weekOf, addDays, type Action, type Event, type State } from '../../shared/core.ts'
+import { hear, newCourse, reportOf, runErrand, take, type Course } from '../../shared/course.ts'
 
 let n = 0
 const NOW = Date.parse('2026-12-23T08:00:00Z') // 10:00 in Israel, a Wednesday
@@ -694,4 +695,156 @@ test('a team has a name of its own, and its emblem stays when other things chang
   fails(() => run(s, a, 'team.update', { ...dates, name: ' ' }), 400)
   fails(() => run(s, b, 'team.update', { ...dates, name: 'הנמרים' }), 403)
   assert.equal(view(s, b, NOW).team.emblem, 'pic1')
+})
+
+test('a title the team adds: like the others, and gone with its place when it is deleted', () => {
+  const t = team()
+  fails(() => run(t.s, t.b, 'naat.add', { name: 'תרבות' }), 403)
+  const added = run(t.s, t.a, 'naat.add', { name: ' נע״ת תרבות ', id: t.b }), key = added.id!
+  let s = added.state
+  assert.deepEqual([teamTitles(s).at(-1), naatName(s, key), s.naats[key]], [{ key, name: 'תרבות' }, 'נע״ת תרבות', t.b])
+  assert.deepEqual(added.push.map((p) => [p.to, p.body]), [[[t.b], 'נע״ת תרבות']])
+  for (const name of ['תרבות', 'ניווטים', '', 'נע״ת  ']) fails(() => run(s, t.a, 'naat.add', { name }), 400)
+  // One for each person, among these too.
+  s = run(s, t.a, 'naat.assign', { key: 'pt', id: t.b }).state
+  assert.deepEqual([s.naats.pt, s.naats[key]], [t.b, null])
+  s = run(s, t.a, 'naat.assign', { key, id: t.b }).state
+  assert.equal(s.naats.pt, null)
+  const table = run(s, t.b, 'tracker.add', { key, title: 'ערבים', kind: 'check', metrics: ['ביצע'] })
+  s = run(run(table.state, t.b, 'task.add', { title: 'סרט', naat: key }).state, t.b, 'post.add', { key, text: 'ערב צוות', ask: 'read' }).state
+  assert.equal(view(s, t.c, NOW).spaces[key]!.posts[0]!.waits, true)
+  assert.ok(freeNaats(run(s, t.a, 'naat.assign', { key, id: null }).state).includes(key))
+  assert.throws(() => join(s, { name: 'דנה', phone: '0509999999', naat: key }, ctx()), /נע״ת תרבות כבר תפוס/)
+
+  s = run(s, t.a, 'naat.rename', { key, name: 'תרבות וערבים' }).state
+  assert.equal(naatName(s, key), 'נע״ת תרבות וערבים')
+  fails(() => run(s, t.b, 'naat.delete', { key }), 403)
+  for (const type of ['naat.delete', 'naat.rename']) fails(() => run(s, t.a, type, { key: 'pt', name: 'אחר' }), 400)
+  const gone = run(s, t.a, 'naat.delete', { key }).state
+  assert.deepEqual([gone.own, key in gone.naats, key in gone.spaces, gone.tasks.map((x) => x.naat)], [[], false, false, [null]])
+  assert.deepEqual(teamTitles(s).length, 8, 'the old state stays as it was')
+  for (let i = 0; i < 12; i++) s = run(gone, t.a, 'naat.add', { name: `סוג ${i}` }).state
+  let full = gone
+  for (let i = 0; i < 12; i++) full = run(full, t.a, 'naat.add', { name: `סוג ${i}` }).state
+  fails(() => run(full, t.a, 'naat.add', { name: 'עוד אחד' }), 400)
+})
+
+test('a state from before there were other titles gets them, and keeps what it has', () => {
+  const t = team()
+  let s = run(t.s, t.a, 'naat.assign', { key: 'pt', id: t.b }).state
+  s = run(s, t.b, 'task.add', { title: 'אימון', naat: 'pt' }).state
+  const { own: _, wide: __, course: ___, ...rest } = structuredClone(s)
+  delete rest.naats[KNOWLEDGE]; delete rest.spaces[KNOWLEDGE]
+  const was = JSON.stringify(rest), now = upgrade(rest as State)
+  assert.deepEqual(now, s)
+  assert.equal(JSON.stringify(rest), was)
+  // A phone that kept what an older version showed it can still name what is there.
+  assert.equal(naatName({}, 'pt'), 'נע״ת א״ג')
+  assert.equal(naatName({}, 'x-1'), 'נע״ת')
+})
+
+/** Two teams and what they share, carried between them by hand. */
+function course() {
+  const one = team(), two = team()
+  let c: Course = newCourse(), now = NOW
+  const all: Record<string, State> = { 1: one.s, 2: two.s }, pushed: Record<string, ReturnType<typeof take>['push']> = {}
+  const bring = (by?: [string, string]) => { for (const n of Object.keys(all)) { const r = take(all[n]!, c, n, ctx(now), by?.[0] === n ? by[1] : undefined); all[n] = r.state; pushed[n] = r.push } }
+  const report = () => { for (const n of Object.keys(all)) c = hear(c, n, reportOf(all[n]!), all[n]!.course.rev); const told = { ...pushed }; bring(); Object.assign(pushed, told) }
+  const go = (n: string, me: string, type: string, rest: Omit<Action, 'type'> = {}) => {
+    const r = act(all[n]!, me, { type, ...rest }, ctx(now))
+    if (r.errand) { assert.deepEqual(r.state, all[n], 'nothing changes here until the course says so'); c = runErrand(c, n, r.errand, ctx(now)); bring([n, me]) } else all[n] = r.state
+    report()
+    return r.id!
+  }
+  bring()
+  return { one, two, all, pushed, go, see: (n: string, me: string) => view(all[n]!, me, now), later: (ms: number) => { now += ms; return now }, get c() { return c } }
+}
+
+test('the course\'s titles: made by any ממ״ש, held by one person, changed only from their team', () => {
+  const { one, two, all, pushed, go, see } = course()
+  const key = go('1', one.a, 'naat.add', { wide: true, name: 'נע״ת בטיחות דרכים מסלולי', id: one.b })
+  assert.equal(naatName(all[2]!, key), 'נע״ת בטיחות דרכים מסלולי')
+  assert.deepEqual([all[1]!.naats[key], all[2]!.naats[key], see('2', two.c).wide[1]!.holder], [one.b, null, { team: '1', id: one.b, name: 'בית' }])
+  assert.deepEqual(pushed[1]!.map((p) => p.to), [[one.b]])
+  fails(() => go('2', two.b, 'naat.add', { wide: true, name: 'אחר' }), 403)
+  fails(() => go('2', two.a, 'naat.add', { wide: true, name: 'בטיחות דרכים' }), 400)
+  for (const [type, rest] of [['naat.assign', { id: two.b }], ['naat.rename', { name: 'אחר' }], ['naat.delete', {}]] as const) fails(() => go('2', two.a, type, { key, ...rest }), 409)
+  for (const type of ['naat.delete', 'naat.rename']) fails(() => go('1', one.a, type, { key: KNOWLEDGE, name: 'אחר' }), 400)
+
+  // Beside the נע״ת they have in their own team.
+  go('1', one.a, 'naat.assign', { key: 'pt', id: one.b })
+  assert.deepEqual([all[1]!.naats.pt, all[1]!.naats[key]], [one.b, one.b])
+  // Of the course's, one for each.
+  go('1', one.a, 'naat.assign', { key: KNOWLEDGE, id: one.b })
+  assert.deepEqual([all[1]!.naats[KNOWLEDGE], all[1]!.naats[key], see('2', two.a).wide.map((t) => t.holder?.name)], [one.b, null, ['בית', undefined]])
+  // Another name in the team is another name everywhere.
+  go('1', one.a, 'member.update', { id: one.b, name: 'בית חדש', phone: '0500000003' })
+  assert.equal(see('2', two.a).wide[0]!.holder!.name, 'בית חדש')
+  // Now that nobody has it, another team may.
+  go('2', two.a, 'naat.rename', { key, name: 'דרכים' }); go('2', two.a, 'naat.delete', { key })
+  assert.deepEqual([all[1]!.wide.length, key in all[1]!.spaces], [1, false])
+})
+
+test('what a course\'s title sends: only its holder, to everyone, and it is not a team\'s to change', () => {
+  const { one, two, all, pushed, go, see, later } = course()
+  go('1', one.a, 'naat.assign', { key: KNOWLEDGE, id: one.b })
+  for (const me of [one.a, one.admin, one.c]) {
+    fails(() => go('1', me, 'post.add', { key: KNOWLEDGE, text: 'שלום', ask: 'read' }), 403)
+    fails(() => go('1', me, 'task.add', { naat: KNOWLEDGE, title: 'משימה' }), 403)
+  }
+  fails(() => go('1', one.b, 'post.add', { key: KNOWLEDGE, text: 'סקר', ask: 'choose', options: ['כן', 'לא'] }), 400)
+  fails(() => go('1', one.b, 'tracker.add', { key: KNOWLEDGE, title: 'טבלה', kind: 'check', metrics: ['א'] }), 403)
+  const post = go('1', one.b, 'post.add', { key: KNOWLEDGE, text: 'סיכומים', ask: 'read', until: '13:00' })
+  assert.deepEqual([pushed[1]!.length, pushed[1]![0]!.to.includes(one.b), pushed[2]![0]!.to.length], [1, false, 4])
+  assert.deepEqual(see('1', one.b).spaces[KNOWLEDGE]!.posts[0]!.teams, [{ team: '1', n: 0, of: 3 }, { team: '2', n: 0, of: 4 }])
+  // Every team's ממ״ש follows it among their own people, and only there.
+  const followed = see('2', two.a).spaces[KNOWLEDGE]!.posts[0]!
+  assert.deepEqual([followed.missing!.length, followed.teams], [4, undefined])
+  assert.equal(see('2', two.c).spaces[KNOWLEDGE]!.posts[0]!.missing, undefined)
+  go('2', two.c, 'post.answer', { id: post, choice: 0 })
+  assert.deepEqual(see('1', one.b).spaces[KNOWLEDGE]!.posts[0]!.teams![1], { team: '2', n: 1, of: 4 })
+  for (const type of ['post.edit', 'post.delete']) for (const me of [two.a, two.c]) fails(() => go('2', me, type, { id: post, text: 'אחר' }), 403)
+  fails(() => go('2', two.c, 'post.remind', { id: post }), 403)
+  const near = run(all[2]!, two.a, 'post.remind', { id: post })
+  assert.deepEqual([near.errand, near.push.map((p) => p.to.length)], [undefined, [2]])
+  // A reminder goes to whoever has not answered, in every team.
+  later(6 * 60_000)
+  go('1', one.b, 'post.remind', { id: post })
+  assert.deepEqual([pushed[1]![0]!.to.sort(), pushed[2]![0]!.to.includes(two.c), pushed[2]![0]!.to.length], [[one.admin, one.a, one.c].sort(), false, 3])
+  fails(() => go('1', one.b, 'post.remind', { id: post }), 400)
+  // At the hour each team is reminded by itself, and only the writer is told how it went, over all of them.
+  const at = Date.parse('2026-12-23T11:00:00Z')
+  assert.equal(nextStep(all[2]!), at - 15 * 60_000)
+  assert.deepEqual([runSteps(all[2]!, at)!.push, runSteps(all[1]!, at)!.push.map((p) => p.to)], [[], [[one.b]]])
+  assert.match(runSteps(all[1]!, at)!.push[0]!.title + runSteps(all[1]!, at)!.push[0]!.body, /6/)
+
+  const task = go('1', one.b, 'task.add', { naat: KNOWLEDGE, title: 'תיקייה', note: 'עד הערב' })
+  assert.deepEqual(see('2', two.c).tasks.map((x) => [x.title, x.done, x.teams]), [['תיקייה', false, undefined]])
+  // The team's ממ״ש chooses who does it there, and nothing else.
+  fails(() => go('2', two.b, 'task.who', { id: task, who: [two.b] }), 403)
+  go('2', two.a, 'task.who', { id: task, who: [two.c] })
+  fails(() => go('2', two.a, 'task.update', { id: task, title: 'אחר' }), 403)
+  fails(() => go('2', two.b, 'task.tick', { id: task, done: true }), 403)
+  go('2', two.c, 'task.tick', { id: task, done: true })
+  assert.deepEqual(see('1', one.b).tasks[0]!.teams, [{ team: '1', n: 0, of: 1 }, { team: '2', n: 1, of: 1 }])
+  // Changed by whoever sent it, everywhere; who does it and that it is done stay the team's.
+  go('1', one.b, 'task.update', { id: task, title: 'שתי תיקיות', due: '2026-12-30' })
+  assert.deepEqual(all[2]!.tasks.map((x) => [x.title, x.due, x.who, x.done]), [['שתי תיקיות', '2026-12-30', [two.c], true]])
+  // Whoever has the title next goes on from there; a title with something of its still out is not deleted.
+  go('1', one.a, 'naat.assign', { key: KNOWLEDGE, id: one.c })
+  fails(() => go('1', one.b, 'task.delete', { id: task }), 403)
+  go('1', one.c, 'task.delete', { id: task }); go('1', one.c, 'post.delete', { id: post })
+  assert.deepEqual([all[2]!.tasks, all[2]!.spaces[KNOWLEDGE]!.posts], [[], []])
+})
+
+test('what arrives late or twice changes nothing', () => {
+  const { one, all, go, c: first } = course()
+  const old = first
+  go('1', one.a, 'naat.assign', { key: KNOWLEDGE, id: one.b })
+  const s = all[2]!
+  assert.equal(take(s, old, '2', ctx()).state, s)
+  // What a team said before it knew that one of its people was given the title takes nothing from them.
+  const given = runErrand(newCourse(), '1', { type: 'title.give', key: KNOWLEDGE, to: { id: one.b, name: 'בית' }, by: { id: one.a, name: 'אלף' } }, ctx())
+  assert.equal(hear(given, '1', { holds: {}, posts: {}, done: [] }, 0).titles[0]!.holder!.name, 'בית')
+  assert.equal(hear(given, '1', { holds: {}, posts: {}, done: [] }, given.rev).titles[0]!.holder, null)
 })

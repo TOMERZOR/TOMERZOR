@@ -446,12 +446,14 @@ export function view(saved: State, me: Id, now: number): View {
 export const freeNaats = (s: State) => teamTitles(s).filter((n) => !s.naats[n.key]).map((n) => n.key)
 
 /** Someone signs up by the team's link: their name, phone and the one נע״ת that is theirs, if any. */
+/** (The app knows these words, and goes from signing up to coming in.) */
+export const ALREADY = 'המספר הזה כבר רשום בצוות. פתחו את האפליקציה מהאייקון שבמסך הבית, או בקשו מהממ״ש קישור אישי'
 export function join(before: State, input: { name: unknown; phone: unknown; naat?: unknown }, ctx: Ctx): Result {
   const s: State = structuredClone(before)
   if (s.members.length >= LIMITS.members) no('הצוות מלא. דברו עם הממ״ש')
   const m: Member = { id: ctx.id(), name: text(input.name, 40, 'שם'), phone: phone(input.phone), at: ctx.now, prefs: { ...PREFS } }
   // Never lets the link's holder in as someone who is already there.
-  if (s.members.some((x) => x.phone === m.phone)) no('המספר הזה כבר רשום בצוות. בקשו מהממ״ש קישור אישי', 409)
+  if (s.members.some((x) => x.phone === m.phone)) no(ALREADY, 409)
   const key = input.naat ? (teamTitles(s).find((n) => n.key === input.naat)?.key ?? no('הנע״ת לא קיים', 404)) : null
   if (key) {
     if (s.naats[key]) no(`${naatName(s, key)} כבר תפוס. אפשר לבחור אחר, או לדבר עם הממ״ש`, 409)

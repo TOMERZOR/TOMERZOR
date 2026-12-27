@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { dayFor, meets, readDay, settle } from '../../shared/read-day.ts'
-import { act, changes, clock, create, dayWas, freeNaats, hasPassing, isTime, KNOWLEDGE, mamashAt, join, NAATS, naatName, nextAt, nextStep, nowAndNext, NO_TURN, overOf, phone, runSteps, schedulePush, showPhone, showSeconds, teamTitles, toSeconds, underOf, upgrade, view, waiting, weekOf, addDays, type Action, type Event, type State } from '../../shared/core.ts'
+import { act, ALREADY, changes, clock, create, dayWas, freeNaats, hasPassing, isTime, KNOWLEDGE, mamashAt, join, NAATS, naatName, nextAt, nextStep, nowAndNext, NO_TURN, overOf, phone, runSteps, schedulePush, showPhone, showSeconds, teamTitles, toSeconds, underOf, upgrade, view, waiting, weekOf, addDays, type Action, type Event, type State } from '../../shared/core.ts'
 import { candidates, forTeam, hear, newCourse, reportOf, runErrand, take, upgradeCourse, type Course } from '../../shared/course.ts'
 
 let n = 0
@@ -250,6 +250,7 @@ test('signing up by the team link', () => {
   assert.deepEqual(new Set(r.push[0]!.to), new Set([a, admin]))
   assert.equal(join(taken, { name: 'נועה', phone: '0509999998' }, ctx()).push[0]!.body, 'נועה')
   fails(() => join(taken, { name: 'מתחזה', phone: '0500000001' }, ctx()), 409)
+  assert.throws(() => join(taken, { name: 'מתחזה', phone: '0500000001' }, ctx()), { message: ALREADY })
   fails(() => join(taken, { name: 'רוני', phone: '0509999997', naat: 'pt' }, ctx()), 409)
   fails(() => join(taken, { name: '', phone: '0509999997' }, ctx()), 400)
   fails(() => join(taken, { name: 'רוני', phone: '0509999997', naat: 'x' }, ctx()), 404)

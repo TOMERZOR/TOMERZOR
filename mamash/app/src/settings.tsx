@@ -34,6 +34,11 @@ export function Settings({ onLeave }: { onLeave: () => void }) {
       </section>
       <Notifications />
       {!standalone() && !api.demo && <HomeScreen />}
+      {!api.demo && (standalone() || !iPhone()) && (
+        <Card title="כניסה ממכשיר נוסף">
+          <Code>בטלפון אחר, במחשב או בדפדפן פותחים את הכתובת של האפליקציה ומקלידים קוד חד־פעמי:</Code>
+        </Card>
+      )}
       {manager && !FIRST && (
         <section aria-label="הצוות" className="panel flex items-center gap-4 p-5">
           <Swap id={v.team.emblem ?? ''}><Logo className="size-14" /></Swap>
@@ -119,9 +124,19 @@ function Notifications() {
   )
 }
 
-function HomeScreen() {
+/** A way in for whoever is in here already: on another device, or in the icon, which on an iPhone does not know what Safari knows. */
+function Code({ children }: { children: ReactNode }) {
   const { api } = useTeam()
   const [code, setCode] = useState('')
+  return (
+    <>
+      <p className="mt-1 text-[15px] text-soft">{children}</p>
+      <Fold open={!code}><Do run={async () => setCode(await api.pairCode())} label="הצגת קוד" className="mt-3 bg-tint text-leaf" /></Fold>
+      <Fold open={!!code}><p className="pt-2 text-[32px] font-bold tracking-widest tabular-nums"><bdi dir="ltr">{code.slice(0, 3)} {code.slice(3)}</bdi><span className="block text-[14px] font-normal tracking-normal text-soft">בתוקף ל־10 דקות</span></p></Fold>
+    </>
+  )
+}
+function HomeScreen() {
   const steps = iPhone()
     ? ['פותחים את הדף הזה ב־Safari', 'לוחצים על כפתור השיתוף', 'בוחרים "הוספה למסך הבית"', 'פותחים את ממ״ש קל מהאייקון ומפעילים בו התראות']
     : ['פותחים את תפריט הדפדפן', 'בוחרים "הוספה למסך הבית" או "התקנת האפליקציה"', 'פותחים את ממ״ש קל מהאייקון']
@@ -132,9 +147,7 @@ function HomeScreen() {
       </ol>
       {iPhone() && (
         <div className="mt-4 border-t border-line pt-4">
-          <p className="text-[15px] text-soft">אם האייקון מבקש להיכנס מחדש, מקלידים בו קוד חד־פעמי:</p>
-          <Fold open={!code}><Do run={async () => setCode(await api.pairCode())} label="הצגת קוד" className="mt-3 bg-tint text-leaf" /></Fold>
-          <Fold open={!!code}><p className="pt-2 text-[32px] font-bold tracking-widest tabular-nums"><bdi dir="ltr">{code.slice(0, 3)} {code.slice(3)}</bdi><span className="block text-[14px] font-normal tracking-normal text-soft">בתוקף ל־10 דקות</span></p></Fold>
+          <Code>אם האייקון מבקש להיכנס מחדש, מקלידים בו קוד חד־פעמי:</Code>
         </div>
       )}
     </Card>

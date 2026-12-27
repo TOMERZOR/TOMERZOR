@@ -5,7 +5,7 @@ import { GlassButton, GlassTabs, setGlassTempo } from '@/components/liquid-glass
 import { GlassSearch, type GlassSearchLayer } from '@/components/liquid-glass/glass-search'
 import { followGlass } from '@/components/liquid-glass/glass-layer'
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
-import { addDays, clock, isPoll, MEDICAL, NAATS, naatName, showPhone, teamTitles, titlesOf, type NaatKey, type Title } from '../../shared/core.ts'
+import { addDays, ALREADY, clock, isPoll, MEDICAL, NAATS, naatName, showPhone, teamTitles, titlesOf, type NaatKey, type Title } from '../../shared/core.ts'
 import { DEMO, demo, join, joinInfo, pair, Refused, server, setup, type Backend } from './api'
 import { EmblemPicker } from './emblem'
 import { holderElsewhere, Naats, NaatSpace, wideFor } from './naats'
@@ -251,21 +251,25 @@ function Again({ run }: { run: () => Promise<void> }) {
     </InGlass>
   )
 }
-function Enter({ message, onToken }: { message: string; onToken: (token: string) => void }) {
+/** `onNew`: came by the sign-up link and said they are in the team already; the way back to signing up. */
+function Enter({ message, onToken, onNew }: { message: string; onToken: (token: string) => void; onNew?: () => void }) {
   return (
-    <Gate title="ממ״ש קל" body={message || `הלוז, המשימות והאנשים של ${NAME}. הכניסה היא עם הקישור האישי שהממ״ש שולח.`}>
+    <Gate title={onNew ? 'כבר רשומים' : 'ממ״ש קל'} body={message || (onNew ? 'באייקון שבמסך הבית אתם כבר בפנים. כדי להיכנס גם כאן צריך קוד או קישור אישי.' : `הלוז, המשימות והאנשים של ${NAME}. הכניסה היא עם הקישור האישי שהממ״ש שולח.`)}>
       <GateForm label="כניסה" run={async (f) => {
         const text = String(f.get('key')).trim()
         const token = /[#&]k=([\w-]+)/.exec(text)?.[1]
         onToken(token ?? (await pair(text)))
       }}>
-        <Input label="קישור אישי או קוד" name="key" required dir="ltr" placeholder="123 456" hint="את הקוד מציגים ב־Safari: הגדרות, הוספה למסך הבית." />
+        <Input label="קישור אישי או קוד" name="key" required dir="ltr" placeholder="123 456" hint="את הקוד מציגים במקום שבו אתם כבר בפנים: הגדרות, הצגת קוד." />
       </GateForm>
+      {onNew && <Other onClick={onNew}>עוד לא נרשמתי</Other>}
     </Gate>
   )
 }
+/** From signing up to coming in, and back. */
+const Other = ({ onClick, children }: { onClick: () => void; children: string }) => <button type="button" onClick={onClick} className="press mx-auto mt-4 block min-h-11 rounded-full px-4 text-[16px] font-medium text-leaf">{children}</button>
 /** Signing up by the link the ממ״ש sent to the whole team. */
-function Join({ joinKey, onToken, onClosed }: { joinKey: string; onToken: (token: string) => void; onClosed: (why: string) => void }) {
+function Join({ joinKey, onToken, onClosed, onKnown }: { joinKey: string; onToken: (token: string) => void; onClosed: (why: string) => void; onKnown: () => void }) {
   const [free, setFree] = useState<NaatKey[] | null>(null)
   const [own, setOwn] = useState<Title[]>([])
   const [badge, setBadge] = useState<Badge>()
@@ -286,7 +290,7 @@ function Join({ joinKey, onToken, onClosed }: { joinKey: string; onToken: (token
     <Gate title="הרשמה לצוות" badge={badge} body="ממלאים פעם אחת, ורואים את הלוז, המשימות והצוות.">
       <GateForm label="הרשמה" run={async (f) => {
         try { onToken(await join({ key: joinKey, name: f.get('name'), phone: f.get('phone'), naat: mine })) }
-        catch (e) { if (e instanceof Refused) void look(); throw e } // someone may have just taken that נע״ת
+        catch (e) { if (e instanceof Refused) { if (e.message === ALREADY) onKnown(); else void look() } throw e } // someone may have just taken that נע״ת
       }}>
         <Input label="שם מלא" name="name" required maxLength={40} autoComplete="name" />
         <Input label="טלפון" name="phone" type="tel" dir="ltr" required placeholder="050-1234567" autoComplete="tel" />
@@ -297,6 +301,7 @@ function Join({ joinKey, onToken, onClosed }: { joinKey: string; onToken: (token
           </div>
         </Group>
       </GateForm>
+      <Other onClick={onKnown}>כבר נרשמתי</Other>
     </Gate>
   )
 }
@@ -322,6 +327,7 @@ function Root() {
   const [token, setToken] = useState<string | null>(() => (DEMO ? 'demo' : (hashOf('k') ?? stored())))
   const [setupKey, setSetupKey] = useState(() => (DEMO ? null : hashOf('setup')))
   const [joinKey, setJoinKey] = useState(() => (DEMO ? null : hashOf('join')))
+  const [known, setKnown] = useState(false)
   const [message, setMessage] = useState('')
   const api = useMemo<Backend | null>(() => (token ? (DEMO ? demo() : server(token)) : null), [token])
 
@@ -339,7 +345,7 @@ function Root() {
     else leave(why)
   }, [token, enter, leave])
   useEffect(() => {
-    const changed = () => { const k = hashOf('k'), s = hashOf('setup'), j = hashOf('join'); if (k) enter(k); else if (s) setSetupKey(s); else if (j) setJoinKey(j) }
+    const changed = () => { const k = hashOf('k'), s = hashOf('setup'), j = hashOf('join'); if (k) enter(k); else if (s) setSetupKey(s); else if (j) { setKnown(false); setJoinKey(j) } }
     if (DEMO) return
     window.addEventListener('hashchange', changed)
     return () => window.removeEventListener('hashchange', changed)
@@ -350,7 +356,8 @@ function Root() {
 
   // Somebody who is already in and presses the link they came by again simply gets the app.
   if (!api && setupKey) return <Setup setupKey={setupKey} onToken={enter} />
-  if (!api && joinKey) return <Join joinKey={joinKey} onToken={enter} onClosed={closed} />
+  if (!api && joinKey && known) return <Enter message="" onToken={enter} onNew={() => setKnown(false)} />
+  if (!api && joinKey) return <Join joinKey={joinKey} onToken={enter} onClosed={closed} onKnown={() => setKnown(true)} />
   if (!api) return <Enter message={message} onToken={enter} />
   return (
     <TeamProvider key={token} api={api} onRefused={refused} waiting={(online, retry) => (

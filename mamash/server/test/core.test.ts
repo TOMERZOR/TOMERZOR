@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { dayFor, meets, readDay, settle } from '../../shared/read-day.ts'
-import { act, ALREADY, isLeft, howIs, changes, clock, create, dayWas, freeNaats, hasPassing, isTime, KNOWLEDGE, mamashAt, momentOf, join, NAATS, naatName, nextAt, nextStep, needing, nowAndNext, NO_TURN, outcomeOf, overOf, phone, runSteps, schedulePush, showPhone, showSeconds, teamTitles, toSeconds, underOf, untold, upgrade, view, waiting, weekOf, addDays, type Action, type Event, type State } from '../../shared/core.ts'
+import { act, ALREADY, inApp, isLeft, howIs, changes, clock, create, dayWas, freeNaats, hasPassing, isTime, KNOWLEDGE, mamashAt, momentOf, join, NAATS, naatName, nextAt, nextStep, needing, nowAndNext, NO_TURN, outcomeOf, overOf, phone, runSteps, schedulePush, showPhone, showSeconds, teamTitles, toSeconds, underOf, untold, upgrade, view, waiting, weekOf, addDays, type Action, type Event, type State } from '../../shared/core.ts'
 import { candidates, forTeam, hear, newCourse, reportOf, runErrand, take, upgradeCourse, type Course } from '../../shared/course.ts'
 import { examText } from '../../app/src/exam-text.ts'
 
@@ -1317,4 +1317,100 @@ test('the message of an exam for some names them, and is not for the others', ()
   s = run(s, a, 'exam.rest', { id, ids: [b, c], value: 'sat' }).state; assert.match(list(), /📝 נבחנו, ממתינים לציון \(2\): בית, גימל$/)
   s = run(s, a, 'exam.rest', { id, ids: [b, c] }).state; assert.match(list(), /✅ עברו \(2\): בית, גימל$/)
   assert.match(list({ names: true }), /\*השלימו הכול \(2\)\*\n✅ בית, גימל$/)
+})
+
+test('someone of the team who is not in the app is only a name', () => {
+  const t = team(), { a, b, c, admin } = t, later = NOW + 60_000
+  let s = run(t.s, a, 'post.add', { text: 'לפני', ask: 'read' }).state
+  s = run(s, a, 'exam.add', { title: 'מבחן 12', naat: null, date: null, pass: 80 }).state
+  const added = run(s, a, 'member.add', { names: [' דלת ', 'הא', 'הא'] }, later); s = added.state
+  const [d, h] = s.members.slice(-2).map((m) => m.id) as [string, string], seen = (me: string, now = later) => view(s, me, now)
+  assert.deepEqual([added.id, s.members.slice(-2).map((m) => [m.name, m.phone, inApp(m)]), added.push], [d, [['דלת', '', false], ['הא', '', false]], []])
+  // Everyone is there once, and only a ממ״ש adds.
+  assert.throws(() => run(s, a, 'member.add', { names: ['וו', 'בית', 'דלת'] }), /כבר בצוות: בית, דלת/)
+  fails(() => run(s, a, 'member.add', { names: [] }), 400); fails(() => run(s, a, 'member.add', { names: ['א', ' '] }), 400); fails(() => run(s, b, 'member.add', { names: ['וו'] }), 403)
+  fails(() => run(s, a, 'member.add', { names: Array.from({ length: 60 }, (_, i) => `חייל ${i}`) }), 400)
+
+  // What others write of people is written of them too.
+  const e = s.exams[0]!.id
+  s = run(s, a, 'exam.mark', { id: e, member: d, value: 'no' }, later).state
+  assert.deepEqual([s.exams[0]!.marks[d], outcomeOf(s.exams[0]!, s.exams[0]!.marks[d])], [{ a: null }, 'b'])
+  s = run(s, a, 'task.add', { title: 'מסמכים', who: [], each: true }, later).state
+  const task = s.tasks.at(-1)!.id
+  assert.deepEqual(new Set(seen(a).tasks.at(-1)!.each!.missing), new Set([admin, a, b, c, d, h]))
+  s = run(s, a, 'task.tick', { id: task, member: d, done: true }, later).state
+  assert.equal(seen(a).tasks.at(-1)!.each!.n, 1)
+
+  // A count is of them too, and whoever counts marks them. Nothing else waits for their answer, and nobody writes to them.
+  const count = run(s, a, 'post.add', { text: '', ask: 'count' }, later); s = count.state
+  assert.deepEqual([seen(a).posts.find((p) => p.id === count.id)!.missing, count.push[0]!.to], [[admin, b, c, d, h], [admin, b, c]])
+  s = run(s, a, 'post.answer', { id: count.id!, member: d, choice: 0 }, later).state
+  const read = run(s, a, 'post.add', { text: 'חדש', ask: 'read' }, later); s = read.state
+  assert.deepEqual(seen(a).posts.find((p) => p.id === read.id)!.missing, [admin, b, c])
+  for (const id of [admin, b, c]) for (const p of [count.id!, read.id!]) s = run(s, id, 'post.answer', { id: p, choice: 0 }, later).state
+  assert.deepEqual(seen(a).posts.find((p) => p.id === count.id)!.missing, [h])
+  assert.throws(() => run(s, a, 'post.remind', { id: count.id! }, later), /לא באפליקציה/)
+  assert.throws(() => run(s, a, 'post.remind', { id: read.id! }, later), /כולם כבר ענו/)
+  assert.ok(run(s, a, 'event.add', E1, later).state && !schedulePush(run(s, a, 'event.add', E1, later).state, [E1.date], [], later, {})?.to.includes(d))
+
+  // They hold no title.
+  fails(() => run(s, a, 'naat.assign', { key: 'pt', id: d }), 400); fails(() => run(s, a, 'mamash.give', { id: d }), 400)
+  assert.equal(candidates(s, '5').some((x) => x.id === d), false)
+
+  // With a number they come in, with everything that was written. What was said before that does not wait for them.
+  s = run(s, a, 'member.update', { id: d, name: 'דלת', phone: '' }, later).state; assert.equal(inApp(s.members.find((m) => m.id === d)!), false)
+  s = run(s, a, 'member.update', { id: d, name: 'דלת', phone: '0500000009' }, later + 1000).state
+  assert.deepEqual([s.exams[0]!.marks[d], seen(d, later + 2000).posts.filter((p) => p.waits).length, waiting(s, d, later + 2000), seen(a, later + 2000).tasks.at(-1)!.each!.got![d] !== undefined], [{ a: null }, 0, 0, true])
+  fails(() => run(s, a, 'member.update', { id: d, name: 'דלת', phone: '' }), 400)
+  s = run(s, a, 'post.add', { text: 'אחרי', ask: 'read' }, later + 3000).state
+  assert.equal(waiting(s, d, later + 4000), 1)
+})
+
+test('a name whose person signed up by the link becomes one with them', () => {
+  const t = team(), { a, b } = t, add = (s: State, name: string, tel: string, now: number) => join(s, { name, phone: tel }, ctx(now))
+  let s = run(t.s, a, 'member.add', { names: ['דלת', 'הא וו'] }, NOW).state
+  const [d, h] = s.members.slice(-2).map((m) => m.id) as [string, string]
+  let id = run(s, a, 'exam.add', { title: 'מבחן 12', naat: null, date: null, pass: 80, who: [b, d] }); s = id.state
+  const e = () => s.exams[0]!, exam = e().id
+  s = run(s, a, 'exam.mark', { id: exam, member: d, value: 91 }).state; s = run(s, a, 'exam.give', { id: exam }).state
+  s = run(s, a, 'task.add', { title: 'מסמכים', who: [b, d], each: true }).state; s = run(s, a, 'task.tick', { id: s.tasks[0]!.id, member: d, done: true }).state
+  s = run(s, a, 'naat.assign', { key: 'pt', id: a }).state
+  const table = run(s, a, 'tracker.add', { key: 'pt', title: 'כושר', metrics: ['ריצה'], kind: 'number' }); s = table.state
+  const tracker = s.spaces.pt!.trackers[0]!, metric = tracker.metrics[0]!.id
+  s = run(s, a, 'tracker.set', { key: 'pt', id: tracker.id, metric, member: d, week: 1, value: 14 }).state
+  const twins = (me = a) => view(s, me, NOW + 9000).twins
+  assert.deepEqual([twins(), twins(b)], [[], undefined])
+  // A name, or a part of it. Two who may be the one are nobody's twin.
+  const one = add(s, 'דלת כהן', '0500000011', NOW + 1000); s = one.state
+  assert.deepEqual(twins(), [[d, one.id]])
+  const two = add(s, 'דלת לוי', '0500000012', NOW + 2000)
+  assert.deepEqual(view(two.state, a, NOW + 9000).twins, [])
+  assert.deepEqual(view(add(s, 'הא', '0500000013', NOW + 2000).state, a, NOW + 9000).twins!.map(([x]) => x), [d, h])
+
+  s = run(s, a, 'tracker.set', { key: 'pt', id: tracker.id, metric, member: one.id!, week: 2, value: 15 }).state
+  fails(() => run(s, b, 'member.merge', { id: d, into: one.id! }), 403); fails(() => run(s, a, 'member.merge', { id: b, into: one.id! }), 400); fails(() => run(s, a, 'member.merge', { id: d, into: h }), 400)
+  const before = s.members.length
+  s = run(s, a, 'member.merge', { id: d, into: one.id! }, NOW + 9000).state
+  assert.deepEqual([s.members.length, s.members.some((m) => m.id === d), JSON.stringify(s).includes(`"${d}"`)], [before - 1, false, false])
+  assert.deepEqual([e().who, e().marks, e().given[one.id!]!.a, s.tasks[0]!.who, !!s.tasks[0]!.each![one.id!]], [[b, one.id], { [one.id!]: { a: 91 } }, 91, [b, one.id], true])
+  assert.deepEqual(s.spaces.pt!.trackers[0]!.values[metric], { [one.id!]: { 1: 14, 2: 15 } })
+  assert.deepEqual([twins(), view(s, one.id!, NOW + 9000).exams![0]!.mine!.a], [[], 91])
+
+  // Where something is written of both, what is written of whoever is in the app stays.
+  s = run(s, a, 'exam.update', { id: exam, title: 'מבחן 12', naat: null, date: null, pass: 80, who: [] }).state
+  s = run(s, a, 'exam.mark', { id: exam, member: h, value: 60 }).state; s = run(s, a, 'exam.give', { id: exam }).state
+  s = run(s, a, 'member.merge', { id: h, into: one.id! }).state
+  assert.deepEqual([e().marks, e().given[one.id!]!.a], [{ [one.id!]: { a: 91 } }, 91])
+})
+
+test('whoever did not pass goes on to the next מועד, also when nobody knows the grade', () => {
+  const t = team(), { a, b } = t, both = [run(t.s, a, 'exam.add', { title: 'מבחן 12', naat: null, date: null, pass: 80 }), run(t.s, a, 'exam.add', { title: 'מבחן 13', naat: null, date: null, pass: null })]
+  for (const [i, { state, id }] of both.entries()) {
+    let s = state
+    const mark = (sitting: string, value: unknown) => { s = run(s, a, 'exam.mark', { id, member: b, sitting, value }).state; return outcomeOf(s.exams[0]!, s.exams[0]!.marks[b]) }, no = i ? 0 : null
+    assert.deepEqual([mark('a', 'no'), mark('b', 'no'), mark('c', 'no')], ['b', 'c', 'fail'])
+    assert.deepEqual(s.exams[0]!.marks[b], { a: no, b: no, c: no })
+    assert.deepEqual([mark('c', null), mark('b', true), mark('b', null), mark('a', null)], ['c', 'pass', 'b', null])
+    assert.deepEqual(s.exams[0]!.marks, {})
+  }
 })

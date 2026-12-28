@@ -2,7 +2,7 @@
 // report to them. The course keeps the one list of titles, updates, tasks and reports, and says how each team stands. A team keeps
 // a copy of it among its own, where its people answer and do; back to the course go only numbers. No I/O here
 // either: server/worker.ts carries it, and the demo has a course of its own.
-import { allWide, AppError, asked, brief, clock, HOME, isWide, missing, naatName, teamTitles, timeOf, underOf, WIDE, type Ctx, type Dispatch, type Errand, type Holder, type Id, type NaatKey, type Post, type Push, type Report, type Result, type State, type Task, type WideTitle } from './core.ts'
+import { allWide, AppError, asked, brief, clock, HOME, inApp, isWide, missing, naatName, teamTitles, timeOf, underOf, WIDE, type Ctx, type Dispatch, type Errand, type Holder, type Id, type NaatKey, type Post, type Push, type Report, type Result, type State, type Task, type WideTitle } from './core.ts'
 
 export type WidePost = Pick<Post, 'id' | 'text' | 'by' | 'at' | 'edited' | 'did' | 'until' | 'nudged'> & { key: NaatKey; from: Holder; report?: true }
 export type WideTask = Pick<Task, 'id' | 'title' | 'note' | 'due' | 'by' | 'at'> & { key: NaatKey; from: Holder }
@@ -114,7 +114,7 @@ export function forTeam(c: Course, team: string): Course {
 }
 /** Someone who may be given one of the course's titles, and the title they have in their own team. */
 export type Candidate = Holder & { naat?: string }
-export const candidates = (s: State, team: string): Candidate[] => s.members.map(({ id, name }) => { const has = teamTitles(s).find((n) => s.naats[n.key] === id); return { team, id, name, ...(has && { naat: has.name }) } })
+export const candidates = (s: State, team: string): Candidate[] => s.members.filter(inApp).map(({ id, name }) => { const has = teamTitles(s).find((n) => s.naats[n.key] === id); return { team, id, name, ...(has && { naat: has.name }) } })
 
 // ---------- In a team ----------
 
@@ -135,7 +135,7 @@ export function take(before: State, c: Course, here: string, ctx: Ctx, by?: Id, 
   if (c.rev <= before.course.rev) return out
   const s = (out.state = structuredClone(before))
   const push = (p: Push) => { if (!quiet && p.to.length) out.push.push(p) }
-  const others = (writer: Id) => s.members.map((m) => m.id).filter((id) => id !== writer)
+  const others = (writer: Id) => s.members.filter((m) => m.id !== writer && inApp(m)).map((m) => m.id)
   const recent = (at: number) => ctx.now - at < DAY_MS
 
   for (const t of s.wide) if (!c.titles.some((x) => x.key === t.key)) { delete s.naats[t.key]; delete s.spaces[t.key] }

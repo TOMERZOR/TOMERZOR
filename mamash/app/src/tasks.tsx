@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
-import { addDays, canEditTask, canTick, isWide, MEDICAL, naatName, underOf, type Id, type NaatKey, type SeenTask, type View } from '../../shared/core.ts'
+import { addDays, canEditTask, canTick, inApp, isWide, MEDICAL, naatName, underOf, type Id, type NaatKey, type SeenTask, type View } from '../../shared/core.ts'
 import { dueMemos, mayMemo, Memos, MEMOS, memoWords, openMemos } from './memos'
 import { ExamForm, Exams, examsOf, examWords, leftWords, mayExam } from './exams'
 import { InGlass, ring, Swap, Tick, useTurned, wait } from './motion'
@@ -207,6 +207,8 @@ function Followed({ open, onClose, task: t, onEdit }: { open: boolean; onClose: 
   const { date: today } = useClock()
   const { got, missing: left = [] } = t.each!, byName = (a: Id, b: Id) => (person(a)?.name ?? '').localeCompare(person(b)?.name ?? '', 'he')
   const missing = left.filter(person).sort(byName), done = Object.keys(got!).filter((id) => person(id) && (!t.who.length || t.who.includes(id))).sort(byName)
+  // (Whoever is not in the app cannot be reminded there.)
+  const reach = missing.filter((id) => id !== v.me && inApp(person(id)!))
   const title = 'text-[15px] font-semibold', mark = (id: Id, on: boolean) => void tryAct('task.tick', { id: t.id, member: id, done: on })
   return (
     <Sheet open={open} onClose={onClose} title={<span data-same="title">{t.title}</span>} description={[t.naat ? naatName(v, t.naat) : v.areas.find((a) => a.id === t.area)?.name, t.due && `עד ${dayName(t.due, today)}`].filter(Boolean).join(' · ') || undefined}>
@@ -220,14 +222,14 @@ function Followed({ open, onClose, task: t, onEdit }: { open: boolean; onClose: 
                 const m = person(id)
                 return m && (
                   <li key={id} data-row={id} className="flex min-h-14 items-center gap-2">
-                    <span className="min-w-0 flex-1"><span className="block leading-snug font-medium break-words">{m.name}{id === v.me && <span className="font-normal opacity-70"> (אני)</span>}</span>{v.quiet?.includes(id) && <span className="block text-[13px] opacity-70">בלי התראות</span>}</span>
+                    <span className="min-w-0 flex-1"><span className="block leading-snug font-medium break-words">{m.name}{id === v.me && <span className="font-normal opacity-70"> (אני)</span>}</span>{(!inApp(m) || v.quiet?.includes(id)) && <span className="block text-[13px] opacity-70">{inApp(m) ? 'בלי התראות' : 'לא באפליקציה'}</span>}</span>
                     <button type="button" onClick={() => mark(id, true)} aria-label={`${m.name}: השלים`} className="press min-h-11 rounded-full bg-current/8 px-3.5 text-[15px] font-medium">השלים</button>
                     {id !== v.me && <Reach person={m} text={`${t.title}\n\nזה מחכה לך בממ״ש קל.`} />}
                   </li>
                 )
               })}
             </Rows>
-            <Do run={() => act('task.remind', { id: t.id })} icon={Notification01Icon} label="שליחת תזכורת" done={missing.length === 1 ? 'התזכורת נשלחה' : `נשלחה ל־${missing.length} אנשים`} className="mt-2 w-full bg-current/8" />
+            <Fold open={reach.length > 0}><Do run={() => act('task.remind', { id: t.id })} icon={Notification01Icon} label="שליחת תזכורת" done={reach.length === 1 ? 'התזכורת נשלחה' : `נשלחה ל־${reach.length} אנשים`} className="mt-2 w-full bg-current/8" /></Fold>
           </section>
         </Fold>
         <Level part={done.length / Math.max(1, done.length + missing.length)} className="mb-3" />

@@ -25,7 +25,7 @@
 //   POST /pair/new    -> { code }
 //   GET  /push/key    POST /push/on { subscription }    POST /push/off { endpoint }    POST /push/test
 
-import { act, AppError, clock, create, dayWas, forgetPast, freeNaats, gradeOf, hasPassing, isLead, isManager, isWide, join, managers, NAATS, nextStep, phone, resultsOf, runSteps, schedulePush, SITTINGS, upgrade, view, waiting, wants, type Action, type DayWas, type Errand, type Mark, type Push, type Report, type SeenExam, type State, type Told, type View } from '../shared/core.ts'
+import { act, AppError, clock, create, dayWas, forgetPast, freeNaats, gradeOf, hasPassing, inApp, isLead, isManager, isWide, join, managers, NAATS, nextStep, phone, resultsOf, runSteps, schedulePush, SITTINGS, upgrade, view, waiting, wants, type Action, type DayWas, type Errand, type Mark, type Push, type Report, type SeenExam, type State, type Told, type View } from '../shared/core.ts'
 import { candidates, forTeam, hear, holding, newCourse, reportOf, runErrand, take, TEAMS, upgradeCourse, type Candidate, type Course as Shared } from '../shared/course.ts'
 import { encryptPayload, vapidHeader, newVapidKeys, cleanSubscription, type Subscription, type VapidKeys } from './push.ts'
 
@@ -106,7 +106,7 @@ export class Team {
     if (app < 4) v.exams = v.exams?.map(twoSittings)
     if (!isManager(this.state!, me)) return v
     const on = new Set([...(await this.storage.list<SavedSub>({ prefix: 'sub:' })).values()].map((s) => s.m))
-    return { ...v, quiet: v.members.map((m) => m.id).filter((id) => !on.has(id)) }
+    return { ...v, quiet: v.members.filter((m) => inApp(m) && !on.has(m.id)).map((m) => m.id) }
   }
 
   /** The team's picture is kept apart from the rest, which goes to every phone on every change. */
@@ -204,7 +204,7 @@ export class Team {
       if (this.state) {
         // Whoever set the team up and lost the way in before anyone else came (nobody could send them a link) comes back with the same number.
         const [first, ...others] = this.state.members
-        if (others.length || phone(body.phone) !== first!.phone) throw new AppError('הצוות כבר הוקם. היכנסו עם הקישור האישי', 409)
+        if (others.some(inApp) || phone(body.phone) !== first!.phone) throw new AppError('הצוות כבר הוקם. היכנסו עם הקישור האישי', 409)
         return json({ token: await this.issue(first!.id) })
       }
       const picture = body.emblem ? pictureOf(body.emblem) : null
@@ -266,6 +266,8 @@ export class Team {
         const target = this.state.members.find((m) => m.id === body.id)
         if (!target) throw new AppError('האדם לא נמצא בצוות', 404)
         if (!isManager(this.state, me) || (target.admin && target.id !== me)) throw new AppError('אין לך הרשאה לפעולה הזאת', 403)
+        // (Whoever is only a name has nobody to send a link to, until there is a number.)
+        if (!inApp(target)) throw new AppError('קודם מוסיפים מספר טלפון', 400)
         return json({ token: await this.issue(target.id) })
       }
       case '/invite': {

@@ -2,7 +2,7 @@
 // team, and choosing who that is, from the people of every team.
 import { Cancel01Icon, Medal01Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { isTime, naatName, overOf, showSeconds, toSeconds, underOf, weekOf, type Dispatch, type Id, type Metric, type NaatKey, type SeenExam, type Tracker, type View } from '../../shared/core.ts'
+import { inApp, isTime, naatName, overOf, showSeconds, toSeconds, underOf, weekOf, type Dispatch, type Id, type Metric, type NaatKey, type SeenExam, type Tracker, type View } from '../../shared/core.ts'
 import type { Candidate } from '../../shared/course.ts'
 import { examSums } from './exam-text'
 import { examsOf } from './exams'
@@ -196,7 +196,7 @@ export function Choose({ naat, open, onClose }: { naat: NaatKey; open: boolean; 
   const ask = () => { setState('asking'); api.people().then((list) => { setOthers(list); setState('') }, (e) => setState(messageOf(e))) }
   useEffect(() => { if (open) { setPicked(null); ask() } }, [open])
   if (!title) return null
-  const own = v.members.map((m): Candidate => { const has = Object.keys(v.naats).find((k) => v.naats[k] === m.id && !k.startsWith('c-')); return { team: HERE, id: m.id, name: m.name, ...(has && { naat: naatName(v, has).replace('נע״ת ', '') }) } })
+  const own = v.members.filter(inApp).map((m): Candidate => { const has = Object.keys(v.naats).find((k) => v.naats[k] === m.id && !k.startsWith('c-')); return { team: HERE, id: m.id, name: m.name, ...(has && { naat: naatName(v, has).replace('נע״ת ', '') }) } })
   const all = [...own, ...others], teams = [...new Set(all.map((p) => p.team))].sort()
   const team = picked ?? (holder && teams.includes(holder.team) ? holder.team : HERE), under = underOf(v, naat)?.name
   const fits = (p: Candidate) => Number(p.naat === under)

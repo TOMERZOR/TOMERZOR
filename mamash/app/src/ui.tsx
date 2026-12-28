@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffe
 import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { addDays, isWide, KNOWLEDGE, naatName, type Id, type NaatKey, type Standing } from '../../shared/core.ts'
+import { addDays, inApp, isWide, KNOWLEDGE, naatName, type Id, type NaatKey, type Standing } from '../../shared/core.ts'
 import { emblemUrl } from './api'
 import { busy } from './fresh'
 import { calm, Grows, landOn, Leaves, ring, Swap, Tick, wait } from './motion'
@@ -178,9 +178,10 @@ export const Select = ({ label, ...rest }: { label: string } & SelectHTMLAttribu
 )
 
 /** Round choices in a wrapping row. */
-export function Chip({ on, children, className = 'px-4', ...rest }: { on: boolean; className?: string; children: ReactNode; onClick: () => void; disabled?: boolean; 'aria-label'?: string; 'aria-expanded'?: boolean; 'data-row'?: string }) {
+/** `bad`: choosing it says that something did not go well. */
+export function Chip({ on, bad, children, className = 'px-4', ...rest }: { on: boolean; bad?: boolean; className?: string; children: ReactNode; onClick: () => void; disabled?: boolean; 'aria-label'?: string; 'aria-expanded'?: boolean; 'data-row'?: string }) {
   return (
-    <button type="button" aria-pressed={on} {...rest} className={`press relative inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full text-[15px] font-medium whitespace-nowrap disabled:opacity-40 ${className} ${on ? 'bg-green text-on' : 'bg-current/8'}`}>
+    <button type="button" aria-pressed={on} {...rest} className={`press relative inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full text-[15px] font-medium whitespace-nowrap disabled:opacity-40 ${className} ${!on ? 'bg-current/8' : bad ? 'bg-alarm/12 font-semibold text-alarm' : 'bg-green text-on'}`}>
       {children}
     </button>
   )
@@ -215,6 +216,7 @@ export function PeoplePicker({ label, value, onChange }: { label: string; value:
           {v.members.map((m) => <Chip key={m.id} on={value.includes(m.id)} onClick={() => onChange(value.includes(m.id) ? value.filter((x) => x !== m.id) : [...value, m.id])}>{m.name}</Chip>)}
         </div>
       </Fold>
+      <Fold open={names && v.members.some((m) => !inApp(m) && value.includes(m.id))}><p className="px-1 pt-2 text-[14px] opacity-70">מי שלא באפליקציה לא מקבל התראה.</p></Fold>
     </Group>
   )
 }

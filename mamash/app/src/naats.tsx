@@ -2,7 +2,7 @@ import { Add01Icon, ArrowLeft01Icon, GoogleSheetIcon, Tick02Icon } from '@hugeic
 import { useEffect, useRef, useState } from 'react'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { isFixed, isTime, isWide, naatName, runsNaat, showSeconds, soundsLikeTime, teamTitles, titlesOf, toSeconds, underOf, weekOf, type NaatKey, type SeenTask, type Title, type Tracker, type View } from '../../shared/core.ts'
+import { inApp, isFixed, isTime, isWide, naatName, runsNaat, showSeconds, soundsLikeTime, teamTitles, titlesOf, toSeconds, underOf, weekOf, type NaatKey, type SeenTask, type Title, type Tracker, type View } from '../../shared/core.ts'
 import { ExamFields, examOf, Exams, examsOf } from './exams'
 import { handOver, tableFile } from './excel'
 import { Swap, useKept, useTurned } from './motion'
@@ -162,7 +162,7 @@ export function NaatSpace({ naat, onBack }: { naat: NaatKey; onBack: () => void 
       {form && <TaskPane key={form.key} open={open === 'task'} onClose={() => setOpen(null)} task={form.task} naat={naat} />}
       {wide ? <Choose naat={naat} open={open === 'assign'} onClose={() => setOpen(null)} /> : <Sheet open={open === 'assign'} onClose={() => setOpen(null)} title={`מי ${naatName(v, naat)}?`} description="לכל אחד נע״ת אחד. מי שכבר יש לו נע״ת יעבור לזה.">
         <div className="flex flex-wrap gap-2">
-          {v.members.map((m) => <Chip key={m.id} on={holder?.id === m.id} onClick={() => { setOpen(null); void tryAct('naat.assign', { key: naat, id: m.id }) }}>{m.name}{others(m.id) && <span className="text-[13px] opacity-65">({others(m.id)})</span>}</Chip>)}
+          {v.members.filter(inApp).map((m) => <Chip key={m.id} on={holder?.id === m.id} onClick={() => { setOpen(null); void tryAct('naat.assign', { key: naat, id: m.id }) }}>{m.name}{others(m.id) && <span className="text-[13px] opacity-65">({others(m.id)})</span>}</Chip>)}
           {holder && <Chip on={false} onClick={() => { setOpen(null); void tryAct('naat.assign', { key: naat, id: null }) }}>בלי אחראי</Chip>}
         </div>
       </Sheet>}

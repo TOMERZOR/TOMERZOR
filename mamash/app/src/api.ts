@@ -151,6 +151,7 @@ export function demo(): Backend {
     course = hear(course, here, reportOf(s)); learn()
   }
   const p = ['איתי לוי', 'עומר כהן', 'דניאל פרץ', 'רועי ביטון', 'יונתן מזרחי', 'גיא שלום', 'עידו ברק', 'אורי נחום'].map((name, i) => go('member.add', { name, phone: `050000000${i + 2}` }))
+  go('member.add', { names: ['שקד אוחיון'] })
   const naats = [['pt', p[0]], ['nav', p[1]], ['range', p[2]], ['infosec', p[3]], ['education', p[4]], ['safety', p[5]], ['logistics', p[6]]] as const
   for (const [key, id] of naats) go('naat.assign', { key, id })
   const days: [string, string, string, string, string][] = [
@@ -175,15 +176,15 @@ export function demo(): Backend {
   go('memo.tick', { id: go('memo.add', { text: 'לבדוק מול הרכז מי חסר מחר' }, me, 300), done: true }, me, 30)
   go('memo.add', { text: 'להגיד לאיתי ולעומר להחזיר את המפתחות של כיתה 2', ...(clock(now()).minutes < 1140 ? { day: today, time: '20:00' } : { day: addDays(today, 1), time: '07:00' }) }, me, 60)
   // An exam that has been, with one who needs מועד ב׳, one who needs מועד ג׳, and one who was away. And one that is still ahead.
-  const exam = go('exam.add', { title: 'מבחן בטיחות', naat: 'safety', date: addDays(today, -2), pass: 70 }, p[5])
-  ;[86, 92, 64, 78, 95, 55, 88, 100].forEach((value, i) => go('exam.mark', { id: exam, member: [me, ...p][i], value }, p[5]))
+  const exam = go('exam.add', { title: 'מבחן בטיחות', naat: 'safety', date: addDays(today, -2), pass: 80 }, p[5])
+  ;[86, 92, 64, 82, 95, 55, 88, 100].forEach((value, i) => go('exam.mark', { id: exam, member: [me, ...p][i], value }, p[5]))
   go('exam.mark', { id: exam, member: p[4], value: 61, sitting: 'b' }, p[5])
   go('exam.give', { id: exam }, p[5])
-  go('exam.add', { title: 'מבחן ניווט עיוני', naat: 'nav', date: addDays(today, 4), pass: 70 }, p[1])
+  go('exam.add', { title: 'מבחן ניווט עיוני', naat: 'nav', date: addDays(today, 4), pass: 80 }, p[1])
   // What is practical: most have done it, one needs מועד ב׳, and two have not been to it yet.
   const skill = go('exam.add', { title: 'הסמכת קשר', skill: true })
   for (const id of [me, p[0], p[1], p[3], p[5]]) go('exam.mark', { id: skill, member: id, value: true })
-  go('exam.need', { id: skill, member: p[4], need: 'b' })
+  go('exam.mark', { id: skill, member: p[4], value: 'no' })
   for (const id of [p[2], p[5]]) go('medic.join', { date: today }, id)
   const pt = s.spaces.pt.trackers[0]
   s.members.forEach((m, i) => pt.metrics.forEach((metric, j) => [1, 2, 3].forEach((week) => {

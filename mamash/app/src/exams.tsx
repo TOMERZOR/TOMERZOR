@@ -2,11 +2,11 @@
 // grade. One list serves the tasks screen and a נע״ת's own place. Whoever runs an exam opens it to write down the results, or
 // goes by the names: what each person still has ahead of them. Each of the others sees only what they were told.
 import { GoogleSheetIcon, WhatsappIcon } from '@hugeicons/core-free-icons'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { GlassTabs } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { clock, gradeOf, howIs, isLeft, isManager, lastOf, naatName, outcomeOf, resultsOf, runsExam, runsNaat, SITTING, SITTINGS, takes, teamTitles, untold, type Id, type Mark, type NaatKey, type Outcome, type Score, type SeenExam, type Sitting, type View } from '../../shared/core.ts'
+import { clock, gradeOf, howIs, inApp, isLeft, isManager, lastOf, naatName, outcomeOf, resultsOf, runsExam, runsNaat, SITTING, SITTINGS, takes, teamTitles, untold, type Id, type Mark, type NaatKey, type Outcome, type Score, type SeenExam, type Sitting, type View } from '../../shared/core.ts'
 import { allDone, doneOf, examSums, examText, hasGrades, leftFor, leftWord, NONE, takersOf, WAIT, waitsOf } from './exam-text'
 import { examFile, handOver } from './excel'
 import { ring, Swap, Tick, useTurned } from './motion'
@@ -140,38 +140,62 @@ function Mine({ e, runs }: { e: SeenExam; runs: boolean }) {
   )
 }
 
-/** Writes one result of one person: a grade, or that they passed; or only which מועד they need. */
+/** Writes one result of one person: a grade, how it went without one, or with null that nothing is known. */
 function useMarks(e: SeenExam, member: Id) {
   const { tryAct } = useTeam()
-  return {
-    mark: (sitting: Sitting, value: Score) => tryAct('exam.mark', { id: e.id, member, sitting, value }),
-    need: (need: 'b' | 'c' | null) => tryAct('exam.need', { id: e.id, member, need }),
-  }
+  return { mark: (sitting: Sitting, value: number | 'sat' | true | 'no' | null) => tryAct('exam.mark', { id: e.id, member, sitting, value }) }
 }
 /** The מועד they are in: the one they need, or the last they have been to. */
 const nowAt = (how: Outcome | null, last: Sitting | undefined): Sitting => (how === 'b' || how === 'c' ? how : (last ?? 'a'))
-/** That they have been to it, before anything is known of how it went. In a row of its own it is only of the first time: of another one it is said by pressing the name. */
-function Sat({ e, p, m }: { e: SeenExam; p: { id: Id; name: string }; m: Mark | undefined }) {
-  const { mark } = useMarks(e, p.id), how = outcomeOf(e, m), on = how === 'sat'
-  return <Chip on={on} aria-label={`${p.name}, ${e.title}: נבחן`} className="px-3" onClick={() => void mark(nowAt(how, lastOf(m)), on ? null : 'sat')}>נבחן</Chip>
+type Went = 'sat' | 'pass' | 'no'
+/** How one time went, by itself. */
+const went = (e: SeenExam, m: Mark | undefined, x: Sitting): Went | null => { const how = outcomeOf(e, m?.[x] === undefined ? undefined : { a: m[x] }); return how === 'sat' || how === 'pass' ? how : how && 'no' }
+/** How it stands with them, under the name. `before`: with the grade that was not enough, where it is not beside it. */
+function standing(e: SeenExam, m: Mark | undefined, before = false) {
+  const how = outcomeOf(e, m), last = lastOf(m), grade = gradeOf(m)
+  if (how === null) return 'סימון תוצאה'
+  if (how === 'pass') return `${howIs(e, how)}${last === 'a' ? '' : ` ב${SITTING[last!]}`}`
+  if (how === 'sat') return `נבחן${last === 'a' ? '' : ` ב${SITTING[last!]}`}, ${howIs(e, how)}`
+  return how === 'fail' ? `לא עבר ב${SITTING.c}` : `לא עבר${before && e.pass !== null && typeof grade === 'number' ? ` (${grade})` : ''}, צריך ${SITTING[how]}`
 }
-/** Whether it stands in the row: for whoever has nothing yet, once the day has come, and for whoever waits. */
-const satHere = (e: SeenExam, m: Mark | undefined, today: string) => { const how = outcomeOf(e, m); return !e.skill && (how === 'sat' ? lastOf(m) === 'a' : how === null && isLeft(e, how, today)) }
-/** Whether there is more to say than what is in the row: where the grade is not known, or for whoever has not done yet what is practical. */
-const canSay = (e: SeenExam, m: Mark | undefined) => { const how = outcomeOf(e, m); return e.skill ? how !== 'pass' : e.pass !== null && (typeof gradeOf(m) !== 'number' || how === 'b' || how === 'c') }
-/** What is said by pressing the name. */
-function Say({ e, p, m, open }: { e: SeenExam; p: { id: Id; name: string }; m: Mark | undefined; open: boolean }) {
-  const { mark, need } = useMarks(e, p.id), how = outcomeOf(e, m), last = lastOf(m)
-  const now = nowAt(how, last)
-  // (A grade that was not enough says itself which one they need.)
-  const said = (x: 'b' | 'c') => e.pass !== null && how === x && typeof m?.[x === 'b' ? 'a' : 'b'] === 'number'
+/** The name, how it stands, and a press that opens the rest. `tick`: where there is none beside it. */
+function Who({ name, words, how, tick, open, toggle }: { tick: boolean; name: string; words: string; how: Outcome | null; open: boolean; toggle: () => void }) {
+  return (
+    <button type="button" aria-expanded={open} onClick={toggle} className="press flex min-h-14 min-w-0 flex-1 flex-col items-start justify-center rounded-xl text-start leading-snug">
+      <span className="max-w-full text-[16px] font-medium break-words">{name}</span>
+      <span className={`flex max-w-full items-center gap-1 text-[14px] ${how === 'pass' ? 'text-leaf' : how === 'sat' ? 'text-soft' : how ? 'font-semibold text-alarm' : 'font-medium text-leaf'}`}>
+        {/* (On a narrow phone it breaks after the comma, not in the middle of what is needed.) */}
+        <Swap id={`${how}${words}`}><span className="flex items-center gap-1">{how === 'pass' && tick && <Tick size={15} />}<span>{words.split(', ').map((x, i, all) => <Fragment key={i}>{i > 0 && ' '}<span className="inline-block">{x}{i < all.length - 1 && ','}</span></Fragment>)}</span></span></Swap><Arrow open={open} />
+      </span>
+    </button>
+  )
+}
+/** Everything there is to say of one person: a line for every time. Under one that was not passed the next one opens. */
+function Times({ e, p, open }: { e: SeenExam; p: { id: Id; name: string }; open: boolean }) {
+  const { mark } = useMarks(e, p.id), m = e.marks?.[p.id], last = lastOf(m)
+  const lines = SITTINGS.filter((x, i) => !i || m?.[x] !== undefined || went(e, m, SITTINGS[i - 1]!) === 'no')
+  const ways: [Went, string][] = e.skill ? [['pass', 'ביצע'], ['no', 'לא עבר']] : [['sat', 'נבחן'], ['pass', 'עבר'], ['no', 'לא עבר']]
   return (
     <Fold open={open}>
-      <div role="group" aria-label={`${p.name}, ${e.title}: ${e.skill ? 'צריך' : 'בלי ציון'}`} className="flex flex-wrap items-center gap-2 pt-1 pb-2">
-        <span className="text-[14px] text-soft">{e.skill ? 'צריך:' : 'בלי ציון:'}</span>
-        {!e.skill && now !== 'a' && how !== 'pass' && <Sat e={e} p={p} m={m} />}
-        {!e.skill && <Chip on={how === 'pass'} onClick={() => void (how === 'pass' ? mark(last!, null) : mark(now, true))}>עבר</Chip>}
-        {(['b', 'c'] as const).map((x) => <Chip key={x} on={how === x} disabled={said(x)} onClick={() => void need(how === x ? null : x)}>{SITTING[x]}</Chip>)}
+      <div className="pb-3">
+        <Rows as="div">
+          {lines.map((x) => {
+            const how = went(e, m, x), grade = e.pass !== null && m?.[x]
+            // (A grade says by itself how it went, and what is behind them stays as it is for as long as there is something after it.)
+            const fixed = typeof grade === 'number' ? `${how === 'pass' ? 'עבר' : 'לא עבר'}, לפי הציון ${grade}` : x !== last && m?.[x] !== undefined ? 'לא עבר' : null
+            return (
+              <div key={x} data-row={x} role="group" aria-label={`${p.name}, ${e.title}, ${SITTING[x]}`} className="flex min-h-12 items-center gap-2">
+                <span className="w-16 shrink-0 text-[15px] font-medium">{SITTING[x]}</span>
+                <Rows as="span" className="block min-w-0 flex-1">
+                  {fixed ? <span key="said" data-row="said" className="block text-[15px] text-soft">{fixed}</span>
+                    : <span key="ways" data-row="ways" className="flex gap-1.5">{ways.map(([way, words]) => <Chip key={way} on={how === way} bad={way === 'no'} className="px-3" onClick={() => void mark(x, how === way ? null : way === 'pass' ? true : way)}>{words}</Chip>)}</span>}
+                </Rows>
+              </div>
+            )
+          })}
+        </Rows>
+        {/* (Once a grade that was enough is written there is nothing left to choose, and after the last time there is no next one.) */}
+        <Fold open={lines.length < SITTINGS.length && !(went(e, m, last ?? 'a') === 'pass' && typeof gradeOf(m) === 'number' && e.pass !== null)}><p className="pt-1 text-[14px] text-soft">מי שלא עבר ממשיך למועד הבא.</p></Fold>
       </div>
     </Fold>
   )
@@ -181,7 +205,7 @@ function Done({ e, p, m }: { e: SeenExam; p: { id: Id; name: string }; m: Mark |
   const { mark } = useMarks(e, p.id), how = outcomeOf(e, m), on = useColour('switch'), box = useRef<HTMLSpanElement>(null)
   return (
     <span ref={box} className="whole-label relative grid h-11 w-13 shrink-0 place-items-center">
-      <Checkbox label={`${p.name}, ${e.title}: ביצע`} checked={how === 'pass'} onChange={(done) => { if (done) ring(box.current!.querySelector('[role=checkbox]')); void mark(done ? nowAt(how, lastOf(m)) : lastOf(m)!, done || null) }} color={on} shape="circle" size="md" />
+      <Checkbox label={`${p.name}, ${e.title}: ${howIs(e, 'pass')}`} checked={how === 'pass'} onChange={(done) => { if (done) ring(box.current!.querySelector('[role=checkbox]')); void mark(done ? nowAt(how, lastOf(m)) : lastOf(m)!, done || null) }} color={on} shape="circle" size="md" />
     </span>
   )
 }
@@ -224,31 +248,15 @@ function Person({ p, list }: { p: { id: Id; name: string }; list: SeenExam[] }) 
 /** One exam of one person. The grade that is written here is of the מועד they are in; the others are in its own list. */
 function Thing({ e, p }: { e: SeenExam; p: { id: Id; name: string } }) {
   const { date: today } = useClock()
-  const m = e.marks?.[p.id], how = outcomeOf(e, m), last = lastOf(m), { mark, need } = useMarks(e, p.id)
-  const [asked, setAsked] = useState(false)
-  const now = nowAt(how, last), before = SITTINGS.slice(0, SITTINGS.indexOf(now)).map((x) => m?.[x]).filter((x) => typeof x === 'number')
-  const words = [how === null && !isLeft(e, how, today) ? dayName(e.date!, today) : how === 'pass' ? `${howIs(e, how)}${last === 'a' ? '' : ` ב${SITTING[last!]}`}` : how === 'sat' ? `${last === 'a' ? '' : `${SITTING[last!]}, `}${howIs(e, how)}` : leftWord(e, how), e.pass !== null && before.length && `קודם ${before.join(', ')}`].filter(Boolean).join(' · ')
-  const title = (
-    <span className="min-w-0 flex-1">
-      <span className="block text-[16px] leading-snug font-medium break-words">{e.title}</span>
-      <span className={`block text-[14px] ${how === 'pass' ? 'text-leaf' : how && how !== 'sat' ? 'font-semibold text-alarm' : 'text-soft'}`}><Swap>{words}</Swap></span>
-    </span>
-  )
-  const look = 'flex min-h-11 min-w-0 flex-1 items-center text-start'
+  const m = e.marks?.[p.id], how = outcomeOf(e, m), { mark } = useMarks(e, p.id), now = nowAt(how, lastOf(m)), grade = m?.[now]
+  const [open, setOpen] = useState(false)
   return (
-    <li data-row={e.id} className="border-t border-line py-1.5">
-      {e.pass === null && !e.skill ? (
-        <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1"><span className="flex min-w-18 flex-1">{title}</span><Three name={`${p.name}, ${e.title}`} m={m} state={how} mark={(x, value) => void mark(x, value)} need={(x) => void need(x)} /></div>
-      ) : (
-        <>
-          <div className="flex items-center gap-2">
-            {canSay(e, m) ? <button type="button" aria-expanded={asked} onClick={() => setAsked(!asked)} className={`press rounded-xl ${look}`}>{title}</button> : <span className={look}>{title}</span>}
-            {!e.skill && <Rows as="span" className="block">{satHere(e, m, today) && <span data-row="sat" className="block"><Sat e={e} p={p} m={m} /></span>}</Rows>}
-            {e.skill ? <Done e={e} p={p} m={m} /> : <span className="w-[4.25rem] shrink-0"><Rows as="span" className="block"><span key={now} data-row={now} className="block"><Grade label={`${p.name}, ${e.title}, ${now === 'a' ? 'ציון' : `ציון ב${SITTING[now]}`}`} sitting="any" hint="ציון" value={satHere(e, m, today) ? undefined : m?.[now]} save={(n) => mark(now, n)} /></span></Rows></span>}
-          </div>
-          <Say e={e} p={p} m={m} open={asked && canSay(e, m)} />
-        </>
-      )}
+    <li data-row={e.id} className="border-t border-line py-0.5">
+      <div className="flex items-center gap-2">
+        <Who name={e.title} words={how === null && !isLeft(e, how, today) ? dayName(e.date!, today) : standing(e, m, true)} how={how} tick={e.pass !== null} open={open} toggle={() => setOpen(!open)} />
+        {e.pass === null ? <Done e={e} p={p} m={m} /> : <span className="w-[4.25rem] shrink-0"><Rows as="span" className="block"><span key={now} data-row={now} className="block"><Grade label={`${p.name}, ${e.title}, ${now === 'a' ? 'ציון' : `ציון ב${SITTING[now]}`}`} sitting="any" hint="ציון" value={grade} save={(n) => mark(now, n)} /></span></Rows></span>}
+      </div>
+      <Times e={e} p={p} open={open} />
     </li>
   )
 }
@@ -282,7 +290,8 @@ function Message({ list, names, left }: Listed) {
 /** What was written and not yet said to those whose it is. `named`: it is not in the exam's own list. */
 function Give({ e, named }: { e: SeenExam; named?: boolean }) {
   const { v, act } = useTeam()
-  const ready = untold(e).filter((id) => v.members.some((m) => m.id === id))
+  // (Whoever is not in the app has nowhere to see it.)
+  const ready = untold(e).filter((id) => v.members.some((m) => m.id === id && inApp(m)))
   // The button says that it worked, with what it was pressed with, before it goes.
   const [held, setHeld] = useState<{ n: number; grades: boolean } | null>(null)
   const [times, setTimes] = useState(0)
@@ -327,13 +336,13 @@ function Marks({ e }: { e: SeenExam }) {
   const said = useRef(rests)
   if (rests.length) said.current = rests
   const rest = ({ id, who, words, more }: (typeof rests)[number]) => ask({ calm: true, title: `${words}?`, yes: 'כן, לסמן', body: `${who.map((p) => p.name).join(', ')}.${more && `\n${more}`}`, run: () => void tryAct('exam.rest', { id: e.id, ids: who.map((p) => p.id), ...(id === 'sat' && { value: 'sat' }) }) })
-  /** Whose grade is not known: the one whose name was pressed. */
+  /** Whose name was pressed. */
   const [asked, setAsked] = useState<Id | null>(null)
   const toExcel = async () => {
     try { if (await handOver(examFile(e, v, today))) toast.success('הקובץ ירד') } catch { toast.error('הקובץ לא נוצר. נסו שוב') }
   }
   // (It stays for as long as the list is open: nothing moves under the finger with the last one.)
-  const [hint] = useState((graded || !!e.skill) && none.length > 0)
+  const [hint] = useState(none.length > 0)
   /** Whether there is a place to write in: for whoever needs this מועד, and for whoever has something from it or from a later one. */
   const has = (id: Id, x: Sitting) => { const m = e.marks![id], at = lastOf(m); return x === 'a' || how(id) === x || (!!at && SITTINGS.indexOf(at) >= SITTINGS.indexOf(x)) }
   const thrice = people.some((p) => has(p.id, 'c')), wide = thrice ? 'w-13' : 'w-[4.25rem]'
@@ -348,7 +357,7 @@ function Marks({ e }: { e: SeenExam }) {
         {chip('c', SITTING.c)}
         {(none.length < people.length || only?.what === 'none') && chip('none', NONE(e))}
       </Rows>
-      {hint && <p className="pt-3 text-[14px] text-soft">{graded ? (past ? 'עוד אין ציון? מסמנים "נבחן". ידוע רק אם עבר? לוחצים על השם.' : 'לא יודעים את הציון? לוחצים על השם.') : 'צריך מועד ב׳ או ג׳? לוחצים על השם.'}</p>}
+      {hint && <p className="pt-3 text-[14px] text-balance text-soft">{graded ? 'ציון לא חובה: לוחצים על השם ומסמנים עבר או לא עבר.' : `${howIs(e, 'pass')}? מסמנים בעיגול. לא עבר${e.skill ? '' : ' או רק נבחן'}? לוחצים על השם.`}</p>}
       {graded && (
         <div aria-hidden className="flex gap-2 pt-3 text-center text-[14px] text-soft">
           <span className="min-w-0 flex-1 text-start">ציון עובר: {e.pass}</span><span className={wide}>ציון</span>
@@ -359,26 +368,15 @@ function Marks({ e }: { e: SeenExam }) {
       <Rows className={graded ? 'pt-1' : 'pt-3'}>
         {list.map((p) => {
           const m = e.marks![p.id], state = how(p.id)
-          const say = canSay(e, m), look = 'flex min-w-0 grow items-center gap-1.5 text-start text-[16px] leading-snug font-medium'
-          const last = lastOf(m), word = e.skill && state && (state !== 'pass' ? howIs(e, state) : last !== 'a' && `ב${SITTING[last!]}`)
-          const name = <><span className="min-w-0 break-words">{p.name}</span><Swap id={`${state}${word}`}>{graded && state === 'pass' ? <span className="text-leaf"><Tick /><span className="sr-only">עבר</span></span> : graded && state === 'fail' ? <span className="text-[14px] font-semibold text-alarm">לא עבר</span> : word && <span className={`text-[14px] ${state === 'pass' ? 'font-normal text-soft' : 'font-semibold text-alarm'}`}>{word}</span>}</Swap></>
           return (
-            <li key={p.id} data-row={p.id} className="border-t border-line py-1">
-              {graded || e.skill ? (
-                <>
-                  <div className="flex min-h-11 items-center gap-2">
-                    {/* (Where there is no room beside the name it stands under it.) */}
-                    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
-                      {say ? <button type="button" aria-expanded={asked === p.id} onClick={() => setAsked(asked === p.id ? null : p.id)} className={`press min-h-11 rounded-xl ${look}`}>{name}</button> : <span className={look}>{name}</span>}
-                      {graded && <Rows as="span" className="block">{satHere(e, m, today) && <span data-row="sat" className="block"><Sat e={e} p={p} m={m} /></span>}</Rows>}
-                    </span>
-                    {e.skill ? <Done e={e} p={p} m={m} /> : SITTINGS.filter((x) => x !== 'c' || thrice).map((x) => (
-                      <span key={x} className={wide}><Rows as="span" className="block">{has(p.id, x) && <span data-row={x} className="block"><Written e={e} p={p} at={x} /></span>}</Rows></span>
-                    ))}
-                  </div>
-                  <Say e={e} p={p} m={m} open={say && asked === p.id} />
-                </>
-              ) : <Passed e={e} p={p} m={m} state={state} />}
+            <li key={p.id} data-row={p.id} className="border-t border-line py-0.5">
+              <div className="flex items-center gap-2">
+                <Who name={p.name} words={standing(e, m)} how={state} tick={graded} open={asked === p.id} toggle={() => setAsked(asked === p.id ? null : p.id)} />
+                {!graded ? <Done e={e} p={p} m={m} /> : SITTINGS.filter((x) => x !== 'c' || thrice).map((x) => (
+                  <span key={x} className={`shrink-0 ${wide}`}><Rows as="span" className="block">{has(p.id, x) && <span data-row={x} className="block"><Written e={e} p={p} at={x} /></span>}</Rows></span>
+                ))}
+              </div>
+              <Times e={e} p={p} open={asked === p.id} />
             </li>
           )
         })}
@@ -400,28 +398,7 @@ function Marks({ e }: { e: SeenExam }) {
   )
 }
 
-const Written = ({ e, p, at }: { e: SeenExam; p: { id: Id; name: string }; at: Sitting }) => { const { mark } = useMarks(e, p.id); return <Grade label={`${p.name}, ${at === 'a' ? 'ציון' : `ציון ב${SITTING[at]}`}`} sitting={at} value={at === 'a' && e.marks![p.id]?.a === 'sat' ? undefined : e.marks![p.id]?.[at]} save={(n) => mark(at, n)} /> }
-
-/** Where there are no grades: whoever passed after מועד ב׳ or ג׳ passed in it. */
-function Passed({ e, p, m, state }: { e: SeenExam; p: { id: Id; name: string }; m: Mark | undefined; state: Outcome | null }) {
-  const { mark, need } = useMarks(e, p.id), last = lastOf(m)
-  return (
-    <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
-      <span className="flex min-h-11 min-w-18 flex-1 flex-col justify-center text-[16px] leading-snug font-medium break-words">{p.name}<Swap id={String((state === 'pass' || state === 'sat') && last)}>{(state === 'pass' || state === 'sat') && last !== 'a' && <span className="text-[14px] font-normal text-soft">ב{SITTING[last!]}</span>}</Swap></span>
-      <Three name={p.name} m={m} state={state} mark={(x, value) => void mark(x, value)} need={(x) => void need(x)} />
-    </div>
-  )
-}
-function Three({ name, m, state, mark, need }: { name: string; m: Mark | undefined; state: Outcome | null; mark: (at: Sitting, value: 1 | 'sat' | null) => void; need: (next: 'b' | 'c' | null) => void }) {
-  const chip = 'px-2', last = lastOf(m), now = nowAt(state, last)
-  return (
-    <span role="group" aria-label={name} className="flex gap-1.5">
-      <Chip on={state === 'sat'} className={chip} onClick={() => mark(now, state === 'sat' ? null : 'sat')}>נבחן</Chip>
-      <Chip on={state === 'pass'} className={chip} onClick={() => (state === 'pass' ? mark(last!, null) : mark(now, 1))}>עבר</Chip>
-      {(['b', 'c'] as const).map((x) => <Chip key={x} on={state === x} className={chip} onClick={() => need(state === x ? null : x)}>{SITTING[x]}</Chip>)}
-    </span>
-  )
-}
+const Written = ({ e, p, at }: { e: SeenExam; p: { id: Id; name: string }; at: Sitting }) => { const { mark } = useMarks(e, p.id); return <Grade label={`${p.name}, ${at === 'a' ? 'ציון' : `ציון ב${SITTING[at]}`}`} sitting={at} value={e.marks![p.id]?.[at]} save={(n) => mark(at, n)} /> }
 
 /** One grade. Enter goes on to the next person. */
 function Grade({ label, sitting, value, hint, save }: { label: string; sitting: Sitting | 'any'; value: Score | undefined; hint?: string; save: (value: number | null) => Promise<boolean> }) {
@@ -435,7 +412,7 @@ function Grade({ label, sitting, value, hint, save }: { label: string; sitting: 
     setDraft(null)
   }
   return (
-    <input aria-label={label} data-sitting={sitting} inputMode="decimal" placeholder={value === null ? '?' : value === 'sat' ? 'נבחן' : value ? 'עבר' : hint} enterKeyHint="next" value={draft ?? shown}
+    <input aria-label={label} data-sitting={sitting} inputMode="decimal" placeholder={value === null || value === true ? '–' : hint} enterKeyHint="next" value={draft ?? shown}
       onChange={(e) => setDraft(e.target.value.replace(/[^\d.,]/g, '').slice(0, 5))}
       onFocus={(e) => e.target.select()} onBlur={() => void commit()}
       onKeyDown={(e) => {
@@ -450,7 +427,7 @@ function Grade({ label, sitting, value, hint, save }: { label: string; sitting: 
 
 type Kind = 'grade' | 'pass' | 'skill'
 /** What is a pass until it is said otherwise. */
-const PASS = 70
+const PASS = 80
 const kindOf = (e?: SeenExam): Kind => (!e ? 'grade' : e.skill ? 'skill' : e.pass === null ? 'pass' : 'grade')
 /** What an exam is, for the forms that make one. `exam`: what it was. */
 export function ExamFields({ exam, children }: { exam?: SeenExam; children?: ReactNode }) {

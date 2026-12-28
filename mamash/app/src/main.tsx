@@ -5,7 +5,7 @@ import { GlassButton, GlassTabs, setGlassTempo } from '@/components/liquid-glass
 import { GlassSearch, type GlassSearchLayer } from '@/components/liquid-glass/glass-search'
 import { followGlass } from '@/components/liquid-glass/glass-layer'
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
-import { addDays, ALREADY, clock, isPoll, MEDICAL, NAATS, naatName, showPhone, teamTitles, titlesOf, type NaatKey, type Title } from '../../shared/core.ts'
+import { addDays, ALREADY, clock, inApp, isPoll, MEDICAL, NAATS, naatName, showPhone, teamTitles, titlesOf, type NaatKey, type Title } from '../../shared/core.ts'
 import { DEMO, demo, join, joinInfo, pair, Refused, server, setup, type Backend } from './api'
 import { EmblemPicker } from './emblem'
 import { holderElsewhere, Naats, NaatSpace, wideFor } from './naats'
@@ -145,7 +145,7 @@ function App({ onLeave }: { onLeave: () => void }) {
   }, [api, go])
 
   const layers = useMemo<GlassSearchLayer[]>(() => [
-    { value: 'people', label: 'אנשים', icon: <Icon icon={UserGroupIcon} />, items: v.members.map((m) => ({ value: m.id, label: m.name, description: v.mamash.id === m.id ? 'ממ״ש' : titlesOf(v).filter((n) => v.naats[n.key] === m.id).map((n) => naatName(v, n.key)).join(', ') || showPhone(m.phone), keywords: [showPhone(m.phone), showPhone(m.phone).replace(/-/g, ''), ...(v.mamash.id === m.id ? ['ממש', 'ממ״ש'] : [])] })) },
+    { value: 'people', label: 'אנשים', icon: <Icon icon={UserGroupIcon} />, items: v.members.map((m) => ({ value: m.id, label: m.name, description: v.mamash.id === m.id ? 'ממ״ש' : titlesOf(v).filter((n) => v.naats[n.key] === m.id).map((n) => naatName(v, n.key)).join(', ') || (inApp(m) ? showPhone(m.phone) : 'לא באפליקציה'), keywords: [...(inApp(m) ? [showPhone(m.phone), showPhone(m.phone).replace(/-/g, '')] : []), ...(v.mamash.id === m.id ? ['ממש', 'ממ״ש'] : [])] })) },
     { value: 'events', label: 'לוז', icon: <Icon icon={Calendar03Icon} />, items: v.events.filter((e) => e.date >= addDays(today, -7)).sort((a, b) => Number(a.date < today) - Number(b.date < today) || a.date.localeCompare(b.date) || a.start.localeCompare(b.start)).map((e) => ({ value: e.id, label: e.title, description: `${dayName(e.date, today)} ${e.start}${e.place ? ` · ${e.place}` : ''}`, keywords: [e.place, e.note].filter(Boolean) })).concat(Object.entries(v.notes ?? {}).filter(([d]) => d >= addDays(today, -7)).sort().map(([d, note]) => ({ value: d, label: note.split('\n')[0]!.slice(0, 80), description: `דגשים · ${dayName(d, today)}`, keywords: [note, 'דגשים'] }))) },
     { value: 'updates', label: 'עדכונים', icon: <Icon icon={Megaphone01Icon} />, items: updates.map((p) => ({ value: p.id, label: p.text.split('\n')[0]!.slice(0, 80), description: `${p.key ? naatName(v, p.key) : v.members.find((m) => m.id === p.by)?.name ?? v.team.name} · ${ago(p.at)}`, keywords: [p.text] })) },
     { value: 'tasks', label: 'משימות', icon: <Icon icon={CheckListIcon} />, items: v.tasks.map((t) => ({ value: t.id, label: t.title, description: t.done ? 'בוצע' : t.due ? `עד ${dayName(t.due, today)}` : 'פתוחה', keywords: [t.note, ...t.who.map((id) => v.members.find((m) => m.id === id)?.name ?? '')].filter(Boolean) })).concat((v.memos ?? []).map((m) => ({ value: m.id, label: firstLine(m.text), description: `לא לשכוח${m.done ? ' · סומן' : ''}`, keywords: [m.text] }))) },

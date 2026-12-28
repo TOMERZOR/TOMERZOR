@@ -4,7 +4,7 @@ import { Add01Icon, ArrowLeft01Icon, Cancel01Icon, Home01Icon, Megaphone01Icon, 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { GlassButton } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { addDays, ANSWER, ANSWERS, clock, followsPost, isPoll, isWide, mamashAt, minutesOf, naatName, nextAt, NO_TURN, optionsOf, picksOf, remindAt, runsPost, timeOf, turnNow, TURNS, type Id, type NaatKey } from '../../shared/core.ts'
+import { addDays, ANSWER, ANSWERS, clock, followsPost, inApp, isPoll, isWide, mamashAt, minutesOf, naatName, nextAt, NO_TURN, optionsOf, picksOf, remindAt, runsPost, timeOf, turnNow, TURNS, type Id, type NaatKey } from '../../shared/core.ts'
 import { AskAlerts, useNudge } from './alerts'
 import { unsaved } from './fresh'
 import { chosen } from './guess'
@@ -266,6 +266,8 @@ function Answers({ p, runs, own, open, onClose, onEdit, onDelete }: { p: Item; r
   const { v, person, act, tryAct } = useTeam()
   const { date: today } = useClock()
   const say = wordsOf(p), missing = p.missing ?? []
+  // (Whoever is not in the app cannot be reminded there.)
+  const reach = missing.filter((id) => { const m = person(id); return m && m.id !== v.me && inApp(m) })
   const names = (ids: Id[]) => ids.flatMap((id) => person(id)?.name ?? []).sort((a, b) => a.localeCompare(b, 'he'))
   const who = (n: number) => Object.keys(p.got ?? {}).filter((id) => picksOf(p, id).includes(n))
   const groups = p.one ? [] : optionsOf(p).map((option, i) => ({ title: p.ask === 'read' ? say.some : p.ask === 'count' ? ['נמצאים', 'לא נמצאים'][i]! : option, ids: who(i) }))
@@ -299,14 +301,14 @@ function Answers({ p, runs, own, open, onClose, onEdit, onDelete }: { p: Item; r
                   const m = person(id)
                   return m && (
                     <li key={id} data-row={id} className="flex min-h-14 items-center gap-2">
-                      <span className="min-w-0 flex-1"><span className="block leading-snug font-medium break-words">{m.name}{id === v.me && <span className="font-normal opacity-70"> (אני)</span>}</span>{v.quiet?.includes(id) && <span className="block text-[13px] opacity-70">בלי התראות</span>}</span>
+                      <span className="min-w-0 flex-1"><span className="block leading-snug font-medium break-words">{m.name}{id === v.me && <span className="font-normal opacity-70"> (אני)</span>}</span>{(!inApp(m) || v.quiet?.includes(id)) && <span className="block text-[13px] opacity-70">{inApp(m) ? 'בלי התראות' : 'לא באפליקציה'}</span>}</span>
                       {p.ask === 'count' && <button type="button" onClick={() => void tryAct('post.answer', { id: p.id, choice: 0, member: id })} aria-label={`${m.name}: נמצא`} className="press min-h-11 rounded-full bg-current/8 px-3.5 text-[15px] font-medium">נמצא</button>}
                       {id !== v.me && <Reach person={m} text={p.ask === 'count' ? 'מחכים לך במצבה. צריך ללחוץ "נמצא" בממ״ש קל.' : `${p.text}\n\nזה מחכה לך בממ״ש קל.`} />}
                     </li>
                   )
                 })}
               </Rows>
-              {!p.teams && <Do run={() => act('post.remind', { id: p.id })} icon={Notification01Icon} label="שליחת תזכורת" done={missing.length === 1 ? 'התזכורת נשלחה' : `נשלחה ל־${missing.length} אנשים`} className="mt-2 w-full bg-current/8" />}
+              {!p.teams && <Fold open={reach.length > 0}><Do run={() => act('post.remind', { id: p.id })} icon={Notification01Icon} label="שליחת תזכורת" done={reach.length === 1 ? 'התזכורת נשלחה' : `נשלחה ל־${reach.length} אנשים`} className="mt-2 w-full bg-current/8" /></Fold>}
             </section>
           </Fold>
           {/* (Of all the teams, names would be only of this one.) */}
@@ -449,7 +451,7 @@ export function First({ onSettings }: { onSettings: () => void }) {
   // A new team, still of one: the first thing is to bring the others. Once that was looked at, the word about this phone has its turn.
   const { v, manager } = useTeam()
   const [inviting, setInviting] = useState<'yes' | 'was' | null>(null)
-  const alone = !FIRST && manager && v.members.length === 1 && !(inviting === 'was' && nudge.need && nudge.need !== 'first')
+  const alone = !FIRST && manager && v.members.filter(inApp).length === 1 && !(inviting === 'was' && nudge.need && nudge.need !== 'first')
   return (
     <>
     <Rows aria-label="להתחלה">
@@ -560,7 +562,7 @@ export function Compose({ open, onClose, naat, wide, whom: first }: { open: bool
   const pick = (ask: Draft['ask']) => {
     if (ask !== 'turns' || (from && day >= today)) return change({ ask })
     const late = minutes >= 21 * 60, first = late ? 8 * 60 : (Math.floor(minutes / 60) + 1) * 60
-    change({ ask, day: late ? addDays(today, 1) : today, from: timeOf(first), to: timeOf(first + every * Math.min(TURNS, Math.max(2, v.members.length))) })
+    change({ ask, day: late ? addDays(today, 1) : today, from: timeOf(first), to: timeOf(first + every * Math.min(TURNS, Math.max(2, v.members.filter(inApp).length))) })
   }
   const hours = hoursOf(draft), subject = v.wide?.find((t) => t.key === over)?.name
   const sent = useRef<Draft>(null)

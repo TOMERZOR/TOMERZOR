@@ -13,8 +13,12 @@ export type Holder = { team: string; id: Id; name: string }
 export type WideTitle = Title & { holder: Holder | null; since?: number }
 export type Prefs = { schedule: boolean; tasks: boolean; posts: boolean }
 
-/** `at`: when they joined. The first members have none, and count as there from the start. */
-export type Member = { id: Id; name: string; phone: string; admin?: boolean; at?: number; prefs: Prefs }
+/**
+ * `at`: when they joined. The first members have none, and count as there from the start. Without a phone it is only a
+ * name: someone of the team who is not in the app. What others write of people is written of them too, and nothing waits
+ * for their own answer. `since`: when someone who was a name came into the app.
+ */
+export type Member = { id: Id; name: string; phone: string; admin?: boolean; at?: number; since?: number; prefs: Prefs }
 export type Area = { id: Id; name: string }
 export type Event = { id: Id; date: string; start: string; end: string; title: string; place: string; note: string }
 export type Task = {
@@ -133,7 +137,9 @@ export type View = Omit<State, 'medic' | 'members' | 'posts' | 'spaces' | 'tasks
   memos?: Omit<Memo, 'rang'>[]
   me: Id
   today: string
-  members: (Omit<Member, 'prefs' | 'at'> & { prefs?: Prefs })[]
+  members: (Omit<Member, 'prefs' | 'at' | 'since'> & { prefs?: Prefs })[]
+  /** A name that is not in the app, and someone who came in later and may be the same person. Only whoever can make them one is told. */
+  twins?: [Id, Id][]
   medic: Record<string, { count: number; mine: boolean; who?: Id[] }>
   posts: Update[]
   spaces: Record<NaatKey, { trackers: Tracker[]; posts: Update[] }>
@@ -179,7 +185,7 @@ export const isWide = (key: NaatKey | null | undefined): key is NaatKey => !!key
 export const KNOWLEDGE = 'c-knowledge'
 /** The same name, however its quotes and spaces are written. */
 const letters = (words: string) => words.replace(/[^א-תA-Za-z0-9]/g, '')
-const same = (a: string, b: string) => a === b || (letters(a) !== '' && letters(a) === letters(b))
+export const same = (a: string, b: string) => a === b || (letters(a) !== '' && letters(a) === letters(b))
 /** The titles the course always has: one over each of `NAATS`, and `KNOWLEDGE`. One that was added by the same name before is that one. */
 export const allWide = (had: WideTitle[] = [{ key: KNOWLEDGE, name: 'ניהול ידע', holder: null }]): WideTitle[] =>
   [...NAATS.filter((n) => !had.some((t) => same(t.name, n.name))).map((n): WideTitle => ({ key: `c-${n.key}`, name: n.name, holder: null })), ...had]
@@ -273,6 +279,8 @@ export function nowAndNext(events: Event[], date: string, minutes: number) {
 
 // ---------- Who may do what ----------
 
+/** Whether they are in the app, or only a name in the team's lists. */
+export const inApp = (m: Pick<Member, 'phone'>) => m.phone !== ''
 type Reads = Pick<State, 'mamash' | 'naats'> & { members: { id: Id; admin?: boolean }[] }
 export const isMamash = (s: Reads, id: Id) => s.mamash.id === id
 /** The ממ״ש, and the permanent administrator who can fix things. */
@@ -365,14 +373,19 @@ export function turnNow(p: Pick<Post, 'one' | 'got' | 'turn'>): { id: Id; at: nu
 /** Who led the team at that moment: an update keeps saying it came from the ממ״ש after the title has moved on. */
 export const mamashAt = (s: Pick<State, 'mamash' | 'history'>, at: number) => (at >= s.mamash.since ? s.mamash.id : (s.history.find((h) => h.from <= at && at < h.to)?.id ?? null))
 const WEEK_MS = 7 * 86_400_000
+const cameIn = (m: Member) => m.since ?? m.at ?? 0
 /** Everyone but its writer, as the team was when it went out. A report: whoever has the subject now, or without one the ממ״ש. */
 export function asked(s: State, p: Post): Id[] {
   if (p.ask === 'report') { const under = underOf(s, p.over!); return [(under && s.naats[under.key]) ?? s.mamash.id].filter((id) => id !== p.by) }
-  return p.ask ? s.members.filter((m) => m.id !== p.by && (m.at ?? 0) <= p.at).map((m) => m.id) : []
+  // (Of the team's own count are also those who are not in the app: whoever counts marks them.)
+  const own = p.ask === 'count' && !p.from
+  return p.ask ? s.members.filter((m) => m.id !== p.by && (own ? (m.at ?? 0) <= p.at : inApp(m) && cameIn(m) <= p.at)).map((m) => m.id) : []
 }
 export const missing = (s: State, p: Post) => (p.ask === 'report' ? (s.course.dispatches.some((d) => d.to === p.id && d.team === s.course.here) ? [] : asked(s, p)) : asked(s, p).filter((id) => p.got?.[id] === undefined))
+/** Those of them who can be told something. */
+const reached = (s: Pick<State, 'members'>, ids: Id[]) => ids.filter((id) => s.members.some((m) => m.id === id && inApp(m)))
 /** After a week, and turns after their day, it no longer asks for attention. It can still be answered. */
-const waits = (s: State, p: Post, me: Id, now: number) => (p.one ? p.day! >= clock(now).date : now - p.at < WEEK_MS) && missing(s, p).includes(me)
+const waits = (s: State, p: Post, me: Id, now: number) => (p.one ? p.day! >= clock(now).date : now - p.at < WEEK_MS) && missing(s, p).includes(me) && cameIn(s.members.find((m) => m.id === me)!) <= p.at
 const lists = (s: State) => [s.posts, ...titlesOf(s).map((n) => s.spaces[n.key]!.posts)]
 /** How far each team is with an update of the whole course, or a task. This one's own numbers are always the newest. */
 export function standing(s: State, id: Id): Standing[] {
@@ -423,7 +436,7 @@ export function runSteps(before: State, now: number): { state: State; push: Push
     // (What came from another team, its writer hears about there.)
     if (p.until! <= now) { p.step = 2; if (!p.from || s.members.some((m) => m.id === p.by)) push.push(outcome(s, p)); continue }
     p.step = 1; p.reminded = now
-    const to = missing(s, p)
+    const to = reached(s, missing(s, p))
     if (to.length) push.push({ to, kind: 'always', title: `תזכורת: ${p.did ? 'לבצע' : p.ask === 'report' ? 'לדווח' : 'לענות'} עד ${timeOf(clock(p.until!).minutes)}`, body: brief(p.text), go: `post-${p.id}`, tag: `post-${p.id}` })
   }
   for (const m of s.memos) {
@@ -532,6 +545,14 @@ function taskSeen(s: State, { each, reminded: _, ...t }: Task, me: Id): SeenTask
   const of = doers(s, { ...t, each }), n = of.filter((id) => each[id]).length, mine = isMine(t, me), at = mine ? (each[me] ?? null) : n === of.length ? Math.max(0, ...of.map((id) => each[id]!)) : null
   return { ...t, done: at !== null, doneBy: at !== null && mine ? me : null, doneAt: at, each: { n, of: of.length, mine, ...((canEditTask(s, me, t) || isManager(s, me)) && { got: each, missing: of.filter((id) => !each[id]) }) } }
 }
+/** Names that are not in the app, each with the one person who came in after it was written and goes by the same name, or by a part of it. */
+export function twinsOf(s: Pick<State, 'members'>): [Id, Id][] {
+  const words = (name: string) => name.split(/\s+/).map(letters).filter(Boolean), within = (a: string[], b: string[]) => a.length > 0 && a.every((x) => b.includes(x))
+  return s.members.filter((m) => !inApp(m)).flatMap((was): [Id, Id][] => {
+    const own = words(was.name), like = s.members.filter((m) => { const w = words(m.name); return inApp(m) && cameIn(m) > (was.at ?? 0) && (within(own, w) || within(w, own)) })
+    return like.length === 1 ? [[was.id, like[0]!.id]] : []
+  })
+}
 export function view(saved: State, me: Id, now: number): View {
   const { date: today } = clock(now)
   const s = forgetPast({ ...saved, medic: { ...saved.medic }, spaces: Object.fromEntries(titlesOf(saved).map((n) => [n.key, { ...saved.spaces[n.key]! }])) }, now)
@@ -550,7 +571,8 @@ export function view(saved: State, me: Id, now: number): View {
     memos: memos.filter((m) => m.by === me && isKept(m, now)).map(({ rang: _, ...m }) => m),
     // (An exam that is not theirs is not there for them, unless they run it. For whom else it is, only whoever runs it is told.)
     exams: s.exams.filter((e) => takes(e, me) || runsExam(s, me, e)).map(({ marks, given, who, ...e }) => ({ ...e, ...(given[me] && takes({ who }, me) && { mine: withSat(given[me], marks[me]) }), ...(runsExam(s, me, e) && { marks, given, ...(who && { who }) }) })),
-    members: s.members.map(({ prefs, at: _, ...m }) => (m.id === me ? { ...m, prefs } : m)),
+    members: s.members.map(({ prefs, at: _, since: __, ...m }) => (m.id === me ? { ...m, prefs } : m)),
+    ...(isManager(s, me) && { twins: twinsOf(s) }),
     posts: see(s.posts, null),
     spaces: Object.fromEntries(titlesOf(s).map((n) => [n.key, { trackers: s.spaces[n.key]!.trackers, posts: see(s.spaces[n.key]!.posts, n.key) }])),
   }
@@ -593,6 +615,7 @@ const LIMITS = { members: 60, events: 4000, tasks: 1500, exams: 80, memos: 100, 
 export const ANSWERS = 10, ANSWER = 60
 export const TURNS = 40
 const REMIND_MS = 10 * 60_000
+const AWAY = 'מי שנשאר לא באפליקציה, ואי אפשר לשלוח לו תזכורת. אפשר לסמן אותו כאן'
 
 /** Runs one action for one person. Returns a new state; the one passed in is never changed. */
 export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
@@ -605,7 +628,9 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
   const manager = () => { if (!isManager(s, me)) denied() }
   const lead = () => { if (!isLead(s, me)) no('את הנע״תים המסלוליים בוחר מנהל האפליקציה', 403) }
   const member = (id: unknown) => s.members.find((m) => m.id === id) ?? no('האדם לא נמצא בצוות', 404)
-  const everyone = () => s.members.map((m) => m.id).filter((id) => id !== me)
+  /** Someone who can be given something to run. */
+  const present = (id: unknown) => { const m = member(id); return inApp(m) ? m : no(`${m.name} לא באפליקציה. קודם מצרפים מהמסך "צוות"`) }
+  const everyone = () => s.members.filter((m) => m.id !== me && inApp(m)).map((m) => m.id)
   const naatKey = (key: unknown) => titlesOf(s).find((n) => n.key === key)?.key ?? no('הנע״ת לא קיים', 404)
   /** Something for the whole course: its place there is not here, so it only goes on from here. */
   const send = (wish: Wish) => { out.errand = { ...wish, by: { id: me, name: actor.name } } }
@@ -834,8 +859,8 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
     case 'task.remind': {
       const t = task(a.id)
       if (!t.each || !(canEditTask(s, me, t) || isManager(s, me))) denied()
-      const to = left(s, t).filter((id) => id !== me)
-      if (!to.length) no('כולם כבר השלימו')
+      const all = left(s, t).filter((id) => id !== me), to = reached(s, all)
+      if (!to.length) no(all.length ? AWAY : 'כולם כבר השלימו')
       if (t.reminded && ctx.now - t.reminded < REMIND_MS) no('כבר נשלחה תזכורת. אפשר שוב בעוד כמה דקות')
       t.reminded = ctx.now
       out.push.push({ to, kind: 'always', title: 'תזכורת: משימה שמחכה לך', body: t.title + dueText(t), go: 'tasks', tag: `task-${t.id}` })
@@ -886,13 +911,14 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
     }
     case 'exam.need':
     case 'exam.mark': {
-      // One result, of one person. `value`: the grade, or 1 for passed and 0 for not; true: passed, with a grade nobody knows; 'sat': has been to it, and the result is not in yet; null takes it away. Or only which
+      // One result, of one person. `value`: the grade, or 1 for passed and 0 for not; true: passed, with a grade nobody knows; 'sat': has been to it, and the result is not in yet; 'no': did not pass, with or without anyone knowing the grade, and so needs the next one; null takes it away. Or only which
       // מועד they need, when nobody knows the grade: `need`.
       const e = exam(a.id), who = member(a.member).id, sitting = SITTINGS.find((x) => x === a.sitting) ?? 'a'
       const mark = a.type === 'exam.need' ? needing(e, e.marks[who], a.need === 'b' || a.need === 'c' ? a.need : null) : { ...e.marks[who] }
       if (a.type === 'exam.need') { /* that is all */ } else if (a.value === null || a.value === undefined || a.value === '') delete mark[sitting]
       else if (a.value === true) mark[sitting] = e.pass === null ? 1 : true
       else if (a.value === 'sat') mark[sitting] = e.skill ? 1 : 'sat'
+      else if (a.value === 'no') mark[sitting] = e.pass === null ? 0 : null
       else {
         const n = Number(a.value)
         if (e.pass === null ? n !== 0 && n !== 1 : !(n >= 0 && n <= 100)) no(e.pass === null ? 'התוצאה לא תקינה' : 'ציון הוא בין 0 ל־100')
@@ -1003,7 +1029,18 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
 
     // ----- people -----
     case 'member.add': {
-      manager(); full(s.members, 'members')
+      manager()
+      if (Array.isArray(a.names)) {
+        // Only names, for whoever is not in the app. Each person is in the team once.
+        const names = a.names.map((x) => text(x, 40, 'שם')).filter((x, i, all) => all.findIndex((y) => same(x, y)) === i), had = names.filter((x) => s.members.some((m) => same(m.name, x)))
+        if (!names.length) no('חסר שם')
+        if (had.length) no(`כבר בצוות: ${had.join(', ')}`)
+        if (s.members.length + names.length > LIMITS.members) no('הגעתם למספר המרבי')
+        for (const name of names) s.members.push({ id: ctx.id(), name, phone: '', at: ctx.now, prefs: { ...PREFS } })
+        out.id = s.members.at(-names.length)!.id
+        break
+      }
+      full(s.members, 'members')
       const m: Member = { id: ctx.id(), name: text(a.name, 40, 'שם'), phone: phone(a.phone), at: ctx.now, prefs: { ...PREFS } }
       if (s.members.some((x) => x.phone === m.phone)) no('כבר יש בצוות אדם עם המספר הזה')
       s.members.push(m); out.id = m.id
@@ -1012,9 +1049,30 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
     case 'member.update': {
       const m = member(a.id)
       if (m.id !== me) { manager(); if (m.admin) denied() }
-      const next = phone(a.phone)
-      if (s.members.some((x) => x !== m && x.phone === next)) no('כבר יש בצוות אדם עם המספר הזה')
+      // (Somebody who is only a name stays so until there is a number, and then keeps everything that was written of them.)
+      const next = !inApp(m) && !a.phone ? '' : phone(a.phone)
+      if (next && s.members.some((x) => x !== m && x.phone === next)) no('כבר יש בצוות אדם עם המספר הזה')
+      if (next && !inApp(m)) m.since = ctx.now
       m.name = text(a.name, 40, 'שם'); m.phone = next
+      break
+    }
+    case 'member.merge': {
+      // Somebody who was only a name has signed up by themselves: what was written of the name is theirs. Where something is written of both, theirs stays.
+      manager()
+      const was = member(a.id), m = present(a.into), swap = (ids: Id[]) => [...new Set(ids.map((id) => (id === was.id ? m.id : id)))]
+      if (inApp(was)) no(`${was.name} כבר באפליקציה`)
+      const move = <T,>(from: Record<Id, T> | undefined, join = (_: T, own: T) => own) => {
+        if (!from || from[was.id] === undefined) return
+        from[m.id] = from[m.id] === undefined ? from[was.id]! : join(from[was.id]!, from[m.id]!)
+        delete from[was.id]
+      }
+      for (const e of s.exams) { if (e.who) e.who = swap(e.who); if (e.marks[m.id]) delete e.given[was.id]; move(e.marks); move(e.given) }
+      for (const t of s.tasks) { t.who = swap(t.who); move(t.each) }
+      for (const n of teamTitles(s)) for (const t of s.spaces[n.key]!.trackers) for (const v of Object.values(t.values)) move(v, (old, own) => ({ ...old, ...own }))
+      for (const p of lists(s).flat()) { move(p.got); move(p.all) }
+      m.since = cameIn(m)
+      if (m.at !== undefined) { if (was.at === undefined) delete m.at; else m.at = Math.min(m.at, was.at) }
+      s.members = s.members.filter((x) => x !== was)
       break
     }
     case 'member.remove': {
@@ -1048,11 +1106,11 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
     }
     case 'mamash.give': {
       manager()
-      const m = member(a.id)
+      const m = present(a.id)
       if (isMamash(s, m.id)) no(`${m.name} כבר הממ״ש`)
       s.history.push({ id: s.mamash.id, from: s.mamash.since, to: ctx.now })
       s.mamash = { id: m.id, since: ctx.now }
-      out.push.push({ to: s.members.map((x) => x.id).filter((id) => id !== me && id !== m.id), kind: 'always', title: 'ממ״ש חדש לצוות', body: `הממ״ש מעכשיו: ${m.name}`, go: 'team', tag: 'mamash' })
+      out.push.push({ to: everyone().filter((id) => id !== m.id), kind: 'always', title: 'ממ״ש חדש לצוות', body: `הממ״ש מעכשיו: ${m.name}`, go: 'team', tag: 'mamash' })
       if (m.id !== me) out.push.push({ to: [m.id], kind: 'always', title: 'התפקיד אצלך', body: 'מעכשיו הלוז והמשימות של הצוות בניהולך', go: 'schedule', tag: 'mamash' })
       break
     }
@@ -1063,11 +1121,11 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
         lead()
         const { holder } = s.wide.find((n) => n.key === key)!, team = String(a.team ?? s.course.here), id = a.id ? String(a.id) : null
         if (id === (holder?.id ?? null) && (!holder || holder.team === team)) break
-        send({ type: 'title.give', key, to: id ? { team, id, name: team === s.course.here ? member(id).name : '' } : null })
+        send({ type: 'title.give', key, to: id ? { team, id, name: team === s.course.here ? present(id).name : '' } : null })
         break
       }
       manager()
-      const to = a.id ? member(a.id) : null
+      const to = a.id ? present(a.id) : null
       if (s.naats[key] !== (to?.id ?? null)) give(key, to?.id ?? null)
       break
     }
@@ -1230,8 +1288,8 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
         send({ type: 'post.remind', id: p.id })
         break
       }
-      const to = missing(s, p).filter((id) => id !== me)
-      if (!to.length) no('כולם כבר ענו')
+      const all = missing(s, p).filter((id) => id !== me), to = reached(s, all)
+      if (!to.length) no(all.length ? AWAY : 'כולם כבר ענו')
       if (p.reminded && ctx.now - p.reminded < REMIND_MS) no('כבר נשלחה תזכורת. אפשר שוב בעוד כמה דקות')
       p.reminded = ctx.now
       out.push.push({ to, kind: 'always', title: p.ask === 'count' ? 'תזכורת: מצבה' : p.one ? 'תזכורת: לבחור תור' : 'תזכורת: מחכים לתשובה שלך', body: brief(p.text), go: `post-${p.id}`, tag: `post-${p.id}` })
@@ -1389,7 +1447,7 @@ export function schedulePush(s: State, dates: string[], by: Id[], now: number, b
   }
   // Alone, an editor needs no news of their own edit; two editors do of each other's.
   const skip = by.length === 1 ? by[0] : null
-  const to = s.members.map((m) => m.id).filter((id) => id !== skip)
+  const to = s.members.filter((m) => m.id !== skip && inApp(m)).map((m) => m.id)
   return to.length ? { to, kind: 'schedule', title, body, go: `schedule-${day}`, tag: 'schedule' } : null
 }
 

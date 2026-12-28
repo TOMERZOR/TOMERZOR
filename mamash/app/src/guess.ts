@@ -1,7 +1,7 @@
 // What a press changes, worked out on the phone. The screen answers the finger at once, and a moment later the
 // server's own answer takes its place; when it refuses, what was there returns. Only what follows from this
 // person's own view is here. A form waits for the server, so that nothing typed is ever lost.
-import { clock, dayEvents, isMamash, isTime, isWide, minutesOf, needing, restOf, resultsOf, teamTitles, timeOf, titlesOf, untold, type Holder, type Id, type Mark, type NaatKey, type Score, type SeenExam, type SeenTask, type Tracker, type Update, type View } from '../../shared/core.ts'
+import { clock, dayEvents, isMamash, isTime, isWide, minutesOf, restOf, resultsOf, teamTitles, timeOf, titlesOf, untold, type Holder, type Id, type Mark, type NaatKey, type Score, type SeenExam, type SeenTask, type Tracker, type Update, type View } from '../../shared/core.ts'
 import { NUMBER } from './which'
 
 /** From the server's view to the one after the press. The server's may have it already, so nothing here adds up twice. */
@@ -69,12 +69,13 @@ export function guess(v: View, type: string, a: Record<string, any>): Guess | nu
     case 'area.delete': return (v) => ({ ...v, areas: v.areas.filter((x) => x.id !== a.id), tasks: v.tasks.map((t) => (t.area === a.id ? { ...t, area: null } : t)) })
 
     case 'exam.delete': return (v) => onExam(v, a.id, () => null)
-    case 'exam.need':
     case 'exam.mark': {
-      const n = a.value === null || type === 'exam.need' ? undefined : a.value === true || a.value === 'sat' ? (a.value as true | 'sat') : Math.round(Number(a.value) * 10) / 10
-      if (typeof n === 'number' && !(n >= 0 && n <= 100)) return null
+      const said = typeof a.value !== 'number' && a.value !== null, n = said ? undefined : Math.round(Number(a.value) * 10) / 10
+      if (!said && a.value !== null && !(n! >= 0 && n! <= 100)) return null
       return (v) => onExam(v, a.id, (e) => {
-        const had = e.marks?.[a.member], mark = type === 'exam.need' ? needing(e, had, a.need) : (put<Score>({ ...had } as Record<string, Score>, a.sitting, (n === true && e.pass === null) || (n === 'sat' && e.skill) ? 1 : n) as Mark), none = !Object.keys(mark).length
+        // (Without grades it is a yes or a no.)
+        const value: Score | undefined = a.value === null ? undefined : a.value === 'no' ? (e.pass === null ? 0 : null) : (a.value === true && e.pass === null) || (a.value === 'sat' && e.skill) ? 1 : said ? (a.value as true | 'sat') : n
+        const mark = put<Score>({ ...e.marks?.[a.member] } as Record<string, Score>, a.sitting, value) as Mark, none = !Object.keys(mark).length
         const next = { ...e, marks: put(e.marks ?? {}, a.member, none ? undefined : mark), ...(!Object.keys(resultsOf(mark)).length && { given: put(e.given ?? {}, a.member, undefined) }) }
         if (none && a.member === v.me) delete next.mine
         return none ? next : opened(v, next, [a.member], now)

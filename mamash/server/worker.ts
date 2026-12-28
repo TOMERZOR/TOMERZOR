@@ -14,7 +14,7 @@
 //   POST /join/info   { key } -> { free, own, team }   the נע״תים still free, for someone holding the team's sign-up link
 //   POST /join        { key, name, phone, naat } -> { token }   signs up
 //   GET  /ws          WebSocket; the first message is { token }, then { t: 'changed' } on every change
-//  with Authorization: Bearer <token>, and ?v=<how much the app knows of>: 2 titles other than the first seven, 3 reports between them:
+//  with Authorization: Bearer <token>, and ?v=<how much the app knows of>: 2 titles other than the first seven, 3 reports between them, 4 a third time for an exam:
 //   GET  /state       what this person may see; for the ממ״ש also who has no notifications on
 //   POST /act         { type, ... } -> { view, id }       see shared/core.ts
 //   POST /link        { id } -> { token }         a new personal link for someone (ממ״ש, administrator)
@@ -25,7 +25,7 @@
 //   POST /pair/new    -> { code }
 //   GET  /push/key    POST /push/on { subscription }    POST /push/off { endpoint }    POST /push/test
 
-import { act, AppError, clock, create, dayWas, forgetPast, freeNaats, hasPassing, isLead, isManager, isWide, join, managers, NAATS, nextStep, phone, runSteps, schedulePush, upgrade, view, waiting, wants, type Action, type DayWas, type Errand, type Push, type Report, type State, type View } from '../shared/core.ts'
+import { act, AppError, clock, create, dayWas, forgetPast, freeNaats, gradeOf, hasPassing, isLead, isManager, isWide, join, managers, NAATS, nextStep, phone, runSteps, schedulePush, upgrade, view, waiting, wants, type Action, type DayWas, type Errand, type Mark, type Push, type Report, type SeenExam, type State, type Told, type View } from '../shared/core.ts'
 import { candidates, forTeam, hear, holding, newCourse, reportOf, runErrand, take, TEAMS, upgradeCourse, type Candidate, type Course as Shared } from '../shared/course.ts'
 import { encryptPayload, vapidHeader, newVapidKeys, cleanSubscription, type Subscription, type VapidKeys } from './push.ts'
 
@@ -96,11 +96,12 @@ export class Team {
     this.state = next
     if (Object.keys(changed).length) await this.storage.put(changed)
   }
-  /** The team as one person sees it. An older app falls over what it has never heard of: a task of another title, or being asked for a report. */
+  /** The team as one person sees it. An older app falls over what it has never heard of: a task of another title, being asked for a report, or a grade that is not known. */
   async see(me: string, now: number, app: number): Promise<View> {
     const v = view(this.state!, me, now)
     if (app < 2) v.tasks = v.tasks.filter((t) => !t.naat || NAATS.some((n) => n.key === t.naat))
     if (app < 3) for (const [key, space] of Object.entries(v.spaces)) if (isWide(key)) space.posts = space.posts.filter((p) => p.ask !== 'report')
+    if (app < 4) v.exams = v.exams?.map(twoSittings)
     if (!isManager(this.state!, me)) return v
     const on = new Set([...(await this.storage.list<SavedSub>({ prefix: 'sub:' })).values()].map((s) => s.m))
     return { ...v, quiet: v.members.map((m) => m.id).filter((id) => !on.has(id)) }
@@ -427,6 +428,13 @@ export class Team {
     })))
     return sent
   }
+}
+
+/** An exam as an app knows it that never heard of מועד ג׳: the last grade in place of that of מועד ב׳, and only what has a grade. */
+function twoSittings({ mine, marks, given, ...e }: SeenExam): SeenExam {
+  const two = <M extends Mark>({ a, b, c, ...m }: M) => ({ ...m, ...(typeof a === 'number' && { a }), ...(typeof (c ?? b) === 'number' && { b: c ?? b }) }), known = (m: Mark | undefined) => typeof gradeOf(m) === 'number'
+  const all = <M extends Mark>(list: Record<string, M>) => Object.fromEntries(Object.entries(list).filter(([, m]) => known(m)).map(([id, m]) => [id, two(m)])) as Record<string, M>
+  return { ...e, ...(mine && known(mine) && { mine: two(mine) as Told }), ...(marks && { marks: all(marks) }), ...(given && { given: all(given) }) }
 }
 
 /** What all the teams share, in one place, so that every change to it happens in order. */

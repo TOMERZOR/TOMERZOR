@@ -25,16 +25,23 @@ export type Task = {
   /** Each one does it and marks it for themselves: who has, and when. (Then `done` is not used here: see `SeenTask`.) */
   each?: Record<Id, number>; reminded?: number
 }
-/** What was written for one person in an exam: the grade of מועד א׳ and of מועד ב׳. Where there are no grades, `a` alone: 1 passed, 0 did not. */
-export type Mark = { a?: number; b?: number }
-/** `pass`: the grade from which it is passed. Without it nobody gets a grade, only עבר or לא. `date` and `second`: when it is, and when מועד ב׳ is. */
+/** An exam is held up to three times: מועד א׳, מועד ב׳ and מועד ג׳. */
+export type Sitting = 'a' | 'b' | 'c'
+/** What was written for one person in an exam, by its times. Null: they did not pass, and the grade is not known. Where there are no grades 1 is passed and 0 is not. */
+export type Mark = { [when in Sitting]?: number | null }
+/** `pass`: the grade from which it is passed. Without it nobody gets a grade, only עבר or לא. `date`, `second` and `third`: when each time is. */
 export type Exam = {
-  id: Id; title: string; naat: NaatKey | null; date: string | null; second: string | null; pass: number | null; by: Id; at: number
+  id: Id; title: string; naat: NaatKey | null; date: string | null; second: string | null; third: string | null; pass: number | null; by: Id; at: number
   /** What is written, and what of it each of them was told, and when. Until it is given out it is only for whoever runs the exam. */
   marks: Record<Id, Mark>; given: Record<Id, Told>
 }
 /** `by`: whoever gave it out. */
 export type Told = Mark & { at: number; by: Id }
+/**
+ * What a ממ״ש keeps in mind for themselves: to tell someone, to check something. Nobody else ever sees it. `remind`: when
+ * the phone reminds them, and `rang` once it has. `done`: when it was ticked.
+ */
+export type Memo = { id: Id; by: Id; text: string; at: number; remind?: number; rang?: true; done?: number }
 /** `time`: minutes and seconds. When nobody chose, a run is a time (see `isTime`). */
 export type Metric = { id: Id; name: string; time?: boolean }
 /** values[metric][member][week] */
@@ -85,6 +92,7 @@ export type State = {
   notes: Record<string, string>
   tasks: Task[]
   exams: Exam[]
+  memos: Memo[]
   medic: Record<string, MedicDay>
   /** The ממ״ש's updates. Those of a נע״ת are in its space. */
   posts: Post[]
@@ -113,10 +121,12 @@ export type SeenTask = Omit<Task, 'each' | 'reminded'> & { teams?: Standing[]; e
 /** An exam as one person sees it: `mine` is what they were told. What everyone got reaches only whoever runs it. */
 export type SeenExam = Omit<Exam, 'marks' | 'given'> & { mine?: Told; marks?: Record<Id, Mark>; given?: Record<Id, Told> }
 /** What one person sees. Names in the medic list reach only the ממ״ש. */
-export type View = Omit<State, 'medic' | 'members' | 'posts' | 'spaces' | 'tasks' | 'exams' | 'course'> & {
+export type View = Omit<State, 'medic' | 'members' | 'posts' | 'spaces' | 'tasks' | 'exams' | 'memos' | 'course'> & {
   tasks: SeenTask[]
   /** (A view kept on a phone by an older version has none.) */
   exams?: SeenExam[]
+  /** Only what this person wrote. */
+  memos?: Omit<Memo, 'rang'>[]
   me: Id
   today: string
   members: (Omit<Member, 'prefs' | 'at'> & { prefs?: Prefs })[]
@@ -223,6 +233,14 @@ export const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Numbe
 export const timeOf = (minutes: number) => { const m = ((minutes % 1440) + 1440) % 1440; return `${pad(Math.floor(m / 60))}:${pad(m % 60)}` }
 /** The next moment at which the clock shows this hour. */
 export const nextAt = (time: string, now: number) => now - (now % 60_000) + ((minutesOf(time) - clock(now).minutes + 1440) % 1440 || 1440) * 60_000
+/** The moment at which the clock shows this hour on this day. */
+export function momentOf(date: string, time: string) {
+  const wanted = Date.parse(`${date}T${time}:00Z`)
+  let ms = wanted
+  // (Twice: the first guess may fall on the other side of a change of the clock.)
+  for (let i = 0; i < 2; i++) { const c = clock(ms); ms += wanted - Date.parse(`${c.date}T${timeOf(c.minutes)}:00Z`) }
+  return ms
+}
 /** The course week a date falls in, from 1; kept inside the course. */
 export function weekOf(team: State['team'], date: string) {
   return Math.min(team.weeks, Math.max(1, Math.floor(daysBetween(team.courseStart, date) / 7) + 1))
@@ -277,15 +295,35 @@ const left = (s: State, t: Task) => doers(s, t).filter((id) => !t.each![id])
 // ---------- Exams ----------
 
 export const runsExam = (s: Reads, id: Id, e: { naat: NaatKey | null }) => (e.naat ? runsNaat(s, id, e.naat) : isManager(s, id))
-/** The grade that counts: of מועד ב׳, once there is one. */
-export const gradeOf = (m: Mark | undefined) => m?.b ?? m?.a
-/** Whether they passed, need another מועד, or have nothing written yet. */
-export function outcomeOf(e: Pick<Exam, 'pass'>, m: Mark | undefined): 'pass' | 'again' | null {
-  const grade = gradeOf(m)
-  return grade === undefined ? null : grade >= (e.pass ?? 1) ? 'pass' : 'again'
+export const SITTINGS: Sitting[] = ['a', 'b', 'c']
+/** The last time they were examined: it is the one that counts. */
+export const lastOf = (m: Mark | undefined) => SITTINGS.findLast((x) => m?.[x] !== undefined)
+export const gradeOf = (m: Mark | undefined) => { const at = lastOf(m); return at && m![at] }
+/** Whether they passed, which מועד they need next, or that there is none left. Null: nothing is written yet. */
+export type Outcome = 'pass' | 'b' | 'c' | 'fail'
+export function outcomeOf(e: Pick<Exam, 'pass'>, m: Mark | undefined): Outcome | null {
+  const at = lastOf(m)
+  return !at ? null : (m![at] ?? 0) >= (e.pass ?? 1) ? 'pass' : at === 'a' ? 'b' : at === 'b' ? 'c' : 'fail'
+}
+/** The same in words: the times, and how it came out. */
+export const SITTING: Record<Sitting, string> = { a: 'מועד א׳', b: 'מועד ב׳', c: 'מועד ג׳' }
+export const OUTCOME: Record<Outcome, string> = { pass: 'עבר', b: SITTING.b, c: SITTING.c, fail: 'לא עבר' }
+/** What is written for someone once it is said which מועד they need, or with null that it is not known. A grade is never lost by it. */
+export function needing(e: Pick<Exam, 'pass'>, had: Mark | undefined, need: 'b' | 'c' | null): Mark {
+  const before = SITTINGS.slice(0, need === 'c' ? 2 : need === 'b' ? 1 : 0)
+  return Object.fromEntries(SITTINGS.flatMap((x) => {
+    const grade = e.pass === null ? undefined : had?.[x]
+    return typeof grade === 'number' ? [[x, grade]] : before.includes(x) ? [[x, e.pass === null ? 0 : null]] : []
+  }))
 }
 /** Who has something written that they were not told yet. */
-export const untold = (e: Pick<SeenExam, 'marks' | 'given'>) => Object.entries(e.marks ?? {}).filter(([id, m]) => { const g = e.given?.[id]; return !g || g.a !== m.a || g.b !== m.b }).map(([id]) => id)
+export const untold = (e: Pick<SeenExam, 'marks' | 'given'>) => Object.entries(e.marks ?? {}).filter(([id, m]) => { const g = e.given?.[id]; return !g || SITTINGS.some((x) => g[x] !== m[x]) }).map(([id]) => id)
+
+// ---------- What a ממ״ש keeps in mind ----------
+
+const KEPT_MS = 14 * 86_400_000
+/** What was ticked stays two weeks. */
+const isKept = (m: Memo, now: number) => !m.done || now - m.done < KEPT_MS
 
 // ---------- Updates ----------
 
@@ -346,14 +384,15 @@ const LEAD_MS = 15 * 60_000
 export const remindAt = (at: number, until: number) => until - Math.min(LEAD_MS, (until - at) / 2)
 /** When an update does the next thing by itself. */
 const stepAt = (p: Post) => (p.until === undefined || p.step === 2 ? Infinity : p.step ? p.until : remindAt(p.edited ?? p.at, p.until))
-export const nextStep = (s: State) => Math.min(Infinity, ...lists(s).flat().map(stepAt))
+const ringAt = (m: Memo) => (m.remind === undefined || m.rang || m.done ? Infinity : m.remind)
+export const nextStep = (s: State) => Math.min(Infinity, ...lists(s).flat().map(stepAt), ...s.memos.map(ringAt))
 /** How it went, for its writer. No names: it shows on a locked phone. */
 function outcome(s: State, p: Post): Push {
   const left = p.from ? standing(s, p.id).reduce((sum, x) => sum + x.of - x.n, 0) : missing(s, p).length, said = p.ask === 'report'
   const all = said ? 'כל הצוותים דיווחו' : p.ask !== 'read' ? 'כולם ענו' : p.did ? 'כולם ביצעו' : 'כולם קראו'
   return { to: s.members.some((m) => m.id === p.by) ? [p.by] : managers(s), kind: 'always', title: left === 0 ? all : left === 1 ? (said ? 'חסר דיווח מצוות אחד' : 'חסרה תשובה אחת') : said ? `חסרים דיווחים מ־${left} צוותים` : `חסרות ${left} תשובות`, body: brief(p.text), go: `post-${p.id}`, tag: `end-${p.id}` }
 }
-/** Reminds whoever has not answered, and tells the writer when the hour has come. Null when it is not time for anything. */
+/** Reminds whoever has not answered, tells the writer when the hour has come, and reminds a ממ״ש of what they asked to be. Null when it is not time for anything. */
 export function runSteps(before: State, now: number): { state: State; push: Push[] } | null {
   if (nextStep(before) > now) return null
   const s = structuredClone(before), push: Push[] = []
@@ -364,6 +403,11 @@ export function runSteps(before: State, now: number): { state: State; push: Push
     p.step = 1; p.reminded = now
     const to = missing(s, p)
     if (to.length) push.push({ to, kind: 'always', title: `תזכורת: ${p.did ? 'לבצע' : p.ask === 'report' ? 'לדווח' : 'לענות'} עד ${timeOf(clock(p.until!).minutes)}`, body: brief(p.text), go: `post-${p.id}`, tag: `post-${p.id}` })
+  }
+  for (const m of s.memos) {
+    if (ringAt(m) > now) continue
+    m.rang = true
+    push.push({ to: [m.by], kind: 'always', title: 'לא לשכוח', body: brief(m.text), go: 'memos', tag: `memo-${m.id}` })
   }
   return { state: s, push }
 }
@@ -383,9 +427,9 @@ export function forgetPast(s: State, now: number): State {
 /** Whether there is anything to forget at the end of the day. */
 export const hasPassing = (s: State) => Object.keys(s.medic).length > 0 || lists(s).some((list) => list.some((p) => p.ask === 'count'))
 const NOWHERE: State['course'] = { rev: 0, here: '', reports: {}, dispatches: [] }
-/** A state saved before the ממ״ש had updates of their own, before days had notes, before there were titles other than `NAATS`, before the course had one over each of them, or before there were exams. */
+/** A state saved before the ממ״ש had updates of their own, before days had notes, before there were titles other than `NAATS`, before the course had one over each of them, or before there were exams, a מועד ג׳ or a list of one's own. */
 export function upgrade(saved: State): State {
-  const s = { ...saved, posts: saved.posts ?? [], exams: saved.exams ?? [], notes: saved.notes ?? {}, own: saved.own ?? [], wide: allWide(saved.wide), course: { ...NOWHERE, ...saved.course } }
+  const s = { ...saved, posts: saved.posts ?? [], exams: (saved.exams ?? []).map((e) => ({ ...e, third: e.third ?? null })), memos: saved.memos ?? [], notes: saved.notes ?? {}, own: saved.own ?? [], wide: allWide(saved.wide), course: { ...NOWHERE, ...saved.course } }
   return { ...s, ...places(s) }
 }
 /** Every title with whoever holds it and its own place, where there is none yet. */
@@ -447,7 +491,7 @@ export function create(input: { team: unknown; name: unknown; phone: unknown; co
       { id: 'education', name: 'חינוך ופיקוד' },
       { id: 'general', name: 'מטלות' },
     ],
-    events: [], notes: {}, tasks: [], exams: [], medic: {}, posts: [], spaces, own: [], wide: WIDE, course: NOWHERE,
+    events: [], notes: {}, tasks: [], exams: [], memos: [], medic: {}, posts: [], spaces, own: [], wide: WIDE, course: NOWHERE,
   }
 }
 /** A title's name by itself: the word נע״ת, and מסלולי for the course's, are added wherever it is shown. */
@@ -473,7 +517,7 @@ export function view(saved: State, me: Id, now: number): View {
   for (const [day, m] of Object.entries(s.medic)) medic[day] = { count: m.who.length, mine: m.who.includes(me), ...(isMamash(s, me) && { who: m.who }) }
   // (What a team's נע״ת was asked to report is not for everyone.)
   const see = (list: Post[], key: NaatKey | null) => list.filter((p) => p.ask !== 'report' || runsPost(s, me, p, key) || asked(s, p).includes(me)).map((p) => asSeen(s, p, key, me, now))
-  const { course: { here, reports: teams, dispatches }, ...rest } = s
+  const { course: { here, reports: teams, dispatches }, memos, ...rest } = s
   const wide = s.wide.find((t) => s.naats[t.key] === me)?.key
   const under = wide && underOf(s, wide), names: Record<string, string | undefined> = wide ? { ...Object.fromEntries(Object.entries(teams).map(([t, r]) => [t, r.under?.[wide]])), [here]: under && s.members.find((m) => m.id === s.naats[under.key])?.name } : {}
   return {
@@ -481,6 +525,7 @@ export function view(saved: State, me: Id, now: number): View {
     dispatches: dispatches.filter((d) => d.key === wide || (d.team === here && (d.by.id === me || reports(s, me, d.key)))),
     ...(wide && { under: Object.entries(names).map(([team, name]) => ({ team, ...(name && { name }) })).sort((a, b) => a.team.localeCompare(b.team)) }),
     tasks: s.tasks.map((t) => taskSeen(s, t, me)),
+    memos: memos.filter((m) => m.by === me && isKept(m, now)).map(({ rang: _, ...m }) => m),
     exams: s.exams.map(({ marks, given, ...e }) => ({ ...e, ...(given[me] && { mine: given[me] }), ...(runsExam(s, me, e) && { marks, given }) })),
     members: s.members.map(({ prefs, at: _, ...m }) => (m.id === me ? { ...m, prefs } : m)),
     posts: see(s.posts, null),
@@ -520,7 +565,7 @@ export const toSeconds = (value: number) => { const n = Math.round(value * 100);
 export const showSeconds = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 
 export type Action = { type: string; [key: string]: unknown }
-const LIMITS = { members: 60, events: 4000, tasks: 1500, exams: 80, areas: 20, own: 12, trackers: 12, metrics: 12, posts: 100 }
+const LIMITS = { members: 60, events: 4000, tasks: 1500, exams: 80, memos: 100, areas: 20, own: 12, trackers: 12, metrics: 12, posts: 100 }
 /** How many answers a poll may have, and how long one of them. */
 export const ANSWERS = 10, ANSWER = 60
 export const TURNS = 40
@@ -557,6 +602,13 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
   const task = (id: unknown) => s.tasks.find((t) => t.id === id) ?? no('המשימה כבר לא קיימת', 404)
   /** One that this person runs. */
   const exam = (id: unknown) => { const e = s.exams.find((x) => x.id === id) ?? no('המבחן כבר לא קיים', 404); return runsExam(s, me, e) ? e : denied() }
+  /** One's own. Of anyone else's nobody hears, not even that it is there. */
+  const memo = (id: unknown) => s.memos.find((m) => m.id === id && m.by === me) ?? no('זה כבר נמחק מהרשימה', 404)
+  const remindFields = () => {
+    if (!a.day) return undefined
+    const at = momentOf(date(a.day), time(a.time))
+    return at > ctx.now ? at : no('השעה של התזכורת כבר עברה')
+  }
   const event = (id: unknown) => s.events.find((e) => e.id === id) ?? no('הפעילות כבר לא קיימת בלוז', 404)
   const post = (id: unknown) => {
     for (const key of [null, ...titlesOf(s).map((n) => n.key)]) {
@@ -767,7 +819,7 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
     // ----- exams -----
     case 'exam.add': {
       full(s.exams, 'exams')
-      const e: Exam = { id: ctx.id(), ...examFields(), second: null, by: me, at: ctx.now, marks: {}, given: {} }
+      const e: Exam = { id: ctx.id(), ...examFields(), second: null, third: null, by: me, at: ctx.now, marks: {}, given: {} }
       if (!runsExam(s, me, e)) denied()
       s.exams.push(e); out.id = e.id
       // One that is still ahead is news. One that has been is only being written down.
@@ -778,20 +830,24 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       const e = exam(a.id), next = examFields()
       if (!runsExam(s, me, next)) denied()
       if ((next.pass === null) !== (e.pass === null) && Object.keys(e.marks).length) no('כבר נרשמו תוצאות. אפשר לשנות את זה רק במבחן ריק')
-      const second = a.second ? date(a.second) : null
+      // (An older app knows of no third.)
+      const second = a.second ? date(a.second) : null, third = a.third === undefined ? e.third : a.third ? date(a.third) : null
       // Only those who know that they need it hear when it is. (Which it is, a locked phone does not say.)
-      if (second && second !== e.second && second >= today) {
-        const to = Object.keys(e.given).filter((id) => id !== me && outcomeOf(next, e.given[id]) === 'again')
-        if (to.length) out.push.push({ to, kind: 'always', title: 'נקבע מועד למבחן', body: `${next.title} · ${dayText(second, 'ב־')}`, go: 'exams', tag: `exam-${e.id}` })
+      for (const [day, was, need] of [[second, e.second, 'b'], [third, e.third, 'c']] as const) {
+        if (!day || day === was || day < today) continue
+        const to = Object.keys(e.given).filter((id) => id !== me && outcomeOf(next, e.given[id]) === need)
+        if (to.length) out.push.push({ to, kind: 'always', title: 'נקבע מועד למבחן', body: `${next.title} · ${dayText(day, 'ב־')}`, go: 'exams', tag: `exam-${e.id}` })
       }
-      Object.assign(e, next, { second })
+      Object.assign(e, next, { second, third })
       break
     }
+    case 'exam.need':
     case 'exam.mark': {
-      // One result, of one person. `value`: the grade, or 1 for passed and 0 for not; null takes it away.
-      const e = exam(a.id), who = member(a.member).id, sitting = a.sitting === 'b' && e.pass !== null ? 'b' : 'a'
-      const mark = { ...e.marks[who] }
-      if (a.value === null || a.value === undefined || a.value === '') delete mark[sitting]
+      // One result, of one person. `value`: the grade, or 1 for passed and 0 for not; null takes it away. Or only which
+      // מועד they need, when nobody knows the grade: `need`.
+      const e = exam(a.id), who = member(a.member).id, sitting = SITTINGS.find((x) => x === a.sitting) ?? 'a'
+      const mark = a.type === 'exam.need' ? needing(e, e.marks[who], a.need === 'b' || a.need === 'c' ? a.need : null) : { ...e.marks[who] }
+      if (a.type === 'exam.need') { /* that is all */ } else if (a.value === null || a.value === undefined || a.value === '') delete mark[sitting]
       else {
         const n = Number(a.value)
         if (e.pass === null ? n !== 0 && n !== 1 : !(n >= 0 && n <= 100)) no(e.pass === null ? 'התוצאה לא תקינה' : 'ציון הוא בין 0 ל־100')
@@ -807,13 +863,54 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       const e = exam(a.id), to = untold(e)
       if (!to.length) no('אין ציונים חדשים לחלוקה')
       for (const id of to) e.given[id] = { ...e.marks[id], at: ctx.now, by: me }
-      const others = to.filter((id) => id !== me)
-      if (others.length) out.push.push({ to: others, kind: 'always', title: e.pass === null ? 'התוצאה שלך מוכנה' : 'הציון שלך מוכן', body: e.title, go: 'exams', tag: `exam-${e.id}` })
+      const graded = (id: Id) => e.pass !== null && gradeOf(e.marks[id]) !== null
+      for (const [title, list] of [['הציון שלך מוכן', to.filter(graded)], ['התוצאה שלך מוכנה', to.filter((id) => !graded(id))]] as const) {
+        const others = list.filter((id) => id !== me)
+        if (others.length) out.push.push({ to: others, kind: 'always', title, body: e.title, go: 'exams', tag: `exam-${e.id}` })
+      }
       break
     }
     case 'exam.delete': {
       const e = exam(a.id)
       s.exams = s.exams.filter((x) => x !== e)
+      break
+    }
+    // ----- what a ממ״ש keeps in mind -----
+    case 'memo.add': {
+      manager()
+      s.memos = s.memos.filter((m) => isKept(m, ctx.now))
+      const mine = s.memos.filter((m) => m.by === me)
+      if (mine.length >= LIMITS.memos) {
+        // The oldest of those that were ticked makes room.
+        const old = mine.filter((m) => m.done).sort((x, y) => x.done! - y.done!)[0] ?? no('הרשימה מלאה. מוחקים או מסמנים משהו, ואז מוסיפים')
+        s.memos = s.memos.filter((m) => m !== old)
+      }
+      // (The phone names it, and shows it before the answer comes.)
+      const id = typeof a.id === 'string' && /^[\w-]{8,40}$/.test(a.id) && !s.memos.some((m) => m.id === a.id) ? a.id : ctx.id(), remind = remindFields()
+      s.memos.push({ id, by: me, text: text(a.text, 300, 'מה לא לשכוח'), at: ctx.now, ...(remind && { remind }) })
+      out.id = id; out.tell = [me]
+      break
+    }
+    case 'memo.edit': {
+      const m = memo(a.id), next = text(a.text, 300, 'מה לא לשכוח')
+      // (One that has rung already stays as it is when only the words change.)
+      const same = !!a.day && m.remind === momentOf(date(a.day), time(a.time)), remind = same ? m.remind : remindFields()
+      m.text = next
+      if (!same) { delete m.remind; delete m.rang; if (remind) m.remind = remind }
+      out.tell = [me]
+      break
+    }
+    case 'memo.tick': {
+      const m = memo(a.id)
+      if (a.done === true) m.done ??= ctx.now
+      else { delete m.done; if (m.remind && m.remind <= ctx.now) m.rang = true }
+      out.tell = [me]
+      break
+    }
+    case 'memo.delete': {
+      const m = memo(a.id)
+      s.memos = s.memos.filter((x) => x !== m)
+      out.tell = [me]
       break
     }
     case 'area.add': {
@@ -876,6 +973,7 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       for (const t of s.tasks) if (t.who.includes(m.id)) { t.who = t.who.filter((id) => id !== m.id); if (!t.who.length) { t.who = [s.mamash.id]; delete t.each } }
       for (const t of s.tasks) if (t.each) delete t.each[m.id]
       for (const e of s.exams) { delete e.marks[m.id]; delete e.given[m.id] }
+      s.memos = s.memos.filter((x) => x.by !== m.id)
       for (const d of Object.values(s.medic)) d.who = d.who.filter((id) => id !== m.id)
       for (const n of teamTitles(s)) for (const t of s.spaces[n.key]!.trackers) for (const v of Object.values(t.values)) delete v[m.id]
       for (const p of lists(s).flat()) { if (p.got) delete p.got[m.id]; if (p.all) delete p.all[m.id] }

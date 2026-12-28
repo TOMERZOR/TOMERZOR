@@ -1,7 +1,7 @@
 // What a press changes, worked out on the phone. The screen answers the finger at once, and a moment later the
 // server's own answer takes its place; when it refuses, what was there returns. Only what follows from this
 // person's own view is here. A form waits for the server, so that nothing typed is ever lost.
-import { clock, dayEvents, isMamash, isTime, isWide, minutesOf, teamTitles, timeOf, titlesOf, untold, type Holder, type Id, type Mark, type NaatKey, type SeenExam, type SeenTask, type Tracker, type Update, type View } from '../../shared/core.ts'
+import { clock, dayEvents, isMamash, isTime, isWide, minutesOf, needing, teamTitles, timeOf, titlesOf, untold, type Holder, type Id, type Mark, type NaatKey, type SeenExam, type SeenTask, type Tracker, type Update, type View } from '../../shared/core.ts'
 import { NUMBER } from './which'
 
 /** From the server's view to the one after the press. The server's may have it already, so nothing here adds up twice. */
@@ -63,12 +63,13 @@ export function guess(v: View, type: string, a: Record<string, any>): Guess | nu
     case 'area.delete': return (v) => ({ ...v, areas: v.areas.filter((x) => x.id !== a.id), tasks: v.tasks.map((t) => (t.area === a.id ? { ...t, area: null } : t)) })
 
     case 'exam.delete': return (v) => onExam(v, a.id, () => null)
+    case 'exam.need':
     case 'exam.mark': {
-      const n = a.value === null ? undefined : Math.round(Number(a.value) * 10) / 10
+      const n = a.value === null || type === 'exam.need' ? undefined : Math.round(Number(a.value) * 10) / 10
       if (n !== undefined && !(n >= 0 && n <= 100)) return null
       return (v) => onExam(v, a.id, (e) => {
-        const { a: first, b: second } = { ...e.marks?.[a.member], [a.sitting]: n } as Mark, none = first === undefined && second === undefined
-        const next = { ...e, marks: put(e.marks ?? {}, a.member, none ? undefined : { ...(first !== undefined && { a: first }), ...(second !== undefined && { b: second }) }), ...(none && { given: put(e.given ?? {}, a.member, undefined) }) }
+        const had = e.marks?.[a.member], mark = type === 'exam.need' ? needing(e, had, a.need) : (put<number | null>({ ...had } as Record<string, number | null>, a.sitting, n) as Mark), none = !Object.keys(mark).length
+        const next = { ...e, marks: put(e.marks ?? {}, a.member, none ? undefined : mark), ...(none && { given: put(e.given ?? {}, a.member, undefined) }) }
         if (none && a.member === v.me) delete next.mine
         return next
       })
@@ -77,6 +78,11 @@ export function guess(v: View, type: string, a: Record<string, any>): Guess | nu
       const to = untold(e), told = Object.fromEntries(to.map((id) => [id, { ...e.marks![id], at: now, by: v.me }]))
       return { ...e, given: { ...e.given, ...told }, ...(told[v.me] && { mine: told[v.me] }) }
     })
+
+    // (It has its name already, so the line that shows at once is the same one that comes back.)
+    case 'memo.add': return a.id ? (v) => ({ ...v, memos: [...(v.memos ?? []).filter((m) => m.id !== a.id), { id: a.id, by: v.me, text: a.text, at: now }] }) : null
+    case 'memo.tick': return (v) => ({ ...v, memos: (v.memos ?? []).map((m) => (m.id === a.id ? { ...m, done: a.done ? (m.done ?? now) : undefined } : m)) })
+    case 'memo.delete': return (v) => ({ ...v, memos: (v.memos ?? []).filter((m) => m.id !== a.id) })
 
     case 'medic.join':
     case 'medic.leave': return (v) => {

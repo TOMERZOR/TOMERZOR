@@ -35,8 +35,8 @@ function lineOf(v: View, t: Tracker, today: string) {
 
 /** How an exam went, without names. */
 function examLine(v: View, e: SeenExam) {
-  const { people, passed, again, none } = examSums(v, e)
-  return none.length === people.length ? '' : `${e.title}: עברו ${passed.length} מתוך ${people.length}${again.length ? `, מועד ב׳: ${again.length}` : ''}`
+  const { people, none, sums } = examSums(v, e)
+  return none.length === people.length ? '' : `${e.title}: ${sums.join(', ')}`
 }
 
 // ---------- Reporting ----------

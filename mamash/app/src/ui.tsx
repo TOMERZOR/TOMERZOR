@@ -443,6 +443,32 @@ export function useLevel() {
   }, [])
 }
 
+/**
+ * What has just been ticked stays where it is for a moment, to see the tick. Then it goes to the others. `hold` is told
+ * how it was before the press.
+ */
+export function useHeld() {
+  const [held, setHeld] = useState<Record<Id, boolean>>({})
+  const timers = useRef(new Map<Id, number>())
+  const hold = (id: Id, was: boolean) => {
+    setHeld((all) => ({ ...all, [id]: all[id] ?? was }))
+    clearTimeout(timers.current.get(id))
+    timers.current.set(id, window.setTimeout(() => setHeld(({ [id]: _, ...rest }) => rest), 700))
+  }
+  return { held, hold }
+}
+/** What is over, under its number until it is asked for. */
+export const DoneFold = ({ label, any, open, toggle, foot, children }: { label: string; any: boolean; open: boolean; toggle: (open: boolean) => void; foot?: string; children: ReactNode }) => (
+  <Fold open={any}>
+    <section>
+      <button type="button" aria-expanded={open} onClick={() => toggle(!open)} className="press flex min-h-11 items-center gap-1.5 rounded-full px-2 text-[15px] font-semibold text-soft">
+        <Swap>{label}</Swap><Arrow open={open} />
+      </button>
+      <Fold open={open}><Rows className="panel mt-2 overflow-hidden py-1">{children}</Rows>{foot && <p className="px-4 pt-2 text-[14px] text-soft">{foot}</p>}</Fold>
+    </section>
+  </Fold>
+)
+
 /** Marks a row the person came for (from search or a notification) and brings it into view. */
 export function useFound(focus: string | null) {
   useLayoutEffect(() => {

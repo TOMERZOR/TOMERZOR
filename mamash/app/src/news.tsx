@@ -2,9 +2,10 @@
 // yet on this phone. Each is a small mark on its place until it is dealt with.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { titlesOf, turnNow, type Id, type NaatKey, type SeenExam, type SeenTask, type Update, type View } from '../../shared/core.ts'
+import { gradeOf, titlesOf, turnNow, type Id, type NaatKey, type SeenExam, type SeenTask, type Update, type View } from '../../shared/core.ts'
 import { cleared } from './opening'
-import { SEEN, useTeam } from './team'
+import { dueMemos } from './memos'
+import { SEEN, useClock, useTeam } from './team'
 import { worker } from './which'
 
 /** An update and where it was written: a נע״ת, or with no key the ממ״ש's own. */
@@ -17,9 +18,9 @@ const everyUpdate = (v: View): Item[] => [
 
 /** A grade given again, after it was put right or in מועד ב׳, is new again. */
 export const toldKey = (e: SeenExam) => `${e.id}@${e.mine?.at}`
-/** `grades`: exams with a result this person was told and has not seen yet. */
-type News = { fresh: SeenTask[]; see: (ids: Id[]) => void; updates: Item[]; waiting: Item[]; grades: SeenExam[] }
-const Context = createContext<News>({ fresh: [], see: () => {}, updates: [], waiting: [], grades: [] })
+/** `grades`: exams with a result this person was told and has not seen yet. `due`: what they asked to be reminded of, once its hour has come. */
+type News = { fresh: SeenTask[]; see: (ids: Id[]) => void; updates: Item[]; waiting: Item[]; grades: SeenExam[]; due: NonNullable<View['memos']> }
+const Context = createContext<News>({ fresh: [], see: () => {}, updates: [], waiting: [], grades: [], due: [] })
 export const useNews = () => useContext(Context)
 
 /** Runs with what has just been added to a list, not with what was there from the start. */
@@ -60,15 +61,18 @@ export function NewsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (api.demo) return
     if ('setAppBadge' in navigator) void navigator.setAppBadge(waiting.length).catch(() => {})
-    const done = new Set(updates.filter((p) => !p.waits).map((p) => `post-${p.id}`))
+    const done = new Set([...updates.filter((p) => !p.waits).map((p) => `post-${p.id}`), ...(v.memos ?? []).filter((m) => m.done).map((m) => `memo-${m.id}`)])
     void worker().then((r) => r?.getNotifications?.()).then((list) => list?.forEach((n) => { if (done.has(n.tag)) n.close() })).catch(() => {})
-  }, [api, updates, waiting.length])
+  }, [api, updates, waiting.length, v.memos])
 
   useAdded(useMemo(() => updates.filter((p) => p.one && p.turn !== undefined && turnNow(p)?.id === v.me), [updates, v.me]), ([p]) => toast.info(`התור שלך: ${p!.text.split('\n')[0]!.slice(0, 60)}`))
-  useAdded(useMemo(() => grades.map((e) => ({ id: toldKey(e), e })), [grades]), ([x]) => toast.info(`${x!.e.pass === null ? 'התוצאה שלך מוכנה' : 'הציון שלך מוכן'}: ${x!.e.title}`))
+  useAdded(useMemo(() => grades.map((e) => ({ id: toldKey(e), e })), [grades]), ([x]) => toast.info(`${x!.e.pass === null || gradeOf(x!.e.mine) === null ? 'התוצאה שלך מוכנה' : 'הציון שלך מוכן'}: ${x!.e.title}`))
+  const clock = useClock()
+  const due = useMemo(() => dueMemos(v), [v, clock])
+  useAdded(due, ([m]) => toast.info(`לא לשכוח: ${m!.text.split('\n')[0]!.slice(0, 60)}`))
   useAdded(fresh, (now) => toast.info(now.length === 1 ? `משימה חדשה: ${now[0].title}` : `${now.length} משימות חדשות`))
 
-  const value = useMemo(() => ({ fresh, see, updates, waiting, grades }), [fresh, see, updates, waiting, grades])
+  const value = useMemo(() => ({ fresh, see, updates, waiting, grades, due }), [fresh, see, updates, waiting, grades, due])
   return <Context.Provider value={value}>{children}</Context.Provider>
 }
 

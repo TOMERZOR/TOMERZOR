@@ -38,7 +38,7 @@ async function call(path: string, token?: string, body?: object) {
   let res: Response
   try {
     // (Which app this is: an older one is not shown what it has never heard of.)
-    res = await fetch(`${API}${path}?v=3`, {
+    res = await fetch(`${API}${path}?v=4`, {
       method: body ? 'POST' : 'GET',
       headers: { ...(body && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) },
       body: body && JSON.stringify(body),
@@ -170,9 +170,14 @@ export function demo(): Backend {
   go('task.tick', { id: go('task.add', { title: 'לעדכן את רשימת הטלפונים', area: 'general', who: [me], due: addDays(today, -1) }), done: true })
   const form = go('task.add', { title: 'להגיש טופס הצהרת בריאות', area: 'medical', who: [], due: addDays(today, 1), each: true })
   for (const id of [p[0], p[1], p[3], p[4], p[6]]) go('task.tick', { id: form, done: true }, id)
-  // An exam that has been, with two who need מועד ב׳ and one who was away. And one that is still ahead.
+  // What the ממ״ש keeps for themselves.
+  go('memo.add', { text: 'להזכיר לכולם להביא כובע וקרם הגנה לשטח' }, me, 200)
+  go('memo.tick', { id: go('memo.add', { text: 'לבדוק מול הרכז מי חסר מחר' }, me, 300), done: true }, me, 30)
+  go('memo.add', { text: 'להגיד לאיתי ולעומר להחזיר את המפתחות של כיתה 2', ...(clock(now()).minutes < 1140 ? { day: today, time: '20:00' } : { day: addDays(today, 1), time: '07:00' }) }, me, 60)
+  // An exam that has been, with one who needs מועד ב׳, one who needs מועד ג׳, and one who was away. And one that is still ahead.
   const exam = go('exam.add', { title: 'מבחן בטיחות', naat: 'safety', date: addDays(today, -2), pass: 70 }, p[5])
   ;[86, 92, 64, 78, 95, 55, 88, 100].forEach((value, i) => go('exam.mark', { id: exam, member: [me, ...p][i], value }, p[5]))
+  go('exam.mark', { id: exam, member: p[4], value: 61, sitting: 'b' }, p[5])
   go('exam.give', { id: exam }, p[5])
   go('exam.add', { title: 'מבחן ניווט עיוני', naat: 'nav', date: addDays(today, 4), pass: 70 }, p[1])
   for (const id of [p[2], p[5]]) go('medic.join', { date: today }, id)

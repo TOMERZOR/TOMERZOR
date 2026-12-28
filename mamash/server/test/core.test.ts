@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { dayFor, meets, readDay, settle } from '../../shared/read-day.ts'
-import { act, ALREADY, changes, clock, create, dayWas, freeNaats, hasPassing, isTime, KNOWLEDGE, mamashAt, join, NAATS, naatName, nextAt, nextStep, nowAndNext, NO_TURN, outcomeOf, overOf, phone, runSteps, schedulePush, showPhone, showSeconds, teamTitles, toSeconds, underOf, untold, upgrade, view, waiting, weekOf, addDays, type Action, type Event, type State } from '../../shared/core.ts'
+import { act, ALREADY, changes, clock, create, dayWas, freeNaats, hasPassing, isTime, KNOWLEDGE, mamashAt, momentOf, join, NAATS, naatName, nextAt, nextStep, needing, nowAndNext, NO_TURN, outcomeOf, overOf, phone, runSteps, schedulePush, showPhone, showSeconds, teamTitles, toSeconds, underOf, untold, upgrade, view, waiting, weekOf, addDays, type Action, type Event, type State } from '../../shared/core.ts'
 import { candidates, forTeam, hear, newCourse, reportOf, runErrand, take, upgradeCourse, type Course } from '../../shared/course.ts'
 
 let n = 0
@@ -993,7 +993,7 @@ test('an exam: each is told only their own grade, and only once it is given out'
   fails(() => mark(c, 'x'), 400)
   fails(() => mark(c, 60, 'a', c), 403)
   assert.equal(outcomeOf(seen(b), seen(b).marks![a]), 'pass')
-  assert.equal(outcomeOf(seen(b), seen(b).marks![c]), 'again')
+  assert.equal(outcomeOf(seen(b), seen(b).marks![c]), 'b')
   assert.deepEqual([seen(c).mine, seen(c).marks, seen(c).given], [undefined, undefined, undefined], 'nothing before it is given')
 
   const given = run(s, b, 'exam.give', { id })
@@ -1031,10 +1031,16 @@ test('an exam without grades: passed or not, and a title that goes leaves its ex
   const own = run(t.s, a, 'naat.add', { name: 'רחפנים' }), key = own.state.own[0]!.key
   let s = run(own.state, a, 'naat.assign', { key, id: b }).state
   const { id, state } = run(s, b, 'exam.add', { title: 'הסמכה', naat: key, pass: null })
-  s = run(state, b, 'exam.mark', { id, member: c, value: 0, sitting: 'b' }).state
+  s = run(state, b, 'exam.mark', { id, member: c, value: 0 }).state
   assert.deepEqual(s.exams[0]!.marks[c], { a: 0 })
   fails(() => run(s, b, 'exam.mark', { id, member: c, value: 80 }), 400)
-  assert.equal(outcomeOf(s.exams[0]!, s.exams[0]!.marks[c]), 'again')
+  assert.equal(outcomeOf(s.exams[0]!, s.exams[0]!.marks[c]), 'b')
+  s = run(s, b, 'exam.need', { id, member: c, need: 'c' }).state
+  assert.deepEqual(s.exams[0]!.marks[c], { a: 0, b: 0 })
+  s = run(s, b, 'exam.mark', { id, member: c, value: 1, sitting: 'c' }).state
+  assert.equal(outcomeOf(s.exams[0]!, s.exams[0]!.marks[c]), 'pass')
+  s = run(s, b, 'exam.need', { id, member: c, need: 'b' }).state
+  assert.deepEqual(s.exams[0]!.marks[c], { a: 0 })
   s = run(s, a, 'naat.delete', { key }).state
   assert.equal(s.exams[0]!.naat, null)
   assert.equal(view(s, b, NOW).exams![0]!.marks, undefined)
@@ -1042,4 +1048,91 @@ test('an exam without grades: passed or not, and a title that goes leaves its ex
   // A state from before there were exams.
   const { exams: _, ...old } = s
   assert.deepEqual(upgrade(old as State).exams, [])
+})
+
+test('מועד ג׳: who needs it is known without the grades, and each hears only of their own day', () => {
+  const t = team(), { a, b, c } = t
+  const { id, state } = run(t.s, a, 'exam.add', { title: 'מבחן 1', naat: null, date: '2026-12-20', pass: 70 })
+  let s = state
+  const exam = () => s.exams[0]!, how = (who: string) => outcomeOf(exam(), exam().marks[who])
+  const mark = (member: string, value: unknown, sitting = 'a') => { s = run(s, a, 'exam.mark', { id, member, value, sitting }).state }
+  const need = (member: string, need: unknown) => { s = run(s, a, 'exam.need', { id, member, need }).state }
+  // Only that they need it: nobody knows the grades.
+  need(b, 'c'); need(c, 'b')
+  assert.deepEqual([exam().marks[b], exam().marks[c], how(b), how(c)], [{ a: null, b: null }, { a: null }, 'c', 'b'])
+  const given = run(s, a, 'exam.give', { id })
+  assert.deepEqual(given.push.map((p) => [p.title, p.to.toSorted()]), [['התוצאה שלך מוכנה', [b, c].toSorted()]])
+  s = given.state
+  assert.deepEqual(untold(view(s, a, NOW).exams![0]!), [])
+  const days = { title: 'מבחן 1', naat: null, date: '2026-12-20', pass: 70, second: '2026-12-28', third: '2027-01-04' }
+  const set = run(s, a, 'exam.update', { id, ...days })
+  assert.deepEqual(set.push.map((p) => [p.to, p.body.slice(-4)]), [[[c], '28.12'.slice(-4)], [[b], ' ב־4.1'.slice(-4)]])
+  s = set.state
+  // An older app, which says nothing of a third day, does not take it away.
+  s = run(s, a, 'exam.update', { id, ...days, third: undefined }).state
+  assert.equal(exam().third, '2027-01-04')
+  // The grade that was not known is written later, and a grade never goes by saying which מועד they need.
+  mark(c, 81, 'b'); assert.equal(how(c), 'pass')
+  mark(b, 40); need(b, 'b'); assert.deepEqual([exam().marks[b], how(b)], [{ a: 40 }, 'b'])
+  need(b, null); assert.deepEqual(exam().marks[b], { a: 40 })
+  mark(b, 55, 'b'); assert.equal(how(b), 'c')
+  mark(b, 69, 'c'); assert.equal(how(b), 'fail')
+  mark(b, 70, 'c'); assert.equal(how(b), 'pass')
+  assert.deepEqual(needing({ pass: 70 }, { a: null }, null), {})
+  need(c, null); mark(c, null, 'b'); assert.equal(exam().marks[c], undefined)
+  // A state from before there was one.
+  const { third: _, ...old } = exam()
+  assert.equal(upgrade({ ...s, exams: [old as typeof s.exams[0]] }).exams[0]!.third, null)
+})
+
+test('the list a ממ״ש keeps: nobody else sees it, and the phone reminds only them', () => {
+  const t = team(), { admin, a, b } = t
+  assert.equal(momentOf('2026-12-23', '10:00'), NOW)
+  assert.equal(clock(momentOf('2026-07-01', '00:30')).date, '2026-07-01')
+  for (const day of ['2026-03-27', '2026-10-25']) assert.deepEqual(clock(momentOf(day, '12:15')), { date: day, minutes: 735 }, 'also on the day the clock changes')
+  fails(() => run(t.s, b, 'memo.add', { text: 'משהו' }), 403)
+  fails(() => run(t.s, a, 'memo.add', { text: '  ' }), 400)
+  fails(() => run(t.s, a, 'memo.add', { text: 'משהו', day: '2026-12-23', time: '09:00' }), 400)
+  const made = run(t.s, a, 'memo.add', { text: 'להגיד לבית להביא קיטבג', day: '2026-12-23', time: '18:00', id: 'from-the-phone' })
+  assert.deepEqual([made.id, made.tell, made.push], ['from-the-phone', [a], []])
+  let s = run(made.state, a, 'memo.add', { text: 'לבדוק מפתחות' }).state
+  assert.equal(view(s, a, NOW).memos!.length, 2)
+  // Not even the administrator, whose list is their own.
+  for (const who of [b, admin]) assert.ok(!JSON.stringify(view(s, who, NOW)).includes('קיטבג'))
+  fails(() => run(s, admin, 'memo.tick', { id: made.id, done: true }), 404)
+  fails(() => run(s, admin, 'memo.delete', { id: made.id }), 404)
+
+  const at = momentOf('2026-12-23', '18:00')
+  assert.equal(nextStep(s), at)
+  assert.equal(nextStep(run(s, a, 'memo.tick', { id: made.id, done: true }).state), Infinity, 'what was ticked does not ring')
+  assert.equal(runSteps(s, at - 1), null)
+  const rang = runSteps(s, at)!
+  assert.deepEqual(rang.push.map((p) => [p.to, p.title, p.body, p.go]), [[[a], 'לא לשכוח', 'להגיד לבית להביא קיטבג', 'memos']])
+  assert.equal(nextStep(rang.state), Infinity, 'once')
+  // Other words leave it as it was. Another hour rings again, and none is none.
+  const later = at + 60_000, edit = (state: State, rest: object) => run(state, a, 'memo.edit', { id: made.id, text: 'להגיד לבית', ...rest }, later).state
+  assert.equal(nextStep(edit(rang.state, { day: '2026-12-23', time: '18:00' })), Infinity)
+  assert.equal(nextStep(edit(rang.state, { day: '2026-12-23', time: '19:30' })), momentOf('2026-12-23', '19:30'))
+  assert.equal(edit(rang.state, {}).memos[0]!.remind, undefined)
+  // Ticked before its hour and opened again after it: it does not ring late.
+  const back = run(run(s, a, 'memo.tick', { id: made.id, done: true }).state, a, 'memo.tick', { id: made.id, done: false }, later).state
+  assert.equal(nextStep(back), Infinity)
+
+  // The next ממ״ש begins with an empty list, and whoever was before still has theirs.
+  s = run(s, a, 'mamash.give', { id: b }).state
+  assert.deepEqual([view(s, b, NOW).memos, view(s, a, NOW).memos!.length], [[], 2])
+  fails(() => run(s, a, 'memo.add', { text: 'עוד' }), 403)
+  s = run(s, a, 'memo.tick', { id: made.id, done: true }).state
+  assert.equal(view(s, a, NOW + 15 * 86_400_000).memos!.length, 1, 'what was ticked goes after two weeks')
+  assert.equal(run(s, admin, 'member.remove', { id: a }).state.memos.length, 0)
+
+  // A full list: the oldest that was ticked makes room.
+  let full = t.s
+  for (let i = 0; i < 100; i++) full = run(full, a, 'memo.add', { text: `דבר ${i}` }).state
+  fails(() => run(full, a, 'memo.add', { text: 'עוד' }), 400)
+  full = run(full, a, 'memo.tick', { id: full.memos[5]!.id, done: true }).state
+  full = run(full, a, 'memo.add', { text: 'עוד' }).state
+  assert.deepEqual([full.memos.length, full.memos.some((m) => m.text === 'דבר 5')], [100, false])
+  const { memos: _, ...old } = full
+  assert.deepEqual(upgrade(old as State).memos, [])
 })

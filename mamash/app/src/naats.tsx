@@ -171,7 +171,7 @@ function Tables({ naat, runs }: { naat: NaatKey; runs: boolean }) {
     <Rows as="div" className="flex flex-col gap-5">
       {exams && <section key="exams" data-row="exams" aria-label="מבחנים"><Exams naat={naat} /></section>}
       {trackers.map((t) => <Table key={t.id} t={t} naat={naat} runs={runs} />)}
-      {!trackers.length && !exams && <div data-row="empty"><Empty title="אין עדיין מעקב" body={runs ? 'מבחן או מטלה: מי עבר, מי צריך מועד ב׳, וציון לכל אחד. טבלה: תוצאות של כולם לאורך שבועות הקורס.' : 'כשיהיו מבחן או טבלה הם יופיעו כאן.'} /></div>}
+      {!trackers.length && !exams && <div data-row="empty"><Empty title="אין עדיין מעקב" body={runs ? 'מבחן או מטלה: מי עבר, מי צריך מועד ב׳ או ג׳, וציון לכל אחד. טבלה: תוצאות של כולם לאורך שבועות הקורס.' : 'כשיהיו מבחן או טבלה הם יופיעו כאן.'} /></div>}
     </Rows>
   )
 }

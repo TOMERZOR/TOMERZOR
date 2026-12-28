@@ -2,7 +2,7 @@
 // written here by hand: such a file is a few short texts in a zip, and a library for it would weigh more than the whole app.
 // What can be worked out is a formula, with its result beside it for whatever shows the file without counting (a phone does).
 
-import { isTime, naatName, outcomeOf, showSeconds, toSeconds, weekOf, type Metric, type NaatKey, type SeenExam, type Tracker, type View } from '../../shared/core.ts'
+import { isTime, naatName, OUTCOME, outcomeOf, showSeconds, SITTING, SITTINGS, toSeconds, weekOf, type Metric, type NaatKey, type SeenExam, type Tracker, type View } from '../../shared/core.ts'
 import { NUMBER } from './which'
 
 /**
@@ -160,27 +160,36 @@ export function tableFile(t: Tracker, naat: NaatKey, v: View, today: string, ope
   return pack(t.title, t.metrics.map((m) => ({ name: m.name, text: sheet(m) })), t.metrics.findIndex((m) => m.id === open))
 }
 
-/** The grades of an exam: who passed, and who needs מועד ב׳. */
+/** The grades of an exam: who passed, and who needs מועד ב׳ or ג׳. There is a column for מועד ג׳ only once someone needs it. */
 export function examFile(e: SeenExam, v: View, today: string) {
   const { colour, deep, date, look, cell, line, top, foot, heading, sum, page, pack } = book(v, today)
-  const people = inRows(v), graded = e.pass !== null, last = TOP + people.length - 1, first = firstWidth(v)
-  const heads = ['שם', ...(graded ? ['ציון', 'מועד ב׳'] : []), 'מצב'], width = heads.length, sizes: [number, number, number][] = [[1, 1, first], ...(graded ? [[2, 3, 12] as [number, number, number]] : []), [width, width, 16]], room = first + (graded ? 40 : 16)
-  const about = [e.naat && naatName(v, e.naat), v.team.name, e.date && `המבחן ב־${e.date.split('-').reverse().join('.')}`, e.second && `מועד ב׳ ב־${e.second.split('-').reverse().join('.')}`, `נכון ל־${date}`].filter(Boolean).join(' · ')
-  const say = { pass: 'עבר', again: 'מועד ב׳' }, all = people.map((p) => ({ name: p.name, m: e.marks?.[p.id], how: outcomeOf(e, e.marks?.[p.id]) }))
-  const digits = all.some(({ m }) => [m?.a, m?.b].some((x) => x !== undefined && x % 1)) ? '0.0' : '0', average = (list: (number | undefined)[], c: string) => { const got = list.filter((x) => x !== undefined); return [got.length ? mean(got) : '', `IF(COUNT(${c}${TOP}:${c}${last})=0,"",AVERAGE(${c}${TOP}:${c}${last}))`] as const }
-  const state = letter(width - 1), passed = all.filter((x) => x.how === 'pass').length
+  const all = inRows(v).map((p) => ({ name: p.name, m: e.marks?.[p.id], how: outcomeOf(e, e.marks?.[p.id]) })), last = TOP + all.length - 1, first = firstWidth(v)
+  const times = e.pass === null ? [] : SITTINGS.filter((x) => x !== 'c' || all.some(({ m, how }) => m?.c !== undefined || how === 'c')), state = times.length + 1
+  const heads = ['שם', ...times.map((x) => (x === 'a' ? 'ציון' : SITTING[x])), 'מצב'], width = heads.length, sizes: [number, number, number][] = [[1, 1, first], ...times.map((_, i): [number, number, number] => [i + 2, i + 2, 12]), [width, width, 16]], room = first + times.length * 12 + 16
+  const written = (day: string) => day.split('-').reverse().join('.')
+  const about = [e.naat && naatName(v, e.naat), v.team.name, e.date && `המבחן ב־${written(e.date)}`, e.second && `${SITTING.b} ב־${written(e.second)}`, e.third && `${SITTING.c} ב־${written(e.third)}`, `נכון ל־${date}`].filter(Boolean).join(' · ')
+  const digits = all.some(({ m }) => times.some((x) => (m?.[x] ?? 0) % 1)) ? '0.0' : '0', known = (x: number | null | undefined) => typeof x === 'number'
+  /** The last time that has something written says how it stands. (What is written there without a grade is a word, and N of a word is 0.) */
+  const formula = (r: number) => times.reduce((rest, x, i) => { const at = `${letter(i + 1)}${r}`; return `IF(${at}<>"",IF(N(${at})>=${e.pass},"${OUTCOME.pass}","${OUTCOME[x === 'a' ? 'b' : x === 'b' ? 'c' : 'fail']}"),${rest})` }, '""')
   const rows = [
     ...top(e.title, about, width, room),
     line(3, 26, heads.map((text, c) => cell(c, 3, look({ ...heading, side: c ? 'center' : 'right' }), text))),
     ...all.map(({ name, m, how }, i) => {
-      const r = TOP + i, base = { fill: i % 2 ? pale(colour, 0.045) : undefined, under: LINE }, style = look({ ...base, bold: how === 'again', ink: how === 'pass' ? deep : INK }), word = how ? say[how] : ''
-      // The grade that counts is of מועד ב׳, once there is one.
-      return line(r, 22, [cell(0, r, look({ ...base, side: 'right' }), name), ...(graded ? [cell(1, r, look({ ...base, format: digits }), m?.a), cell(2, r, look({ ...base, format: digits }), m?.b), cell(3, r, style, word, `IF(COUNT(B${r}:C${r})=0,"",IF(IF(C${r}="",B${r},C${r})>=${e.pass},"${say.pass}","${say.again}"))`)] : [cell(1, r, style, word || undefined)])])
+      const r = TOP + i, base = { fill: i % 2 ? pale(colour, 0.045) : undefined, under: LINE }, style = look({ ...base, bold: how !== null && how !== 'pass', ink: how === 'pass' ? deep : INK }), word = how ? OUTCOME[how] : ''
+      return line(r, 22, [
+        cell(0, r, look({ ...base, side: 'right' }), name),
+        ...times.map((x, i) => (m?.[x] === null ? cell(i + 1, r, look({ ...base, ink: SOFT }), 'בלי ציון') : cell(i + 1, r, look({ ...base, format: digits }), m?.[x]))),
+        times.length ? cell(state, r, style, word, formula(r)) : cell(state, r, style, word || undefined),
+      ])
     }),
-    line(last + 1, 26, [cell(0, last + 1, look({ ...sum, side: 'right' }), graded ? 'ממוצע, וכמה עברו' : 'עברו'), ...(graded ? [cell(1, last + 1, look({ ...sum, format: '0.0' }), ...average(all.map((x) => x.m?.a), 'B')), cell(2, last + 1, look({ ...sum, format: '0.0' }), ...average(all.map((x) => x.m?.b), 'C'))] : []), cell(width - 1, last + 1, look({ ...sum, format: `0"/${people.length}"` }), passed, `COUNTIF(${state}${TOP}:${state}${last},"${say.pass}")`)]),
-    ...(graded ? [foot(last + 3, `ציון עובר: ${e.pass}. למי שנבחן במועד ב׳ קובע הציון של מועד ב׳.`, width, room)] : []),
+    line(last + 1, 26, [
+      cell(0, last + 1, look({ ...sum, side: 'right' }), times.length ? 'ממוצע, וכמה עברו' : 'עברו'),
+      ...times.map((x, i) => { const got = all.map(({ m }) => m?.[x]).filter(known) as number[], cells = `${letter(i + 1)}${TOP}:${letter(i + 1)}${last}`; return cell(i + 1, last + 1, look({ ...sum, format: '0.0' }), got.length ? mean(got) : '', `IF(COUNT(${cells})=0,"",AVERAGE(${cells}))`) }),
+      cell(state, last + 1, look({ ...sum, format: `0"/${all.length}"` }), all.filter((x) => x.how === 'pass').length, `COUNTIF(${letter(state)}${TOP}:${letter(state)}${last},"${OUTCOME.pass}")`),
+    ]),
+    ...(times.length ? [foot(last + 3, `ציון עובר: ${e.pass}. למי שנבחן יותר מפעם אחת קובע הציון האחרון.`, width, room)] : []),
   ]
-  return pack(e.title, [{ name: e.title, text: page({ rows, sizes, last, note: graded ? last + 3 : undefined, now: true }) }])
+  return pack(e.title, [{ name: e.title, text: page({ rows, sizes, last, note: times.length ? last + 3 : undefined, now: true }) }])
 }
 
 /** On a phone the file goes to its own sharing pane (WhatsApp, Excel, Files). Elsewhere it is downloaded, and that is what it says: true. */

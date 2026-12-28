@@ -1,15 +1,16 @@
-import { Add01Icon, Cancel01Icon, Certificate01Icon, Notification01Icon, StethoscopeIcon } from '@hugeicons/core-free-icons'
+import { Add01Icon, Cancel01Icon, Certificate01Icon, Notification01Icon, NoteIcon, StethoscopeIcon } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState } from 'react'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { addDays, canEditTask, canTick, isWide, MEDICAL, naatName, underOf, type Id, type NaatKey, type SeenTask } from '../../shared/core.ts'
+import { dueMemos, mayMemo, Memos, MEMOS, memoWords, openMemos } from './memos'
 import { ExamForm, Exams, examsOf, examWords, mayExam } from './exams'
 import { InGlass, ring, Swap, Tick, useTurned, wait } from './motion'
 import { Dot, useNews } from './news'
 import { Reach } from './people'
 import { Fold, Rows } from './settle'
 import { useClock, useTeam } from './team'
-import { Arrow, Avatar, Chip, dayName, Do, Empty, Group, Heading, Icon, Input, PeoplePicker, Level, Select, Sheet, TextArea, TeamsDone, Toggle, useColour, useConfirm, useFound } from './ui'
+import { Avatar, Chip, dayName, Do, DoneFold, Empty, Group, Heading, Icon, Input, PeoplePicker, Level, Select, Sheet, TextArea, TeamsDone, Toggle, useColour, useConfirm, useFound, useHeld } from './ui'
 
 /** The filter that shows the exams, beside those of the areas. */
 export const EXAMS = 'exams'
@@ -29,14 +30,16 @@ export function Tasks({ filter, setFilter, focus }: { filter: string; setFilter:
   const area = v.areas.find((a) => a.id === filter)
   const shown = v.tasks.filter((t) => (filter === 'mine' ? mine(t) : area ? t.area === area.id : true))
   const edit = (task: SeenTask | null) => { setForm({ task, key: Date.now() }); setOpen('task') }
-  const all = examsOf(v), may = mayExam(v), onExams = filter === EXAMS, add = onExams ? may : manager
+  const all = examsOf(v), may = mayExam(v), onExams = filter === EXAMS, onMemos = filter === MEMOS, add = onMemos ? false : onExams ? may : manager
+  // What the ממ״ש keeps for themselves. (`useClock` above: the hour of one of them may have come.)
+  const memos = mayMemo(v), kept = openMemos(v).length, due = dueMemos(v).length
   const newExam = () => { setExams((n) => n + 1); setOpen('exam') }
   const medic = v.medic[today]?.count ?? 0
   const turned = useTurned(filter)
 
   return (
     <div className="flex flex-col gap-5">
-      <Heading title="משימות" detail={<Swap>{onExams ? (all.length ? examWords(all.length) : 'עוד אין מבחנים') : openWords(shown.filter((t) => !closed(t)).length)}</Swap>}>
+      <Heading title="משימות" detail={<Swap>{onMemos ? memoWords(kept) : onExams ? (all.length ? examWords(all.length) : 'עוד אין מבחנים') : openWords(shown.filter((t) => !closed(t)).length)}</Swap>}>
         <Rows as="div">
           {add && (
             <div key="add" data-row="add">
@@ -48,8 +51,9 @@ export function Tasks({ filter, setFilter, focus }: { filter: string; setFilter:
         </Rows>
       </Heading>
       <Rows as="div" role="group" aria-label="סינון לפי תחום" className="tidy-scroll -mx-4 flex gap-2 overflow-x-auto px-4 py-1">
-        <Chip on={filter === 'all' || (!area && filter !== 'mine' && !onExams)} onClick={() => setFilter('all')}>הכול</Chip>
+        <Chip on={filter === 'all' || (!area && filter !== 'mine' && !onExams && !onMemos)} onClick={() => setFilter('all')}>הכול</Chip>
         <Chip on={filter === 'mine'} onClick={() => setFilter('mine')}>שלי<Dot on={fresh.some((t) => !t.area && !t.naat)} className="end-1.5 top-0.5" /></Chip>
+        {(memos || onMemos) && <Chip data-row={MEMOS} on={onMemos} onClick={() => setFilter(MEMOS)}>לא לשכוח<Dot on={due > 0} what="הגיע הזמן של תזכורת" className="end-1.5 top-0.5" /></Chip>}
         {(all.length > 0 || may || onExams) && <Chip data-row={EXAMS} on={onExams} onClick={() => setFilter(EXAMS)}>מבחנים<Dot on={grades.length > 0} what="יש ציון חדש" className="end-1.5 top-0.5" /></Chip>}
         {v.areas.map((a) => <Chip key={a.id} data-row={a.id} on={filter === a.id} onClick={() => setFilter(a.id)}>{a.name}<Dot on={fresh.some((t) => t.area === a.id)} className="end-1.5 top-0.5" /></Chip>)}
         {manager && <Chip data-row="add" on={false} onClick={() => setOpen('area')} aria-label="הוספת תחום"><Icon icon={Add01Icon} size={16} />תחום</Chip>}
@@ -59,6 +63,13 @@ export function Tasks({ filter, setFilter, focus }: { filter: string; setFilter:
         {filter === MEDICAL && <Medic />}
         {filter === 'all' && (
           <div className="panel overflow-hidden">
+          {memos && (
+            <button type="button" onClick={() => setFilter(MEMOS)} className="press flex min-h-14 w-full items-center gap-3 border-b border-line px-4 py-3 text-start">
+              <Icon icon={NoteIcon} className="text-leaf" />
+              <span className="flex-1 font-semibold">לא לשכוח</span>
+              <span className={`text-[15px] ${due ? 'font-semibold text-alarm' : 'text-soft'}`}><Swap>{due ? 'הגיע הזמן' : kept ? memoWords(kept) : 'רשימה רק שלך'}</Swap></span>
+            </button>
+          )}
           <button type="button" onClick={() => setFilter(MEDICAL)} className="press flex min-h-14 w-full items-center gap-3 px-4 py-3 text-start">
             <Icon icon={StethoscopeIcon} className="text-leaf" />
             <span className="flex-1 font-semibold">מסדר חובש</span>
@@ -73,7 +84,7 @@ export function Tasks({ filter, setFilter, focus }: { filter: string; setFilter:
           )}
           </div>
         )}
-        {onExams ? <Exams focus={focus} empty={<Empty bare title="עוד אין מבחנים" body={may ? 'מוסיפים מבחן או מטלה, רושמים ציונים, ורואים מי עבר ומי צריך מועד ב׳.' : 'כשיהיה מבחן, הציון שלך יופיע כאן.'} />} /> : <TaskList tasks={shown} onOpen={edit} focus={focus} glance={!area && filter !== 'mine'}
+        {onMemos ? <Memos focus={focus} /> : onExams ? <Exams focus={focus} empty={<Empty bare title="עוד אין מבחנים" body={may ? 'מוסיפים מבחן או מטלה, רושמים ציונים, ורואים מי עבר ומי צריך מועד ב׳ או ג׳.' : 'כשיהיה מבחן, הציון שלך יופיע כאן.'} />} /> : <TaskList tasks={shown} onOpen={edit} focus={focus} glance={!area && filter !== 'mine'}
           empty={<Empty bare title="אין משימות פתוחות" body={manager ? 'משימה חדשה תגיע כהתראה למי שתבחרו.' : 'כשתעלה משימה חדשה תגיע אליך התראה.'} />} />}
         {area && manager && area.id !== MEDICAL && (
           <button type="button" className="press min-h-11 self-center rounded-full px-4 text-[15px] font-medium text-alarm"
@@ -95,14 +106,10 @@ export const openWords = (n: number) => (n === 0 ? 'הכול בוצע' : n === 1
 export function TaskList({ tasks, onOpen, empty, focus = null, inNaat, glance = false }: { glance?: boolean; tasks: SeenTask[]; onOpen: (t: SeenTask) => void; empty: React.ReactNode; focus?: string | null; inNaat?: boolean }) {
   const { tryAct } = useTeam()
   const [showDone, setShowDone] = useState(false)
-  // One that has just been ticked stays where it is for a moment, to see the tick. Then it goes to the others.
-  const [held, setHeld] = useState<Record<Id, boolean>>({})
-  const timers = useRef(new Map<Id, number>())
+  const { held, hold } = useHeld()
   const among = (t: SeenTask) => held[t.id] ?? closed(t)
   const tick = (t: SeenTask, done: boolean) => {
-    setHeld((all) => ({ ...all, [t.id]: all[t.id] ?? closed(t) }))
-    clearTimeout(timers.current.get(t.id))
-    timers.current.set(t.id, window.setTimeout(() => setHeld(({ [t.id]: _, ...rest }) => rest), 700))
+    hold(t.id, closed(t))
     void tryAct('task.tick', { id: t.id, done })
   }
   const open = tasks.filter((t) => !among(t)).sort(order)
@@ -126,14 +133,7 @@ export function TaskList({ tasks, onOpen, empty, focus = null, inNaat, glance = 
         {open.map((t) => <Row key={t.id} t={t} isNew={isNew(t)} onOpen={openTask} onTick={tick} inNaat={inNaat} />)}
         {!open.length && <li data-row="empty">{empty}</li>}
       </Rows>
-      <Fold open={done.length > 0}>
-        <section>
-          <button type="button" aria-expanded={unfold} onClick={() => setShowDone(!unfold)} className="press flex min-h-11 items-center gap-1.5 rounded-full px-2 text-[15px] font-semibold text-soft">
-            <Swap>{`בוצעו (${done.length})`}</Swap><Arrow open={unfold} />
-          </button>
-          <Fold open={unfold}><Rows className="panel mt-2 overflow-hidden py-1">{done.slice(0, 50).map((t) => <Row key={t.id} t={t} onOpen={onOpen} onTick={tick} inNaat={inNaat} />)}</Rows></Fold>
-        </section>
-      </Fold>
+      <DoneFold label={`בוצעו (${done.length})`} any={done.length > 0} open={unfold} toggle={setShowDone}>{done.slice(0, 50).map((t) => <Row key={t.id} t={t} onOpen={onOpen} onTick={tick} inNaat={inNaat} />)}</DoneFold>
     </>
   )
 }

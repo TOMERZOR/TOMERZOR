@@ -6,6 +6,7 @@ import { toast } from '@/components/liquid-glass/glass-toast'
 import { addDays, dayEvents, endOf, minutesOf, noEnd, nowAndNext, optionsOf, overAt, timeOf, type Event, type Id } from '../../shared/core.ts'
 import { dayFor, meets, readDay, settle, type Draft } from '../../shared/read-day.ts'
 import { unsaved } from './fresh'
+import { NextMemo } from './memos'
 import { calm, Swap, useTurned } from './motion'
 import { useNews } from './news'
 import { Fold, Rows } from './settle'
@@ -16,8 +17,8 @@ import { Waiting } from './updates'
 /** Its hours in words, or the one hour of what has no end. */
 const hours = (e: Pick<Event, 'start' | 'end'>, to = ' עד ') => (noEnd(e) ? e.start : `${e.start}${to}${e.end}`)
 
-/** `onUpdates`: to the updates, or to one of them. */
-export function Schedule({ day, setDay, focus, onUpdates, onSettings }: { day: string; setDay: (day: string) => void; focus: string | null; onUpdates: (id?: Id) => void; onSettings: () => void }) {
+/** `onUpdates`: to the updates, or to one of them. `onMemo`: to what the ממ״ש keeps for themselves. */
+export function Schedule({ day, setDay, focus, onUpdates, onMemo, onSettings }: { onMemo: (id: Id) => void; day: string; setDay: (day: string) => void; focus: string | null; onUpdates: (id?: Id) => void; onSettings: () => void }) {
   const { v, manager, tryAct } = useTeam()
   const { updates } = useNews()
   const ask = useConfirm()
@@ -70,7 +71,7 @@ export function Schedule({ day, setDay, focus, onUpdates, onSettings }: { day: s
     <>
     <Waiting onAll={() => onUpdates()} onSettings={onSettings} />
     <div className="flex flex-col gap-5">
-      <Now current={current} minutes={clock.minutes} today={today} />
+      <div><Now current={current} minutes={clock.minutes} today={today} /><NextMemo onOpen={onMemo} /></div>
       <Days day={day} today={today} setDay={setDay} />
       <Heading title={dayName(day, today)} detail={longDay(day)}>
         {manager ? (

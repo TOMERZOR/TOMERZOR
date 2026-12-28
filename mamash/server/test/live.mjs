@@ -124,8 +124,27 @@ assert.equal((await act(b, 'exam.mark', { id: exam, member: bId, value: 100 })).
 assert.equal((await act(admin, 'exam.give', { id: exam })).status, 200)
 const [told] = await exams(b)
 assert.equal(told.mine.a, 55); assert.ok(!JSON.stringify(told).includes('93') && !('given' in told))
+// a third sitting, also of whoever's grade nobody knows. An app that knows only two hears of the last one as the second
+assert.equal((await act(b, 'exam.need', { id: exam, member: bId, need: 'c' })).status, 403)
+assert.equal((await act(admin, 'exam.need', { id: exam, member: bId, need: 'c' })).status, 200)
+assert.equal((await exams(b))[0].mine.a, 55) // (nothing new before it is given out)
+await act(admin, 'exam.give', { id: exam })
+const { a: first, b: second } = (await call('/state?v=4', { token: b })).view.exams[0].mine
+assert.deepEqual([first, second, (await exams(b))[0].mine], [55, null, undefined])
+for (const v of ['', '?v=2', '?v=3']) for (const x of (await call('/state' + v, { token: admin })).view.exams ?? []) for (const m of Object.values(x.marks)) assert.ok(!('c' in m) && Object.values(m).every((n) => typeof n === 'number'), v)
 await act(admin, 'exam.delete', { id: exam })
 assert.deepEqual(await exams(b), [])
+
+// what the ממ״ש keeps for themselves reaches nobody else, an administrator included
+assert.equal((await act(b, 'memo.add', { text: 'סוד' })).status, 403)
+const { id: memo } = await act(admin, 'memo.add', { text: 'סוד גדול' }), memos = async (token) => (await call('/state?v=4', { token })).view.memos
+assert.deepEqual((await memos(admin)).map((m) => [m.id, m.text]), [[memo, 'סוד גדול']])
+assert.ok(!JSON.stringify(await call('/state?v=4', { token: b })).includes('סוד'))
+assert.equal((await act(b, 'memo.tick', { id: memo, done: true })).status >= 400, true)
+await act(admin, 'memo.tick', { id: memo, done: true })
+assert.ok((await memos(admin))[0].done)
+await act(admin, 'memo.delete', { id: memo })
+assert.deepEqual(await memos(admin), [])
 
 // a task that each marks for themselves
 const { id: form } = await act(admin, 'task.add', { title: 'טופס', who: [], each: true }), formOf = async (token) => (await call('/state', { token })).view.tasks.find((t) => t.id === form)

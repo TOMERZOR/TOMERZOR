@@ -168,6 +168,13 @@ export function demo(): Backend {
   go('task.add', { title: 'ניקיון כיתה 2', area: 'general', who: [], due: today })
   go('task.add', { title: 'ספירת ציוד מתח', naat: 'pt', who: [p[0]] })
   go('task.tick', { id: go('task.add', { title: 'לעדכן את רשימת הטלפונים', area: 'general', who: [me], due: addDays(today, -1) }), done: true })
+  const form = go('task.add', { title: 'להגיש טופס הצהרת בריאות', area: 'medical', who: [], due: addDays(today, 1), each: true })
+  for (const id of [p[0], p[1], p[3], p[4], p[6]]) go('task.tick', { id: form, done: true }, id)
+  // An exam that has been, with two who need מועד ב׳ and one who was away. And one that is still ahead.
+  const exam = go('exam.add', { title: 'מבחן בטיחות', naat: 'safety', date: addDays(today, -2), pass: 70 }, p[5])
+  ;[86, 92, 64, 78, 95, 55, 88, 100].forEach((value, i) => go('exam.mark', { id: exam, member: [me, ...p][i], value }, p[5]))
+  go('exam.give', { id: exam }, p[5])
+  go('exam.add', { title: 'מבחן ניווט עיוני', naat: 'nav', date: addDays(today, 4), pass: 70 }, p[1])
   for (const id of [p[2], p[5]]) go('medic.join', { date: today }, id)
   const pt = s.spaces.pt.trackers[0]
   s.members.forEach((m, i) => pt.metrics.forEach((metric, j) => [1, 2, 3].forEach((week) => {

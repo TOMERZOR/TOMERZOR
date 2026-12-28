@@ -1,40 +1,56 @@
-import { Add01Icon, StethoscopeIcon } from '@hugeicons/core-free-icons'
+import { Add01Icon, Cancel01Icon, Certificate01Icon, Notification01Icon, StethoscopeIcon } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState } from 'react'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
-import { addDays, canEditTask, canTick, isWide, MEDICAL, naatName, underOf, type Id, type NaatKey, type Standing, type Task } from '../../shared/core.ts'
+import { addDays, canEditTask, canTick, isWide, MEDICAL, naatName, underOf, type Id, type NaatKey, type SeenTask } from '../../shared/core.ts'
+import { ExamForm, Exams, examsOf, examWords, mayExam } from './exams'
 import { InGlass, ring, Swap, Tick, useTurned, wait } from './motion'
 import { Dot, useNews } from './news'
+import { Reach } from './people'
 import { Fold, Rows } from './settle'
 import { useClock, useTeam } from './team'
-import { Arrow, Avatar, Chip, dayName, Empty, Group, Heading, Icon, Input, PeoplePicker, Select, Sheet, TextArea, TeamsDone, useColour, useConfirm, useFound } from './ui'
+import { Arrow, Avatar, Chip, dayName, Do, Empty, Group, Heading, Icon, Input, PeoplePicker, Level, Select, Sheet, TextArea, TeamsDone, Toggle, useColour, useConfirm, useFound } from './ui'
 
-/** (Only whoever sent it to all the teams sees how they stand.) */
-type Wide = Task & { teams?: Standing[] }
-const order = (a: Task, b: Task) => (a.due ?? '9').localeCompare(b.due ?? '9') || a.at - b.at
+/** The filter that shows the exams, beside those of the areas. */
+export const EXAMS = 'exams'
+/** Nothing is left to do or to follow. What each marks for themselves is over for whoever follows it only once everyone has. */
+export const closed = (t: SeenTask) => (t.each?.got ? t.each.n >= t.each.of : t.done)
+const order = (a: SeenTask, b: SeenTask) => (a.due ?? '9').localeCompare(b.due ?? '9') || a.at - b.at
 
 export function Tasks({ filter, setFilter, focus }: { filter: string; setFilter: (filter: string) => void; focus: string | null }) {
   const { v, manager, tryAct } = useTeam()
   const { date: today } = useClock()
-  const { fresh } = useNews()
-  const [form, setForm] = useState<{ task: Task | null; key: number } | null>(null)
-  const [open, setOpen] = useState<'task' | 'area' | null>(null)
+  const { fresh, grades } = useNews()
+  const [form, setForm] = useState<{ task: SeenTask | null; key: number } | null>(null)
+  const [open, setOpen] = useState<'task' | 'area' | 'exam' | null>(null)
+  const [exams, setExams] = useState(0)
   const ask = useConfirm()
-  const mine = (t: Task) => t.who.includes(v.me) || !t.who.length
+  const mine = (t: SeenTask) => t.who.includes(v.me) || !t.who.length
   const area = v.areas.find((a) => a.id === filter)
   const shown = v.tasks.filter((t) => (filter === 'mine' ? mine(t) : area ? t.area === area.id : true))
-  const edit = (task: Task | null) => { setForm({ task, key: Date.now() }); setOpen('task') }
+  const edit = (task: SeenTask | null) => { setForm({ task, key: Date.now() }); setOpen('task') }
+  const all = examsOf(v), may = mayExam(v), onExams = filter === EXAMS, add = onExams ? may : manager
+  const newExam = () => { setExams((n) => n + 1); setOpen('exam') }
   const medic = v.medic[today]?.count ?? 0
   const turned = useTurned(filter)
 
   return (
     <div className="flex flex-col gap-5">
-      <Heading title="משימות" detail={<Swap>{openWords(shown.filter((t) => !t.done).length)}</Swap>}>
-        {manager && <GlassButton size="lg" material="tinted" className="bg-green text-on" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={() => edit(null)}>משימה</GlassButton>}
+      <Heading title="משימות" detail={<Swap>{onExams ? (all.length ? examWords(all.length) : 'עוד אין מבחנים') : openWords(shown.filter((t) => !closed(t)).length)}</Swap>}>
+        <Rows as="div">
+          {add && (
+            <div key="add" data-row="add">
+              <InGlass id={onExams ? 'exam' : 'task'} shows={onExams ? 'מבחן' : 'משימה'}>
+                {(face) => <GlassButton size="lg" material="tinted" className="bg-green text-on" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={() => (onExams ? newExam() : edit(null))}>{face}</GlassButton>}
+              </InGlass>
+            </div>
+          )}
+        </Rows>
       </Heading>
       <Rows as="div" role="group" aria-label="סינון לפי תחום" className="tidy-scroll -mx-4 flex gap-2 overflow-x-auto px-4 py-1">
-        <Chip on={filter === 'all' || (!area && filter !== 'mine')} onClick={() => setFilter('all')}>הכול</Chip>
+        <Chip on={filter === 'all' || (!area && filter !== 'mine' && !onExams)} onClick={() => setFilter('all')}>הכול</Chip>
         <Chip on={filter === 'mine'} onClick={() => setFilter('mine')}>שלי<Dot on={fresh.some((t) => !t.area && !t.naat)} className="end-1.5 top-0.5" /></Chip>
+        {(all.length > 0 || may || onExams) && <Chip data-row={EXAMS} on={onExams} onClick={() => setFilter(EXAMS)}>מבחנים<Dot on={grades.length > 0} what="יש ציון חדש" className="end-1.5 top-0.5" /></Chip>}
         {v.areas.map((a) => <Chip key={a.id} data-row={a.id} on={filter === a.id} onClick={() => setFilter(a.id)}>{a.name}<Dot on={fresh.some((t) => t.area === a.id)} className="end-1.5 top-0.5" /></Chip>)}
         {manager && <Chip data-row="add" on={false} onClick={() => setOpen('area')} aria-label="הוספת תחום"><Icon icon={Add01Icon} size={16} />תחום</Chip>}
       </Rows>
@@ -42,14 +58,23 @@ export function Tasks({ filter, setFilter, focus }: { filter: string; setFilter:
       <div key={filter} className={`${turned} flex flex-col gap-5`}>
         {filter === MEDICAL && <Medic />}
         {filter === 'all' && (
-          <button type="button" onClick={() => setFilter(MEDICAL)} className="press panel flex min-h-14 items-center gap-3 px-4 py-3 text-start">
+          <div className="panel overflow-hidden">
+          <button type="button" onClick={() => setFilter(MEDICAL)} className="press flex min-h-14 w-full items-center gap-3 px-4 py-3 text-start">
             <Icon icon={StethoscopeIcon} className="text-leaf" />
             <span className="flex-1 font-semibold">מסדר חובש</span>
             <span className="text-[15px] text-soft"><Swap>{v.medic[today]?.mine ? 'נרשמת להיום' : medic ? `${medic} נרשמו להיום` : 'הרשמה'}</Swap></span>
           </button>
+          {all.length > 0 && (
+            <button type="button" onClick={() => setFilter(EXAMS)} className="press flex min-h-14 w-full items-center gap-3 border-t border-line px-4 py-3 text-start">
+              <Icon icon={Certificate01Icon} className="text-leaf" />
+              <span className="flex-1 font-semibold">מבחנים וציונים</span>
+              <span className={`text-[15px] ${grades.length ? 'font-semibold text-news' : 'text-soft'}`}><Swap>{grades.length ? 'ציון חדש' : examWords(all.length)}</Swap></span>
+            </button>
+          )}
+          </div>
         )}
-        <TaskList tasks={shown} onOpen={edit} focus={focus} glance={!area && filter !== 'mine'}
-          empty={<Empty bare title="אין משימות פתוחות" body={manager ? 'משימה חדשה תגיע כהתראה למי שתבחרו.' : 'כשתעלה משימה חדשה תגיע אליך התראה.'} />} />
+        {onExams ? <Exams focus={focus} empty={<Empty bare title="עוד אין מבחנים" body={may ? 'מוסיפים מבחן או מטלה, רושמים ציונים, ורואים מי עבר ומי צריך מועד ב׳.' : 'כשיהיה מבחן, הציון שלך יופיע כאן.'} />} /> : <TaskList tasks={shown} onOpen={edit} focus={focus} glance={!area && filter !== 'mine'}
+          empty={<Empty bare title="אין משימות פתוחות" body={manager ? 'משימה חדשה תגיע כהתראה למי שתבחרו.' : 'כשתעלה משימה חדשה תגיע אליך התראה.'} />} />}
         {area && manager && area.id !== MEDICAL && (
           <button type="button" className="press min-h-11 self-center rounded-full px-4 text-[15px] font-medium text-alarm"
             onClick={() => ask({ title: `למחוק את התחום "${area.name}"?`, body: 'המשימות שבו יישארו ברשימה "הכול".', yes: 'מחיקה', run: async () => { if (await tryAct('area.delete', { id: area.id })) setFilter('all') } })}>
@@ -58,7 +83,8 @@ export function Tasks({ filter, setFilter, focus }: { filter: string; setFilter:
         )}
       </div>
 
-      {form && <TaskForm key={form.key} open={open === 'task'} onClose={() => setOpen(null)} task={form.task} area={area?.id ?? null} />}
+      {form && <TaskPane key={form.key} open={open === 'task'} onClose={() => setOpen(null)} task={form.task} area={area?.id ?? null} />}
+      {exams > 0 && <ExamForm key={`exam${exams}`} open={open === 'exam'} onClose={() => setOpen(null)} />}
       <AreaForm open={open === 'area'} onClose={() => setOpen(null)} onAdded={setFilter} />
     </div>
   )
@@ -66,15 +92,15 @@ export function Tasks({ filter, setFilter, focus }: { filter: string; setFilter:
 export const openWords = (n: number) => (n === 0 ? 'הכול בוצע' : n === 1 ? 'משימה אחת פתוחה' : `${n} משימות פתוחות`)
 
 /** `glance`: a list of everything, where a new task stays new until it is opened. */
-export function TaskList({ tasks, onOpen, empty, focus = null, inNaat, glance = false }: { glance?: boolean; tasks: Task[]; onOpen: (t: Task) => void; empty: React.ReactNode; focus?: string | null; inNaat?: boolean }) {
+export function TaskList({ tasks, onOpen, empty, focus = null, inNaat, glance = false }: { glance?: boolean; tasks: SeenTask[]; onOpen: (t: SeenTask) => void; empty: React.ReactNode; focus?: string | null; inNaat?: boolean }) {
   const { tryAct } = useTeam()
   const [showDone, setShowDone] = useState(false)
   // One that has just been ticked stays where it is for a moment, to see the tick. Then it goes to the others.
   const [held, setHeld] = useState<Record<Id, boolean>>({})
   const timers = useRef(new Map<Id, number>())
-  const among = (t: Task) => held[t.id] ?? t.done
-  const tick = (t: Task, done: boolean) => {
-    setHeld((all) => ({ ...all, [t.id]: all[t.id] ?? t.done }))
+  const among = (t: SeenTask) => held[t.id] ?? closed(t)
+  const tick = (t: SeenTask, done: boolean) => {
+    setHeld((all) => ({ ...all, [t.id]: all[t.id] ?? closed(t) }))
     clearTimeout(timers.current.get(t.id))
     timers.current.set(t.id, window.setTimeout(() => setHeld(({ [t.id]: _, ...rest }) => rest), 700))
     void tryAct('task.tick', { id: t.id, done })
@@ -92,8 +118,8 @@ export function TaskList({ tasks, onOpen, empty, focus = null, inNaat, glance = 
     const ids = key.split(',')
     setKept((old) => [...old, ...ids]); see(ids)
   }, [glance, key, see])
-  const isNew = (t: Task) => news.includes(t.id) || kept.includes(t.id)
-  const openTask = (t: Task) => { see([t.id]); onOpen(t) }
+  const isNew = (t: SeenTask) => news.includes(t.id) || kept.includes(t.id)
+  const openTask = (t: SeenTask) => { see([t.id]); onOpen(t) }
   return (
     <>
       <Rows className="panel overflow-hidden py-1">
@@ -112,28 +138,29 @@ export function TaskList({ tasks, onOpen, empty, focus = null, inNaat, glance = 
   )
 }
 
-function Row({ t, onOpen, onTick, inNaat, isNew = false }: { isNew?: boolean; t: Wide; onOpen: (t: Task) => void; onTick: (t: Task, done: boolean) => void; inNaat?: boolean }) {
+function Row({ t, onOpen, onTick, inNaat, isNew = false }: { isNew?: boolean; t: SeenTask; onOpen: (t: SeenTask) => void; onTick: (t: SeenTask, done: boolean) => void; inNaat?: boolean }) {
   const { v, person } = useTeam()
   const { date: today } = useClock()
   const on = useColour('switch')
   const box = useRef<HTMLSpanElement>(null)
   const tick = (done: boolean) => { if (done) ring(box.current!.querySelector('[role=checkbox]')); onTick(t, done) }
-  const late = !t.done && t.due !== null && t.due < today
+  const over = closed(t), late = !over && t.due !== null && t.due < today
   const where = inNaat ? null : t.naat ? naatName(v, t.naat) : v.areas.find((a) => a.id === t.area)?.name
   return (
     <li data-row={t.id} className="flex items-stretch rounded-2xl">
       <span ref={box} className="whole-label relative flex w-14 shrink-0 items-start justify-center pt-4">
-        <Checkbox label={`${t.title}: בוצע`} checked={t.done} onChange={tick} disabled={!canTick(v, v.me, t)} color={on} shape="circle" size="md" />
+        <Checkbox label={`${t.title}: בוצע`} checked={t.done} onChange={tick} disabled={t.each ? !t.each.mine : !canTick(v, v.me, t)} color={on} shape="circle" size="md" />
       </span>
       <button type="button" onClick={() => onOpen(t)} className="press flex min-w-0 flex-1 items-center gap-3 py-3 pe-4 text-start">
         <span className="min-w-0 flex-1">
-          <span className={`block text-[17px] leading-snug font-semibold break-words transition-colors duration-300 ${t.done ? 'text-soft' : ''}`}><span data-same="title" className="strike" data-on={t.done}>{t.title}</span></span>
+          <span className={`block text-[17px] leading-snug font-semibold break-words transition-colors duration-300 ${over ? 'text-soft' : ''}`}><span data-same="title" className="strike" data-on={over}>{t.title}</span></span>
           <span className="mt-0.5 flex flex-wrap gap-x-2 text-[14px] text-soft">
             {isNew && <span className="font-semibold text-news">חדשה</span>}
             {where && <span>{where}</span>}
             {t.teams && <span className="font-medium text-leaf"><Swap>{t.teams.every((x) => x.n) ? 'כל הצוותים סיימו' : `סיימו ${t.teams.filter((x) => x.n).length} מתוך ${t.teams.length} צוותים`}</Swap></span>}
-            {t.due && !t.done && <span className={late ? 'font-semibold text-alarm' : ''}>{late ? `באיחור, עד ${dayName(t.due, today)}` : `עד ${dayName(t.due, today)}`}</span>}
-            {t.done && t.doneBy && <span>בוצע: {person(t.doneBy)?.name ?? 'מי שעזב את הצוות'}</span>}
+            {t.each && <span className="font-medium text-leaf"><Swap>{t.each.n >= t.each.of ? 'כולם השלימו' : `השלימו ${t.each.n} מתוך ${t.each.of}`}</Swap></span>}
+            {t.due && !over && <span className={late ? 'font-semibold text-alarm' : ''}>{late ? `באיחור, עד ${dayName(t.due, today)}` : `עד ${dayName(t.due, today)}`}</span>}
+            {t.done && t.doneBy && !t.each && <span>בוצע: {person(t.doneBy)?.name ?? 'מי שעזב את הצוות'}</span>}
           </span>
         </span>
         {t.who.length ? (
@@ -147,11 +174,70 @@ function Row({ t, onOpen, onTick, inNaat, isNew = false }: { isNew?: boolean; t:
   )
 }
 
-export function TaskForm({ open, onClose, task, area = null, naat = null }: { open: boolean; onClose: () => void; task: Wide | null; area?: string | null; naat?: NaatKey | null }) {
+/** A task as it is opened: how far everyone is, for whoever follows one that each marks for themselves, and otherwise its own pane. */
+export function TaskPane(p: { open: boolean; onClose: () => void; task: SeenTask | null; area?: string | null; naat?: NaatKey | null }) {
+  const { v } = useTeam()
+  const [editing, setEditing] = useState(false)
+  // (The pane was opened with the task as it was then.)
+  const now = v.tasks.find((t) => t.id === p.task?.id) ?? p.task
+  if (!p.task?.each?.got) return <TaskForm {...p} />
+  return (
+    <>
+      <Followed open={p.open} onClose={p.onClose} task={now?.each?.got ? now : p.task} onEdit={() => { p.onClose(); setEditing(true) }} />
+      <TaskForm {...p} open={editing} onClose={() => setEditing(false)} />
+    </>
+  )
+}
+/** Who has done it and who is still missing. Whoever told it in person is marked here with a press. */
+function Followed({ open, onClose, task: t, onEdit }: { open: boolean; onClose: () => void; task: SeenTask; onEdit: () => void }) {
+  const { v, act, tryAct, person } = useTeam()
+  const { date: today } = useClock()
+  const { got, missing: left = [] } = t.each!, byName = (a: Id, b: Id) => (person(a)?.name ?? '').localeCompare(person(b)?.name ?? '', 'he')
+  const missing = left.filter(person).sort(byName), done = Object.keys(got!).filter((id) => person(id) && (!t.who.length || t.who.includes(id))).sort(byName)
+  const title = 'text-[15px] font-semibold', mark = (id: Id, on: boolean) => void tryAct('task.tick', { id: t.id, member: id, done: on })
+  return (
+    <Sheet open={open} onClose={onClose} title={<span data-same="title">{t.title}</span>} description={[t.naat ? naatName(v, t.naat) : v.areas.find((a) => a.id === t.area)?.name, t.due && `עד ${dayName(t.due, today)}`].filter(Boolean).join(' · ') || undefined}>
+      {t.note && <p className="text-[16px] whitespace-pre-line">{t.note}</p>}
+      <div>
+        <Fold open={missing.length > 0}>
+          <section aria-label="עוד לא השלימו" className="pb-5">
+            <h3 className={title}>עוד לא השלימו <span className="tabular-nums opacity-70"><Swap>{String(missing.length)}</Swap></span></h3>
+            <Rows className="mt-1">
+              {missing.map((id) => {
+                const m = person(id)
+                return m && (
+                  <li key={id} data-row={id} className="flex min-h-14 items-center gap-2">
+                    <span className="min-w-0 flex-1"><span className="block leading-snug font-medium break-words">{m.name}{id === v.me && <span className="font-normal opacity-70"> (אני)</span>}</span>{v.quiet?.includes(id) && <span className="block text-[13px] opacity-70">בלי התראות</span>}</span>
+                    <button type="button" onClick={() => mark(id, true)} aria-label={`${m.name}: השלים`} className="press min-h-11 rounded-full bg-current/8 px-3.5 text-[15px] font-medium">השלים</button>
+                    {id !== v.me && <Reach person={m} text={`${t.title}\n\nזה מחכה לך בממ״ש קל.`} />}
+                  </li>
+                )
+              })}
+            </Rows>
+            <Do run={() => act('task.remind', { id: t.id })} icon={Notification01Icon} label="שליחת תזכורת" done={missing.length === 1 ? 'התזכורת נשלחה' : `נשלחה ל־${missing.length} אנשים`} className="mt-2 w-full bg-current/8" />
+          </section>
+        </Fold>
+        <Level part={done.length / Math.max(1, done.length + missing.length)} className="mb-3" />
+        <section aria-label="השלימו">
+          <h3 className={title}>השלימו <span className="tabular-nums opacity-70"><Swap>{String(done.length)}</Swap></span></h3>
+          {/* (Marked by mistake: a press on the name takes the mark away.) */}
+          <Rows as="div" className="mt-2 flex flex-wrap gap-2">
+            {done.map((id) => <button key={id} data-row={id} type="button" onClick={() => mark(id, false)} aria-label={`ביטול הסימון של ${person(id)?.name}`} className="press inline-flex min-h-11 items-center gap-1 rounded-full bg-current/8 ps-3.5 pe-2.5 text-[15px]">{person(id)?.name}<Icon icon={Cancel01Icon} size={14} className="opacity-60" /></button>)}
+            {!done.length && <p data-row="nobody" className="text-[16px] opacity-80">עוד אף אחד</p>}
+          </Rows>
+        </section>
+      </div>
+      {canEditTask(v, v.me, t) && <button type="button" onClick={onEdit} className="press min-h-11 self-start rounded-full px-3 text-[15px] font-medium">עריכת המשימה</button>}
+    </Sheet>
+  )
+}
+
+function TaskForm({ open, onClose, task, area = null, naat = null }: { open: boolean; onClose: () => void; task: SeenTask | null; area?: string | null; naat?: NaatKey | null }) {
   const { v, manager, act, tryAct, person } = useTeam()
   const { date: today } = useClock()
   const [who, setWho] = useState(task?.who ?? [])
   const [due, setDue] = useState(task?.due ?? '')
+  const [each, setEach] = useState(!!task?.each)
   const ask = useConfirm()
   const inNaat = task ? task.naat : naat, wide = isWide(inNaat), under = wide && underOf(v, inNaat)
   if (task && !canEditTask(v, v.me, task)) {
@@ -169,7 +255,7 @@ export function TaskForm({ open, onClose, task, area = null, naat = null }: { op
     <>
       <Sheet open={open} onClose={onClose} title={task ? 'עריכת משימה' : wide ? 'משימה לכל המסלול' : 'משימה חדשה'} description={wide ? (task ? 'מה שמשתנה כאן משתנה אצל כל הצוותים.' : under ? `תגיע לנע״ת ${under.name} בכל צוות, וכל צוות מסמן כשסיים.` : 'תגיע לכל הצוותים. כל צוות מסמן לעצמו כשסיים.') : undefined} saveLabel={task ? 'שמירה' : wide ? 'שליחה' : 'הוספה'} done={task ? 'נשמר' : wide ? 'נשלחה לכולם' : 'נוספה'}
         save={async (f) => {
-          const id = await act(task ? 'task.update' : 'task.add', { id: task?.id, title: f.get('title'), note: f.get('note'), area: f.get('area') || null, naat: inNaat, who, due: due || null })
+          const id = await act(task ? 'task.update' : 'task.add', { id: task?.id, title: f.get('title'), note: f.get('note'), area: f.get('area') || null, naat: inNaat, who, due: due || null, each: each && who.length !== 1 })
           if (wide && task && who.join() !== task.who.join()) await act('task.who', { id: task.id, who })
           return id
         }}>
@@ -182,6 +268,7 @@ export function TaskForm({ open, onClose, task, area = null, naat = null }: { op
           </Select>
         )}
         {(!wide || (task && manager)) && <PeoplePicker label={wide ? 'מי עושה את זה אצלנו' : 'באחריות'} value={who} onChange={setWho} />}
+        {!wide && who.length !== 1 && <div data-row="each"><Toggle label="כל אחד מסמן לעצמו" detail="ורואים מי השלים ומי עוד לא" on={each} set={setEach} /></div>}
         <div>
           <Input label="עד מתי" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
           <div className="mt-2 flex flex-wrap gap-2">

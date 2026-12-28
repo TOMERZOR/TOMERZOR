@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { dayFor, meets, readDay, settle } from '../../shared/read-day.ts'
-import { act, ALREADY, changes, clock, create, dayWas, freeNaats, hasPassing, isTime, KNOWLEDGE, mamashAt, join, NAATS, naatName, nextAt, nextStep, nowAndNext, NO_TURN, overOf, phone, runSteps, schedulePush, showPhone, showSeconds, teamTitles, toSeconds, underOf, upgrade, view, waiting, weekOf, addDays, type Action, type Event, type State } from '../../shared/core.ts'
+import { act, ALREADY, changes, clock, create, dayWas, freeNaats, hasPassing, isTime, KNOWLEDGE, mamashAt, join, NAATS, naatName, nextAt, nextStep, nowAndNext, NO_TURN, outcomeOf, overOf, phone, runSteps, schedulePush, showPhone, showSeconds, teamTitles, toSeconds, underOf, untold, upgrade, view, waiting, weekOf, addDays, type Action, type Event, type State } from '../../shared/core.ts'
 import { candidates, forTeam, hear, newCourse, reportOf, runErrand, take, upgradeCourse, type Course } from '../../shared/course.ts'
 
 let n = 0
@@ -935,4 +935,111 @@ test('what arrives late or twice changes nothing', () => {
   const given = runErrand(newCourse(), '5', { type: 'title.give', key: KNOWLEDGE, to: { team: '5', id: one.b, name: 'בית' }, by: { id: one.a, name: 'אלף' } }, ctx())
   assert.equal(hear(given, '5', { holds: {}, posts: {}, done: [] }, 0).titles.find((t) => t.key === KNOWLEDGE)!.holder!.name, 'בית')
   assert.equal(hear(given, '5', { holds: {}, posts: {}, done: [] }, given.rev).titles.find((t) => t.key === KNOWLEDGE)!.holder, null)
+})
+
+test('a task that each marks for themselves: who has, who is missing, and a reminder only to them', () => {
+  const { s: s0, admin, a, b, c } = team()
+  const made = run(s0, a, 'task.add', { title: 'טופס הצהרה', who: [], due: null, each: true })
+  let s = made.state
+  const id = made.id!, seen = (me: string) => view(s, me, NOW).tasks[0]!
+  assert.deepEqual(seen(b).each, { n: 0, of: 4, mine: true })
+  s = run(s, b, 'task.tick', { id, done: true }).state
+  assert.equal(seen(b).done, true, 'done for whoever did it')
+  assert.equal(seen(c).done, false, 'and still open for the others')
+  assert.deepEqual([seen(c).each!.n, seen(c).each!.got], [1, undefined], 'the names are not for everyone')
+  assert.deepEqual([Object.keys(seen(a).each!.got!), seen(a).each!.missing], [[b], [admin, a, c]])
+
+  // Nobody marks for somebody else, but whoever runs it.
+  fails(() => run(s, c, 'task.tick', { id, done: true, member: a }), 403)
+  s = run(s, a, 'task.tick', { id, done: true, member: c }).state
+  assert.equal(seen(c).done, true)
+  fails(() => run(s, b, 'task.remind', { id }), 403)
+  const reminded = run(s, a, 'task.remind', { id })
+  assert.deepEqual(reminded.push[0]!.to, [admin], 'only who is missing, without the sender')
+  fails(() => run(reminded.state, a, 'task.remind', { id }), 400)
+
+  // Someone who joins later is not waited for, and can do it too.
+  const late = run(s, a, 'member.add', { name: 'דלת', phone: '0500000005' }, NOW + 1000)
+  s = late.state
+  assert.equal(seen(a).each!.of, 4)
+  s = run(s, late.id!, 'task.tick', { id, done: true }).state
+  assert.deepEqual([seen(a).each!.n, seen(a).each!.of], [3, 5])
+  s = run(s, a, 'member.remove', { id: c }).state
+  assert.deepEqual([seen(a).each!.n, seen(a).each!.of], [2, 4])
+  // An older app sends the form without a word about it: it stays as it is.
+  s = run(s, a, 'task.update', { id, title: 'טופס', who: [], due: null }).state
+  assert.equal(seen(a).each!.n, 2)
+  s = run(s, a, 'task.update', { id, title: 'טופס', who: [], due: null, each: false }).state
+  assert.deepEqual([seen(a).each, seen(a).done], [undefined, false])
+  // For one person there is nothing to count.
+  s = run(s, a, 'task.add', { title: 'לאחד', who: [b], due: null, each: true }).state
+  assert.equal(s.tasks[1]!.each, undefined)
+})
+
+test('an exam: each is told only their own grade, and only once it is given out', () => {
+  const t = team(), { a, b, c } = t
+  let s = run(t.s, a, 'naat.assign', { key: 'safety', id: b }).state
+  fails(() => run(s, c, 'exam.add', { title: 'מבחן', naat: 'safety', pass: 70 }), 403)
+  fails(() => run(s, b, 'exam.add', { title: 'מבחן', naat: 'pt', pass: 70 }), 403)
+  fails(() => run(s, b, 'exam.add', { title: 'מבחן', naat: null, pass: 70 }), 403)
+  const made = run(s, b, 'exam.add', { title: 'מבחן בטיחות', naat: 'safety', date: '2026-12-24', pass: 70 }), id = made.id!
+  assert.match(made.push[0]!.body, /מבחן בטיחות · מחר/)
+  s = made.state
+  const seen = (me: string, state = s) => view(state, me, NOW).exams![0]!
+  const mark = (member: string, value: unknown, sitting = 'a', me = b) => { s = run(s, me, 'exam.mark', { id, member, value, sitting }).state }
+
+  mark(a, 88); mark(c, 52)
+  fails(() => mark(c, 101), 400)
+  fails(() => mark(c, 'x'), 400)
+  fails(() => mark(c, 60, 'a', c), 403)
+  assert.equal(outcomeOf(seen(b), seen(b).marks![a]), 'pass')
+  assert.equal(outcomeOf(seen(b), seen(b).marks![c]), 'again')
+  assert.deepEqual([seen(c).mine, seen(c).marks, seen(c).given], [undefined, undefined, undefined], 'nothing before it is given')
+
+  const given = run(s, b, 'exam.give', { id })
+  assert.deepEqual(given.push[0]!.to.toSorted(), [a, c].toSorted())
+  assert.ok(!/\d/.test(given.push[0]!.title + given.push[0]!.body), 'no grade on a locked phone')
+  s = given.state
+  assert.equal(seen(c).mine!.a, 52)
+  assert.ok(!JSON.stringify(view(s, c, NOW)).includes('88'), 'nobody sees another grade')
+  assert.equal(seen(a).marks![c]!.a, 52, 'the ממ״ש follows all of them')
+  fails(() => run(s, b, 'exam.give', { id }), 400)
+
+  // מועד ב׳: only who needs it hears of its day, and its grade is what counts.
+  const second = run(s, b, 'exam.update', { id, title: 'מבחן בטיחות', naat: 'safety', date: '2026-12-24', pass: 70, second: '2026-12-30' })
+  assert.deepEqual(second.push.map((p) => p.to), [[c]])
+  s = second.state
+  assert.equal(run(s, b, 'exam.update', { id, title: 'בטיחות', naat: 'safety', date: null, pass: 70, second: '2026-12-30' }).push.length, 0)
+  mark(c, 75, 'b')
+  assert.equal(outcomeOf(seen(b), seen(b).marks![c]), 'pass')
+  assert.deepEqual([seen(c).mine!.b, untold(seen(b))], [undefined, [c]], 'the new one waits until it is given')
+  s = run(s, b, 'exam.give', { id }).state
+  assert.deepEqual([seen(c).mine!.a, seen(c).mine!.b], [52, 75])
+  fails(() => run(s, b, 'exam.update', { id, title: 'בטיחות', naat: 'safety', pass: null }), 400)
+
+  // Taken away: from their screen as well. And whoever leaves takes theirs along.
+  mark(a, null)
+  assert.equal(seen(a).mine, undefined)
+  s = run(s, a, 'member.remove', { id: c }).state
+  assert.deepEqual([s.exams[0]!.marks, s.exams[0]!.given], [{}, {}])
+  fails(() => run(s, c, 'exam.delete', { id }), 401)
+  assert.equal(run(s, b, 'exam.delete', { id }).state.exams.length, 0)
+})
+
+test('an exam without grades: passed or not, and a title that goes leaves its exams to the ממ״ש', () => {
+  const t = team(), { a, b, c } = t
+  const own = run(t.s, a, 'naat.add', { name: 'רחפנים' }), key = own.state.own[0]!.key
+  let s = run(own.state, a, 'naat.assign', { key, id: b }).state
+  const { id, state } = run(s, b, 'exam.add', { title: 'הסמכה', naat: key, pass: null })
+  s = run(state, b, 'exam.mark', { id, member: c, value: 0, sitting: 'b' }).state
+  assert.deepEqual(s.exams[0]!.marks[c], { a: 0 })
+  fails(() => run(s, b, 'exam.mark', { id, member: c, value: 80 }), 400)
+  assert.equal(outcomeOf(s.exams[0]!, s.exams[0]!.marks[c]), 'again')
+  s = run(s, a, 'naat.delete', { key }).state
+  assert.equal(s.exams[0]!.naat, null)
+  assert.equal(view(s, b, NOW).exams![0]!.marks, undefined)
+  assert.ok(view(s, a, NOW).exams![0]!.marks)
+  // A state from before there were exams.
+  const { exams: _, ...old } = s
+  assert.deepEqual(upgrade(old as State).exams, [])
 })

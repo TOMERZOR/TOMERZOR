@@ -2,7 +2,7 @@
 // yet on this phone. Each is a small mark on its place until it is dealt with.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { titlesOf, turnNow, type Id, type NaatKey, type Task, type Update, type View } from '../../shared/core.ts'
+import { titlesOf, turnNow, type Id, type NaatKey, type SeenExam, type SeenTask, type Update, type View } from '../../shared/core.ts'
 import { cleared } from './opening'
 import { SEEN, useTeam } from './team'
 import { worker } from './which'
@@ -15,8 +15,11 @@ const everyUpdate = (v: View): Item[] => [
   ...titlesOf(v).flatMap((n) => v.spaces[n.key].posts.map((p) => ({ ...p, key: n.key }))),
 ].sort((a, b) => b.at - a.at)
 
-type News = { fresh: Task[]; see: (ids: Id[]) => void; updates: Item[]; waiting: Item[] }
-const Context = createContext<News>({ fresh: [], see: () => {}, updates: [], waiting: [] })
+/** A grade given again, after it was put right or in מועד ב׳, is new again. */
+export const toldKey = (e: SeenExam) => `${e.id}@${e.mine?.at}`
+/** `grades`: exams with a result this person was told and has not seen yet. */
+type News = { fresh: SeenTask[]; see: (ids: Id[]) => void; updates: Item[]; waiting: Item[]; grades: SeenExam[] }
+const Context = createContext<News>({ fresh: [], see: () => {}, updates: [], waiting: [], grades: [] })
 export const useNews = () => useContext(Context)
 
 /** Runs with what has just been added to a list, not with what was there from the start. */
@@ -34,16 +37,19 @@ export function NewsProvider({ children }: { children: ReactNode }) {
   const { v, sure, api } = useTeam()
   // A task for the whole team is everyone's. What someone wrote is not news to them.
   const mine = useMemo(() => v.tasks.filter((t) => t.who.includes(v.me) || !t.who.length), [v])
+  // (Nor is a grade to whoever gave it to themselves.)
+  const told = useMemo(() => (v.exams ?? []).filter((e) => e.mine && e.mine.by !== v.me), [v])
   const [seen, setSeen] = useState<Id[]>(() => {
     if (!api.demo) try { const s = JSON.parse(localStorage.getItem(SEEN) ?? 'null'); if (s?.me === v.me && Array.isArray(s.ids)) return s.ids } catch { /* starts over */ }
     // The first time on this phone, what is already there is not new.
-    return mine.map((t) => t.id)
+    return [...mine.map((t) => t.id), ...told.map(toldKey)]
   })
   const fresh = useMemo(() => mine.filter((t) => !t.done && t.by !== v.me && !seen.includes(t.id)), [mine, seen, v.me])
+  const grades = useMemo(() => told.filter((e) => !seen.includes(toldKey(e))), [told, seen])
   const see = useCallback((ids: Id[]) => setSeen((old) => (ids.every((id) => old.includes(id)) ? old : [...new Set([...old, ...ids])])), [])
 
   // Only tasks still theirs are kept, so one that is taken away and given again is new again.
-  useEffect(() => setSeen((old) => { const kept = old.filter((id) => sure.tasks.some((t) => t.id === id && (t.who.includes(sure.me) || !t.who.length))); return kept.length === old.length ? old : kept }), [sure])
+  useEffect(() => setSeen((old) => { const kept = old.filter((id) => sure.tasks.some((t) => t.id === id && (t.who.includes(sure.me) || !t.who.length)) || sure.exams?.some((e) => toldKey(e) === id)); return kept.length === old.length ? old : kept }), [sure])
   useEffect(() => {
     if (!api.demo) try { localStorage.setItem(SEEN, JSON.stringify({ me: v.me, ids: seen })) } catch { /* full or private */ }
   }, [api, v.me, seen])
@@ -59,9 +65,10 @@ export function NewsProvider({ children }: { children: ReactNode }) {
   }, [api, updates, waiting.length])
 
   useAdded(useMemo(() => updates.filter((p) => p.one && p.turn !== undefined && turnNow(p)?.id === v.me), [updates, v.me]), ([p]) => toast.info(`התור שלך: ${p!.text.split('\n')[0]!.slice(0, 60)}`))
+  useAdded(useMemo(() => grades.map((e) => ({ id: toldKey(e), e })), [grades]), ([x]) => toast.info(`${x!.e.pass === null ? 'התוצאה שלך מוכנה' : 'הציון שלך מוכן'}: ${x!.e.title}`))
   useAdded(fresh, (now) => toast.info(now.length === 1 ? `משימה חדשה: ${now[0].title}` : `${now.length} משימות חדשות`))
 
-  const value = useMemo(() => ({ fresh, see, updates, waiting }), [fresh, see, updates, waiting])
+  const value = useMemo(() => ({ fresh, see, updates, waiting, grades }), [fresh, see, updates, waiting, grades])
   return <Context.Provider value={value}>{children}</Context.Provider>
 }
 

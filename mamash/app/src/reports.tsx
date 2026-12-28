@@ -2,8 +2,9 @@
 // team, and choosing who that is, from the people of every team.
 import { Cancel01Icon, Medal01Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { isTime, naatName, overOf, showSeconds, toSeconds, underOf, weekOf, type Dispatch, type Id, type Metric, type NaatKey, type Tracker, type View } from '../../shared/core.ts'
+import { isTime, naatName, overOf, showSeconds, toSeconds, underOf, weekOf, type Dispatch, type Id, type Metric, type NaatKey, type SeenExam, type Tracker, type View } from '../../shared/core.ts'
 import type { Candidate } from '../../shared/course.ts'
+import { examsOf, examSums } from './exams'
 import { unsaved } from './fresh'
 import { Swap } from './motion'
 import { Dot } from './news'
@@ -32,6 +33,12 @@ function lineOf(v: View, t: Tracker, today: string) {
   return ''
 }
 
+/** How an exam went, without names. */
+function examLine(v: View, e: SeenExam) {
+  const { people, passed, again, none } = examSums(v, e)
+  return none.length === people.length ? '' : `${e.title}: עברו ${passed.length} מתוך ${people.length}${again.length ? `, מועד ב׳: ${again.length}` : ''}`
+}
+
 // ---------- Reporting ----------
 
 /** What was reported from this team, the newest first. */
@@ -52,7 +59,10 @@ export function ReportForm({ over, to, open, onClose }: { over: NaatKey; to?: { 
   const change = (next: string) => { setText(next); written.set(over, next); unsaved[next.trim() ? 'add' : 'delete'](`report-${over}`) }
   const sent = useRef('')
   const { holder } = v.wide.find((t) => t.key === over) ?? {}, under = underOf(v, over)
-  const lines = (under ? v.spaces[under.key].trackers : []).flatMap((t) => { const line = lineOf(v, t, today); return line ? [{ id: t.id, title: t.title, line }] : [] })
+  const lines = under ? [
+    ...examsOf(v, under.key).filter((e) => e.marks).map((e) => ({ id: e.id, title: e.title, line: examLine(v, e) })),
+    ...v.spaces[under.key].trackers.map((t) => ({ id: t.id, title: t.title, line: lineOf(v, t, today) })),
+  ].filter((x) => x.line) : []
   const toggle = (line: string) => change(text.includes(line) ? text.replace(line, '').replace(/\n{2,}/g, '\n').trim() : [text.trimEnd(), line].filter(Boolean).join('\n'))
   const old = saidHere(v, over).filter((d) => shown.current.includes(d.id))
   return (
@@ -61,7 +71,7 @@ export function ReportForm({ over, to, open, onClose }: { over: NaatKey; to?: { 
       {to && <Asked text={to.text} />}
       <TextArea label="מה לדווח" name="text" rows={4} tall required maxLength={1000} value={text} onChange={(e) => change(e.target.value)} />
       {lines.length > 0 && (
-        <Group label="הוספת סיכום מטבלה">
+        <Group label="הוספת סיכום">
           <div className="flex flex-wrap gap-2">{lines.map((x) => <Chip key={x.id} on={text.includes(x.line)} onClick={() => toggle(x.line)}>{x.title}</Chip>)}</div>
         </Group>
       )}

@@ -2,13 +2,14 @@ import { Add01Icon, ArrowLeft01Icon, ArrowRight01Icon, GoogleSheetIcon, Tick02Ic
 import { useEffect, useRef, useState } from 'react'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { isFixed, isTime, isWide, naatName, runsNaat, showSeconds, soundsLikeTime, teamTitles, titlesOf, toSeconds, underOf, weekOf, type NaatKey, type Task, type Title, type Tracker, type View } from '../../shared/core.ts'
+import { isFixed, isTime, isWide, naatName, runsNaat, showSeconds, soundsLikeTime, teamTitles, titlesOf, toSeconds, underOf, weekOf, type NaatKey, type SeenTask, type Title, type Tracker, type View } from '../../shared/core.ts'
+import { ExamFields, examOf, Exams, examsOf } from './exams'
 import { handOver, tableFile } from './excel'
 import { Swap, useKept, useTurned } from './motion'
 import { Dot, useNews, withNews } from './news'
 import { Choose, Reported, ReportForm, sumOf, Upward } from './reports'
 import { Fold, Rows } from './settle'
-import { TaskForm, TaskList } from './tasks'
+import { closed, TaskList, TaskPane } from './tasks'
 import { useClock, useTeam } from './team'
 import { Chip, Empty, Group, Heading, Icon, Input, More, naatIcon, Sheet, useConfirm, useFound } from './ui'
 import { Compose, UpdateList } from './updates'
@@ -31,7 +32,7 @@ export function Naats({ onOpen }: { onOpen: (key: NaatKey) => void }) {
   const kept = useKept()
   const wide = wideFor(v)
   const row = (n: Title) => {
-    const holder = person(v.naats[n.key]), open = v.tasks.filter((t) => t.naat === n.key && !t.done).length
+    const holder = person(v.naats[n.key]), open = v.tasks.filter((t) => t.naat === n.key && !closed(t)).length
     const free = isWide(n.key) && v.leads && !v.wide.find((t) => t.key === n.key)?.holder
     return (
       <li key={n.key} data-row={n.key} className="flex items-center">
@@ -85,7 +86,7 @@ function EditNaat({ open, onClose, title }: { open: boolean; onClose: () => void
   const { v, act, tryAct } = useTeam()
   const ask = useConfirm()
   const { key, name } = title, wide = isWide(key)
-  const remove = () => { onClose(); ask({ title: `למחוק את ${naatName(v, key)}?`, body: wide ? 'הנע״ת יימחק אצל כל הצוותים.' : 'טבלאות המעקב והעדכונים שלו יימחקו. המשימות שלו יישארו ברשימת המשימות.', yes: 'מחיקה', run: () => void tryAct('naat.delete', { key }) }) }
+  const remove = () => { onClose(); ask({ title: `למחוק את ${naatName(v, key)}?`, body: wide ? 'הנע״ת יימחק אצל כל הצוותים.' : 'טבלאות המעקב והעדכונים שלו יימחקו. המשימות והמבחנים שלו יישארו במסך המשימות.', yes: 'מחיקה', run: () => void tryAct('naat.delete', { key }) }) }
   return (
     <Sheet open={open} onClose={onClose} title="עריכת הנע״ת" description={wide ? 'השם משתנה אצל כל הצוותים.' : undefined} save={(f) => act('naat.rename', { key, name: f.get('name') })}>
       <Input label="שם" name="name" defaultValue={name} required maxLength={30} />
@@ -105,15 +106,15 @@ export function NaatSpace({ naat, onBack }: { naat: NaatKey; onBack: () => void 
   // (What is reported is for whoever has the title. It may have just gone to somebody else.)
   const tab = chosen === 'reports' && !runs ? 'posts' : chosen
   const [open, setOpen] = useState<'table' | 'post' | 'task' | 'assign' | 'edit' | 'report' | null>(null)
-  const [form, setForm] = useState<{ task: Task | null; key: number } | null>(null)
+  const [form, setForm] = useState<{ task: SeenTask | null; key: number } | null>(null)
   const holder = person(v.naats[naat])
   // (Where the team has nobody for a subject its ממ״ש reports. A subject the team has is reported from its own place.)
   const reports = wide && manager && !runs && !!v.wide.find((t) => t.key === naat)?.holder && !underOf(v, naat)
   const kept = useKept()
   const turned = useTurned(tab)
   const others = (id: string) => teamTitles(v).filter((n) => n.key !== naat && v.naats[n.key] === id).map((n) => n.name).join(', ')
-  const edit = (task: Task | null) => { setForm({ task, key: Date.now() }); setOpen('task') }
-  const add = { tables: ['טבלה חדשה', () => setOpen('table')], tasks: ['משימה חדשה', () => edit(null)], posts: ['עדכון חדש', () => setOpen('post')], reports: ['בקשת דיווח', () => setOpen('post')] } as const
+  const edit = (task: SeenTask | null) => { setForm({ task, key: Date.now() }); setOpen('task') }
+  const add = { tables: ['מבחן או טבלה חדשה', () => setOpen('table')], tasks: ['משימה חדשה', () => edit(null)], posts: ['עדכון חדש', () => setOpen('post')], reports: ['בקשת דיווח', () => setOpen('post')] } as const
   return (
     <div ref={kept} className="flex flex-col gap-5">
       <div>
@@ -151,7 +152,7 @@ export function NaatSpace({ naat, onBack }: { naat: NaatKey; onBack: () => void 
       <NewTable open={open === 'table'} onClose={() => setOpen(null)} naat={naat} />
       {runs && <Compose open={open === 'post'} onClose={() => setOpen(null)} naat={naat} whom={!wide ? undefined : tab === 'reports' ? 'naats' : 'all'} />}
       {reports && <ReportForm over={naat} open={open === 'report'} onClose={() => setOpen(null)} />}
-      {form && <TaskForm key={form.key} open={open === 'task'} onClose={() => setOpen(null)} task={form.task} naat={naat} />}
+      {form && <TaskPane key={form.key} open={open === 'task'} onClose={() => setOpen(null)} task={form.task} naat={naat} />}
       {wide ? <Choose naat={naat} open={open === 'assign'} onClose={() => setOpen(null)} /> : <Sheet open={open === 'assign'} onClose={() => setOpen(null)} title={`מי ${naatName(v, naat)}?`} description="לכל אחד נע״ת אחד. מי שכבר יש לו נע״ת יעבור לזה.">
         <div className="flex flex-wrap gap-2">
           {v.members.map((m) => <Chip key={m.id} on={holder?.id === m.id} onClick={() => { setOpen(null); void tryAct('naat.assign', { key: naat, id: m.id }) }}>{m.name}{others(m.id) && <span className="text-[13px] opacity-65">({others(m.id)})</span>}</Chip>)}
@@ -165,25 +166,32 @@ export function NaatSpace({ naat, onBack }: { naat: NaatKey; onBack: () => void 
 
 function Tables({ naat, runs }: { naat: NaatKey; runs: boolean }) {
   const { v } = useTeam()
-  const { trackers } = v.spaces[naat]
+  const { trackers } = v.spaces[naat], exams = examsOf(v, naat).length > 0
   return (
     <Rows as="div" className="flex flex-col gap-5">
+      {exams && <section key="exams" data-row="exams" aria-label="מבחנים"><Exams naat={naat} /></section>}
       {trackers.map((t) => <Table key={t.id} t={t} naat={naat} runs={runs} />)}
-      {!trackers.length && <div data-row="empty"><Empty title="אין עדיין טבלת מעקב" body={runs ? 'טבלה עוקבת אחרי כל אנשי הצוות לאורך שבועות הקורס: תוצאות, ציונים, או מי כבר ביצע.' : 'כשתהיה טבלה היא תופיע כאן.'} /></div>}
+      {!trackers.length && !exams && <div data-row="empty"><Empty title="אין עדיין מעקב" body={runs ? 'מבחן או מטלה: מי עבר, מי צריך מועד ב׳, וציון לכל אחד. טבלה: תוצאות של כולם לאורך שבועות הקורס.' : 'כשיהיו מבחן או טבלה הם יופיעו כאן.'} /></div>}
     </Rows>
   )
 }
 
 function NewTable({ open, onClose, naat }: { open: boolean; onClose: () => void; naat: NaatKey }) {
   const { act } = useTeam()
+  const [what, setWhat] = useState<'exam' | 'table'>('exam')
   const [kind, setKind] = useState<'number' | 'time' | 'check'>('number')
   return (
-    <Sheet open={open} onClose={onClose} title="טבלת מעקב חדשה" saveLabel="יצירה" done="נוצרה" save={(f) => act('tracker.add', { key: naat, title: f.get('title'), kind, metrics: String(f.get('metrics')).split(/[,\n]/).map((x) => x.trim()) })}>
+    <Sheet open={open} onClose={onClose} title="מעקב חדש" saveLabel="יצירה" done="נוצר" save={(f) => (what === 'exam' ? act('exam.add', { ...examOf(f), naat }) : act('tracker.add', { key: naat, title: f.get('title'), kind, metrics: String(f.get('metrics')).split(/[,\n]/).map((x) => x.trim()) }))}>
+      <Group label="אחרי מה עוקבים">
+        <div className="flex flex-wrap gap-2"><Chip on={what === 'exam'} onClick={() => setWhat('exam')}>מבחן או מטלה</Chip><Chip on={what === 'table'} onClick={() => setWhat('table')}>טבלה לאורך השבועות</Chip></div>
+      </Group>
+      {what === 'exam' ? <div key="exam" data-row="exam"><ExamFields /></div> : <div key="table" data-row="table" className="flex flex-col gap-4">
       <Input label="שם הטבלה" name="title" required maxLength={40} placeholder="למשל: ריצות" />
       <Group label="מה רושמים לכל אחד בכל שבוע">
         <div className="flex flex-wrap gap-2"><Chip on={kind === 'number'} onClick={() => setKind('number')}>מספר</Chip><Chip on={kind === 'time'} onClick={() => setKind('time')}>זמן</Chip><Chip on={kind === 'check'} onClick={() => setKind('check')}>ביצע או לא</Chip></div>
       </Group>
-      <Input label="אחרי מה עוקבים" name="metrics" required placeholder="מתח, מקבילים, טראפ בר" hint="כמה דברים? הפרידו בפסיקים." />
+      <Input label="מה מודדים" name="metrics" required placeholder="מתח, מקבילים, טראפ בר" hint="כמה דברים? הפרידו בפסיקים." />
+      </div>}
     </Sheet>
   )
 }

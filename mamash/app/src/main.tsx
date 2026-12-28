@@ -1,4 +1,4 @@
-import { Calendar03Icon, Cancel01Icon, CheckListIcon, Megaphone01Icon, Settings02Icon, StarAward01Icon, UserGroupIcon } from '@hugeicons/core-free-icons'
+import { Calendar03Icon, Certificate01Icon, Cancel01Icon, CheckListIcon, Megaphone01Icon, Settings02Icon, StarAward01Icon, UserGroupIcon } from '@hugeicons/core-free-icons'
 import { StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type SyntheticEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { GlassButton, GlassTabs, setGlassTempo } from '@/components/liquid-glass'
@@ -16,9 +16,10 @@ import { Schedule } from './schedule'
 import { CourseFields, Settings } from './settings'
 import { Fold } from './settle'
 import { keepFresh, keepPlace, lastPlace, unsaved } from './fresh'
+import { examsOf } from './exams'
 import { InGlass, Swap } from './motion'
 import { opened } from './opening'
-import { Tasks } from './tasks'
+import { EXAMS, Tasks } from './tasks'
 import { forget, messageOf, TeamProvider, TOKEN, useClock, useTeam } from './team'
 import { ago, Chip, Confirms, dayName, Doings, Group, Icon, Input, Logo, nearTop, toTop, useDoing, useLevel, Wrong, type Badge } from './ui'
 import { Updates } from './updates'
@@ -64,9 +65,10 @@ const TABS = [['schedule', 'לוז', Calendar03Icon], ['updates', 'עדכוני�
 type Tab = (typeof TABS)[number][0]
 type Place = { tab: Tab | 'settings'; naat: NaatKey | null; day: string; filter: string; focus: string | null; n: number; top?: number }
 
-/** Notifications name a place: `post-<id>`, `tasks`, `medic`, `team`, `naat-pt`, `schedule-2026-01-31`. */
+/** Notifications name a place: `post-<id>`, `tasks`, `exams`, `medic`, `team`, `naat-pt`, `schedule-2026-01-31`. */
 function placeOf(go: string | null, today: string): Partial<Place> {
   if (!go) return {}
+  if (go === EXAMS) return { tab: 'tasks', naat: null, filter: EXAMS }
   if (go === 'medic') return { tab: 'tasks', filter: MEDICAL }
   if (go.startsWith('post-')) return { tab: 'updates', naat: null, focus: go.slice(5) }
   if (go === 'tasks' || go === 'team') return { tab: go, naat: null, ...(go === 'tasks' && { filter: 'all' }) }
@@ -77,10 +79,10 @@ function placeOf(go: string | null, today: string): Partial<Place> {
 
 function App({ onLeave }: { onLeave: () => void }) {
   const { v, online, api } = useTeam()
-  const { fresh, updates, waiting } = useNews()
+  const { fresh, updates, waiting, grades } = useNews()
   const news: Partial<Record<Tab, string>> = {
     ...(waiting.length > 0 && { updates: 'מחכים לתשובה שלך' }),
-    ...(fresh.some((t) => !t.naat) && { tasks: 'יש משימה חדשה' }),
+    ...(fresh.some((t) => !t.naat) ? { tasks: 'יש משימה חדשה' } : grades.length > 0 && { tasks: 'יש ציון חדש' }),
     ...(fresh.some((t) => t.naat) && { naats: 'יש משימה חדשה' }),
   }
   const { date: today } = useClock()
@@ -142,6 +144,7 @@ function App({ onLeave }: { onLeave: () => void }) {
     { value: 'events', label: 'לוז', icon: <Icon icon={Calendar03Icon} />, items: v.events.filter((e) => e.date >= addDays(today, -7)).sort((a, b) => Number(a.date < today) - Number(b.date < today) || a.date.localeCompare(b.date) || a.start.localeCompare(b.start)).map((e) => ({ value: e.id, label: e.title, description: `${dayName(e.date, today)} ${e.start}${e.place ? ` · ${e.place}` : ''}`, keywords: [e.place, e.note].filter(Boolean) })).concat(Object.entries(v.notes ?? {}).filter(([d]) => d >= addDays(today, -7)).sort().map(([d, note]) => ({ value: d, label: note.split('\n')[0]!.slice(0, 80), description: `דגשים · ${dayName(d, today)}`, keywords: [note, 'דגשים'] }))) },
     { value: 'updates', label: 'עדכונים', icon: <Icon icon={Megaphone01Icon} />, items: updates.map((p) => ({ value: p.id, label: p.text.split('\n')[0]!.slice(0, 80), description: `${p.key ? naatName(v, p.key) : v.members.find((m) => m.id === p.by)?.name ?? v.team.name} · ${ago(p.at)}`, keywords: [p.text] })) },
     { value: 'tasks', label: 'משימות', icon: <Icon icon={CheckListIcon} />, items: v.tasks.map((t) => ({ value: t.id, label: t.title, description: t.done ? 'בוצע' : t.due ? `עד ${dayName(t.due, today)}` : 'פתוחה', keywords: [t.note, ...t.who.map((id) => v.members.find((m) => m.id === id)?.name ?? '')].filter(Boolean) })) },
+    { value: 'exams', label: 'מבחנים וציונים', icon: <Icon icon={Certificate01Icon} />, items: examsOf(v).map((e) => ({ value: e.id, label: e.title, description: [e.naat ? naatName(v, e.naat) : 'מבחן', e.date && dayName(e.date, today)].filter(Boolean).join(' · '), keywords: ['מבחן', 'ציון', 'ציונים', 'מועד ב'] })) },
     { value: 'places', label: 'נע״תים ועוד', icon: <Icon icon={StarAward01Icon} />, items: [
       { value: 'medic', label: 'מסדר חובש', description: 'הרשמה', keywords: ['רפואה', 'חובש', 'מרפאה', 'רופא'] },
       ...[...teamTitles(v), ...wideFor(v)].map((n) => ({ value: `naat-${n.key}`, label: naatName(v, n.key), description: v.members.find((m) => m.id === v.naats[n.key])?.name ?? holderElsewhere(v, n.key) ?? 'עוד לא חולק', keywords: [n.name, 'נעת', n.name.replace(/״/g, ''), ...v.spaces[n.key].trackers.flatMap((t) => [t.title, ...t.metrics.map((m) => m.name)])] })),
@@ -154,6 +157,7 @@ function App({ onLeave }: { onLeave: () => void }) {
     else if (layer.value === 'events') { const e = v.events.find((x) => x.id === item.value); go({ tab: 'schedule', naat: null, day: e?.date ?? item.value, focus: e?.id ?? 'note' }) }
     else if (layer.value === 'updates') go({ tab: 'updates', naat: null, focus: item.value })
     else if (layer.value === 'tasks') go({ tab: 'tasks', naat: null, filter: 'all', focus: item.value })
+    else if (layer.value === 'exams') go({ tab: 'tasks', naat: null, filter: EXAMS, focus: item.value })
     else if (item.value === 'settings') go({ tab: 'settings', naat: null })
     else go({ naat: null, ...placeOf(item.value, today) })
   }

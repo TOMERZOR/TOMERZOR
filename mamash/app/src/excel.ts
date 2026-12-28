@@ -1,8 +1,8 @@
-// A tracking table as a real Excel file: a sheet for every measure, right to left, with the team's colour on top. It is
+// A tracking table, or the grades of an exam, as a real Excel file: a sheet for every measure, right to left, with the team's colour on top. It is
 // written here by hand: such a file is a few short texts in a zip, and a library for it would weigh more than the whole app.
 // What can be worked out is a formula, with its result beside it for whatever shows the file without counting (a phone does).
 
-import { isTime, naatName, showSeconds, toSeconds, weekOf, type Metric, type NaatKey, type Tracker, type View } from '../../shared/core.ts'
+import { isTime, naatName, outcomeOf, showSeconds, toSeconds, weekOf, type Metric, type NaatKey, type SeenExam, type Tracker, type View } from '../../shared/core.ts'
 import { NUMBER } from './which'
 
 /**
@@ -26,14 +26,11 @@ const letter = (n: number): string => (n < 26 ? '' : letter(Math.floor(n / 26) -
 const pale = (colour: string, part: number) => (colour.match(/../g) ?? []).map((c) => Math.round(255 - (255 - parseInt(c, 16)) * part).toString(16).padStart(2, '0')).join('')
 const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length
 
-/** `open`: the measure on the screen, whose sheet the file opens at. */
-export function tableFile(t: Tracker, naat: NaatKey, v: View, today: string, open: string) {
-  const [colour, deep] = PAPER[NUMBER - 1]!, written = NUMBER === 6 ? '1c1600' : 'ffffff'
-  const date = today.split('-').reverse().join('.'), check = t.kind === 'check'
-  const people = [...v.members].sort((a, b) => a.name.localeCompare(b.name, 'he'))
-
+type Look = { size?: number; bold?: boolean; ink?: string; fill?: string; under?: string; over?: string; format?: string; side?: 'right' | 'center'; wrap?: boolean }
+/** A file while it is written: what its cells look like, its texts, and in the end all of it together. */
+function book(v: View, today: string) {
+  const [colour, deep] = PAPER[NUMBER - 1]!, written = NUMBER === 6 ? '1c1600' : 'ffffff', date = today.split('-').reverse().join('.')
   const words: string[] = [], formats: string[] = [], fonts: string[] = [], fills: string[] = [], borders: string[] = [], looks: string[] = []
-  type Look = { size?: number; bold?: boolean; ink?: string; fill?: string; under?: string; over?: string; format?: string; side?: 'right' | 'center'; wrap?: boolean }
   const look = ({ size = 11, bold, ink = INK, fill, under, over, format, side = 'center', wrap }: Look) => {
     const font = placeOf(fonts, `<font>${bold ? '<b/>' : ''}<sz val="${size}"/><color rgb="FF${ink}"/><name val="Arial"/><family val="2"/></font>`)
     // (The first two fills are Excel's own.)
@@ -54,15 +51,70 @@ export function tableFile(t: Tracker, naat: NaatKey, v: View, today: string, ope
     return formula ? `${at} t="str"><f>${xml(formula)}</f><v>${xml(value)}</v></c>` : `${at} t="s"><v>${placeOf(words, value)}</v></c>`
   }
 
+  const line = (r: number, height: number, cells: string[]) => `<row r="${r}" ht="${height}" customHeight="1">${cells.join('')}</row>`
+  const lines = (text: string, size: number, room: number) => Math.max(1, Math.ceil((text.length * size) / 10 / room))
+  /** One text over the whole width. */
+  const across = (r: number, style: number, text: string, width: number) => Array.from({ length: width }, (_, c) => cell(c, r, style, c ? undefined : text))
+  /** The two rows on top: what it is, and of whom and when. `room`: how many letters go in a row. */
+  const top = (title: string, about: string, width: number, room: number) => [
+    line(1, 16 + 24 * lines(title, 18, room), across(1, look({ size: 18, bold: true, ink: written, fill: colour, side: 'right', wrap: true }), title, width)),
+    line(2, 10 + 15 * lines(about, 11, room), across(2, look({ ink: written, fill: colour, side: 'right', wrap: true }), about, width)),
+  ]
+  /** A small word below everything. */
+  const foot = (r: number, note: string, width: number, room: number) => line(r, 6 + 14 * lines(note, 9, room), across(r, look({ size: 9, ink: SOFT, side: 'right', wrap: true }), note, width))
+  const heading = { bold: true, ink: deep, fill: pale(colour, 0.14), size: 10, under: colour }, sum = { bold: true, ink: deep, fill: pale(colour, 0.14), over: colour }
+  /** `sizes`: how wide the columns are. `last`: the last row of people. `note`: the row it stands in. */
+  const page = ({ rows, sizes, last, note, now, wide }: { rows: string[]; sizes: [from: number, to: number, size: number][]; last: number; note?: number; now: boolean; wide?: boolean }) => {
+    const end = letter(sizes.at(-1)![1] - 1), merged = [1, 2, ...(note ? [note] : [])].map((r) => `<mergeCell ref="A${r}:${end}${r}"/>`)
+    return `${HEAD}<worksheet xmlns="${MAIN}"><sheetPr><tabColor rgb="FF${colour}"/><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${end}${note ?? last + 1}"/>`
+      + `<sheetViews><sheetView showGridLines="0" rightToLeft="1"${now ? ' tabSelected="1"' : ''} workbookViewId="0"><pane xSplit="1" ySplit="${TOP - 1}" topLeftCell="B${TOP}" activePane="bottomRight" state="frozen"/><selection pane="topRight"/><selection pane="bottomLeft"/><selection pane="bottomRight" activeCell="B${TOP}" sqref="B${TOP}"/></sheetView></sheetViews>`
+      + `<sheetFormatPr defaultRowHeight="15"/><cols>${sizes.map(([from, to, size]) => `<col min="${from}" max="${to}" width="${size}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.join('')}</sheetData><mergeCells count="${merged.length}">${merged.join('')}</mergeCells>`
+      + `<printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${wide ? 'landscape' : 'portrait'}" fitToHeight="0"/>`
+      // (Every improvement is between other weeks, and Excel would mark that as a mistake.)
+      + `<ignoredErrors><ignoredError sqref="A1:${end}${last + 1}" formula="1" formulaRange="1"/></ignoredErrors></worksheet>`
+  }
+  /** `open`: which of the sheets it opens at. */
+  const pack = (title: string, sheets: { name: string; text: string }[], open = 0) => {
+    const names: string[] = []
+    // What Excel does not take in the name of a sheet is left out, and no two are the same.
+    for (const x of sheets) {
+      const name = x.name.replace(/[:\\/?*[\]\0-\x1f]/g, ' ').replace(/\s+/g, ' ').replace(/^[' ]+|[' ]+$/g, '').slice(0, 28) || 'טבלה'
+      let one = name
+      for (let n = 2; names.some((x) => x.toLowerCase() === one.toLowerCase()); n++) one = `${name} ${n}`
+      names.push(one)
+    }
+    const list = (tag: string, items: string[]) => `<${tag} count="${items.length}">${items.join('')}</${tag}>`
+    const link = (n: number, type: string, target: string) => `<Relationship Id="rId${n}" Type="${type}" Target="${target}"/>`
+    const kind = (part: string, type: string) => `<Override PartName="/${part}" ContentType="application/vnd.openxmlformats-${type}+xml"/>`
+    const bytes = zip([
+      ['[Content_Types].xml', `${HEAD}<Types xmlns="${PACK}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${kind('xl/workbook.xml', 'officedocument.spreadsheetml.sheet.main')}${names.map((_, i) => kind(`xl/worksheets/sheet${i + 1}.xml`, 'officedocument.spreadsheetml.worksheet')).join('')}${kind('xl/styles.xml', 'officedocument.spreadsheetml.styles')}${kind('xl/sharedStrings.xml', 'officedocument.spreadsheetml.sharedStrings')}${kind('docProps/core.xml', 'package.core-properties')}</Types>`],
+      ['_rels/.rels', `${HEAD}<Relationships xmlns="${PACK}/relationships">${link(1, `${LINKS}/officeDocument`, 'xl/workbook.xml')}${link(2, `${PACK}/relationships/metadata/core-properties`, 'docProps/core.xml')}</Relationships>`],
+      ['docProps/core.xml', `${HEAD}<cp:coreProperties xmlns:cp="${PACK}/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${xml(`${title} · ${v.team.name}`)}</dc:title><dc:creator>ממ״ש קל</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString().slice(0, 19)}Z</dcterms:created></cp:coreProperties>`],
+      ['xl/workbook.xml', `${HEAD}<workbook xmlns="${MAIN}" xmlns:r="${LINKS}"><bookViews><workbookView activeTab="${Math.max(0, open)}"/></bookViews><sheets>${names.map((name, i) => `<sheet name="${xml(name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets><definedNames>${names.map((name, i) => `<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${xml(`'${name.replaceAll("'", "''")}'!$1:$${TOP - 1}`)}</definedName>`).join('')}</definedNames></workbook>`],
+      ['xl/_rels/workbook.xml.rels', `${HEAD}<Relationships xmlns="${PACK}/relationships">${names.map((_, i) => link(i + 1, `${LINKS}/worksheet`, `worksheets/sheet${i + 1}.xml`)).join('')}${link(names.length + 1, `${LINKS}/styles`, 'styles.xml')}${link(names.length + 2, `${LINKS}/sharedStrings`, 'sharedStrings.xml')}</Relationships>`],
+      ['xl/styles.xml', `${HEAD}<styleSheet xmlns="${MAIN}">${formats.length ? list('numFmts', formats.map((f, i) => `<numFmt numFmtId="${164 + i}" formatCode="${xml(f)}"/>`)) : ''}${list('fonts', fonts)}${list('fills', fills)}${list('borders', borders)}<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>${list('cellXfs', looks)}<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
+      ['xl/sharedStrings.xml', `${HEAD}<sst xmlns="${MAIN}" uniqueCount="${words.length}">${words.map((w) => `<si><t>${xml(w)}</t></si>`).join('')}</sst>`],
+      ...sheets.map(({ text }, i) => [`xl/worksheets/sheet${i + 1}.xml`, text] as [string, string]),
+    ])
+    const name = `${title} - ${v.team.name} - ${date}`.replace(/[\\/:*?"<>|\0-\x1f]/g, ' ').replace(/\s+/g, ' ').trim()
+    return new File([bytes], `${name}.xlsx`, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+  }
+  return { colour, deep, date, look, cell, line, top, foot, heading, sum, page, pack }
+}
+
+const inRows = (v: View) => [...v.members].sort((a, b) => a.name.localeCompare(b.name, 'he'))
+const firstWidth = (v: View) => Math.min(32, Math.max(16, ...v.members.map((p) => p.name.length + 4)))
+
+/** `open`: the measure on the screen, whose sheet the file opens at. */
+export function tableFile(t: Tracker, naat: NaatKey, v: View, today: string, open: string) {
+  const { colour, deep, date, look, cell, line, top, foot, heading, sum, page, pack } = book(v, today)
+  const check = t.kind === 'check', people = inRows(v)
   const sheet = (m: Metric) => {
     const values = t.values[m.id] ?? {}, timed = isTime(t, m)
     const all = people.map((p) => Object.entries(values[p.id] ?? {}).map(([w, x]) => [Number(w), timed ? toSeconds(x) : x] as const).sort((a, b) => a[0] - b[0]))
     // No columns for the weeks that have not come yet.
     const weeks = Math.max(weekOf(v.team, today), ...all.flatMap((row) => row.map(([w]) => w)))
     const extra = check ? ['סה״כ'] : ['ממוצע', 'שיפור'], width = weeks + 1 + extra.length, last = TOP + people.length - 1
-    const line = (r: number, height: number, cells: string[]) => `<row r="${r}" ht="${height}" customHeight="1">${cells.join('')}</row>`
-    /** One text over the whole width. */
-    const across = (r: number, style: number, text: string) => Array.from({ length: width }, (_, c) => cell(c, r, style, c ? undefined : text))
     const inWeek = (w: number) => all.flatMap((row) => row.filter(([k]) => k === w).map(([, x]) => x))
 
     // As many digits after the point as were written, the same down the whole sheet.
@@ -74,13 +126,9 @@ export function tableFile(t: Tracker, naat: NaatKey, v: View, today: string, ope
 
     const title = m.name === t.title ? t.title : `${t.title} · ${m.name}`, about = `${naatName(v, naat)} · ${v.team.name} · שבוע ${weekOf(v.team, today)} מתוך ${v.team.weeks} · ${date}`
     const note = check ? '' : `שיפור: ההפרש בין התוצאה הראשונה לאחרונה.${timed ? ' מינוס אומר שהזמן התקצר.' : ''}`
-    const first = Math.min(32, Math.max(16, ...people.map((p) => p.name.length + 4))), room = first + weeks * 9 + extra.length * 10
-    const lines = (text: string, size: number) => Math.max(1, Math.ceil((text.length * size) / 10 / room))
-
-    const heading = { bold: true, ink: deep, fill: pale(colour, 0.14), size: 10, under: colour }, sum = { bold: true, ink: deep, fill: pale(colour, 0.14), over: colour }
+    const first = firstWidth(v), room = first + weeks * 9 + extra.length * 10
     const rows = [
-      line(1, 16 + 24 * lines(title, 18), across(1, look({ size: 18, bold: true, ink: written, fill: colour, side: 'right', wrap: true }), title)),
-      line(2, 10 + 15 * lines(about, 11), across(2, look({ ink: written, fill: colour, side: 'right', wrap: true }), about)),
+      ...top(title, about, width, room),
       line(3, 26, ['שם', ...Array.from({ length: weeks }, (_, i) => `שבוע ${i + 1}`), ...extra].map((text, c) => cell(c, 3, look({ ...heading, side: c ? 'center' : 'right' }), text))),
       ...people.map((p, i) => {
         const r = TOP + i, row = all[i]!, fill = i % 2 ? pale(colour, 0.045) : undefined, base = { fill, under: LINE }, mine = `B${r}:${letter(weeks)}${r}`
@@ -105,42 +153,34 @@ export function tableFile(t: Tracker, naat: NaatKey, v: View, today: string, ope
         if (c <= weeks) return check ? cell(c, last + 1, look({ ...sum, format: `0"/${people.length}"` }), inWeek(c).length, `COUNTIF(${cells},"✓")`) : cell(c, last + 1, look({ ...sum, format: average }), ...averageOf(inWeek(c), cells))
         return c === weeks + 1 && !check ? cell(c, last + 1, look({ ...sum, format: average }), ...averageOf(all.filter((row) => row.length).map((row) => { const x = mean(row.map(([, n]) => n)); return timed ? Math.round(x) : x }), cells)) : cell(c, last + 1, look(sum))
       })),
-      ...(note ? [line(last + 3, 6 + 14 * lines(note, 9), across(last + 3, look({ size: 9, ink: SOFT, side: 'right', wrap: true }), note))] : []),
+      ...(note ? [foot(last + 3, note, width, room)] : []),
     ]
-    const end = letter(width - 1), column = (from: number, to: number, size: number) => `<col min="${from}" max="${to}" width="${size}" customWidth="1"/>`
-    const merged = [1, 2, ...(note ? [last + 3] : [])].map((r) => `<mergeCell ref="A${r}:${end}${r}"/>`)
-    const now = m.id === open
-    return `${HEAD}<worksheet xmlns="${MAIN}"><sheetPr><tabColor rgb="FF${colour}"/><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${end}${note ? last + 3 : last + 1}"/>`
-      + `<sheetViews><sheetView showGridLines="0" rightToLeft="1"${now ? ' tabSelected="1"' : ''} workbookViewId="0"><pane xSplit="1" ySplit="${TOP - 1}" topLeftCell="B${TOP}" activePane="bottomRight" state="frozen"/><selection pane="topRight"/><selection pane="bottomLeft"/><selection pane="bottomRight" activeCell="B${TOP}" sqref="B${TOP}"/></sheetView></sheetViews>`
-      + `<sheetFormatPr defaultRowHeight="15"/><cols>${column(1, 1, first)}${column(2, weeks + 1, 9)}${column(weeks + 2, width, 10)}</cols><sheetData>${rows.join('')}</sheetData><mergeCells count="${merged.length}">${merged.join('')}</mergeCells>`
-      + `<printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${weeks > 6 ? 'landscape' : 'portrait'}" fitToHeight="0"/>`
-      // (Every improvement is between other weeks, and Excel would mark that as a mistake.)
-      + `<ignoredErrors><ignoredError sqref="A1:${end}${last + 1}" formula="1" formulaRange="1"/></ignoredErrors></worksheet>`
+    return page({ rows, sizes: [[1, 1, first], [2, weeks + 1, 9], [weeks + 2, width, 10]], last, note: note ? last + 3 : undefined, now: m.id === open, wide: weeks > 6 })
   }
+  return pack(t.title, t.metrics.map((m) => ({ name: m.name, text: sheet(m) })), t.metrics.findIndex((m) => m.id === open))
+}
 
-  const sheets = t.metrics.map(sheet), names: string[] = []
-  // What Excel does not take in the name of a sheet is left out, and no two are the same.
-  for (const m of t.metrics) {
-    const name = m.name.replace(/[:\\/?*[\]\0-\x1f]/g, ' ').replace(/\s+/g, ' ').replace(/^[' ]+|[' ]+$/g, '').slice(0, 28) || 'טבלה'
-    let one = name
-    for (let n = 2; names.some((x) => x.toLowerCase() === one.toLowerCase()); n++) one = `${name} ${n}`
-    names.push(one)
-  }
-  const list = (tag: string, items: string[]) => `<${tag} count="${items.length}">${items.join('')}</${tag}>`
-  const link = (n: number, type: string, target: string) => `<Relationship Id="rId${n}" Type="${type}" Target="${target}"/>`
-  const kind = (part: string, type: string) => `<Override PartName="/${part}" ContentType="application/vnd.openxmlformats-${type}+xml"/>`
-  const bytes = zip([
-    ['[Content_Types].xml', `${HEAD}<Types xmlns="${PACK}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${kind('xl/workbook.xml', 'officedocument.spreadsheetml.sheet.main')}${names.map((_, i) => kind(`xl/worksheets/sheet${i + 1}.xml`, 'officedocument.spreadsheetml.worksheet')).join('')}${kind('xl/styles.xml', 'officedocument.spreadsheetml.styles')}${kind('xl/sharedStrings.xml', 'officedocument.spreadsheetml.sharedStrings')}${kind('docProps/core.xml', 'package.core-properties')}</Types>`],
-    ['_rels/.rels', `${HEAD}<Relationships xmlns="${PACK}/relationships">${link(1, `${LINKS}/officeDocument`, 'xl/workbook.xml')}${link(2, `${PACK}/relationships/metadata/core-properties`, 'docProps/core.xml')}</Relationships>`],
-    ['docProps/core.xml', `${HEAD}<cp:coreProperties xmlns:cp="${PACK}/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${xml(`${t.title} · ${v.team.name}`)}</dc:title><dc:creator>ממ״ש קל</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString().slice(0, 19)}Z</dcterms:created></cp:coreProperties>`],
-    ['xl/workbook.xml', `${HEAD}<workbook xmlns="${MAIN}" xmlns:r="${LINKS}"><bookViews><workbookView activeTab="${Math.max(0, t.metrics.findIndex((m) => m.id === open))}"/></bookViews><sheets>${names.map((name, i) => `<sheet name="${xml(name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets><definedNames>${names.map((name, i) => `<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${xml(`'${name.replaceAll("'", "''")}'!$1:$${TOP - 1}`)}</definedName>`).join('')}</definedNames></workbook>`],
-    ['xl/_rels/workbook.xml.rels', `${HEAD}<Relationships xmlns="${PACK}/relationships">${names.map((_, i) => link(i + 1, `${LINKS}/worksheet`, `worksheets/sheet${i + 1}.xml`)).join('')}${link(names.length + 1, `${LINKS}/styles`, 'styles.xml')}${link(names.length + 2, `${LINKS}/sharedStrings`, 'sharedStrings.xml')}</Relationships>`],
-    ['xl/styles.xml', `${HEAD}<styleSheet xmlns="${MAIN}">${formats.length ? list('numFmts', formats.map((f, i) => `<numFmt numFmtId="${164 + i}" formatCode="${xml(f)}"/>`)) : ''}${list('fonts', fonts)}${list('fills', fills)}${list('borders', borders)}<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>${list('cellXfs', looks)}<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
-    ['xl/sharedStrings.xml', `${HEAD}<sst xmlns="${MAIN}" uniqueCount="${words.length}">${words.map((w) => `<si><t>${xml(w)}</t></si>`).join('')}</sst>`],
-    ...sheets.map((text, i) => [`xl/worksheets/sheet${i + 1}.xml`, text] as [string, string]),
-  ])
-  const name = `${t.title} - ${v.team.name} - ${date}`.replace(/[\\/:*?"<>|\0-\x1f]/g, ' ').replace(/\s+/g, ' ').trim()
-  return new File([bytes], `${name}.xlsx`, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+/** The grades of an exam: who passed, and who needs מועד ב׳. */
+export function examFile(e: SeenExam, v: View, today: string) {
+  const { colour, deep, date, look, cell, line, top, foot, heading, sum, page, pack } = book(v, today)
+  const people = inRows(v), graded = e.pass !== null, last = TOP + people.length - 1, first = firstWidth(v)
+  const heads = ['שם', ...(graded ? ['ציון', 'מועד ב׳'] : []), 'מצב'], width = heads.length, sizes: [number, number, number][] = [[1, 1, first], ...(graded ? [[2, 3, 12] as [number, number, number]] : []), [width, width, 16]], room = first + (graded ? 40 : 16)
+  const about = [e.naat && naatName(v, e.naat), v.team.name, e.date && `המבחן ב־${e.date.split('-').reverse().join('.')}`, e.second && `מועד ב׳ ב־${e.second.split('-').reverse().join('.')}`, `נכון ל־${date}`].filter(Boolean).join(' · ')
+  const say = { pass: 'עבר', again: 'מועד ב׳' }, all = people.map((p) => ({ name: p.name, m: e.marks?.[p.id], how: outcomeOf(e, e.marks?.[p.id]) }))
+  const digits = all.some(({ m }) => [m?.a, m?.b].some((x) => x !== undefined && x % 1)) ? '0.0' : '0', average = (list: (number | undefined)[], c: string) => { const got = list.filter((x) => x !== undefined); return [got.length ? mean(got) : '', `IF(COUNT(${c}${TOP}:${c}${last})=0,"",AVERAGE(${c}${TOP}:${c}${last}))`] as const }
+  const state = letter(width - 1), passed = all.filter((x) => x.how === 'pass').length
+  const rows = [
+    ...top(e.title, about, width, room),
+    line(3, 26, heads.map((text, c) => cell(c, 3, look({ ...heading, side: c ? 'center' : 'right' }), text))),
+    ...all.map(({ name, m, how }, i) => {
+      const r = TOP + i, base = { fill: i % 2 ? pale(colour, 0.045) : undefined, under: LINE }, style = look({ ...base, bold: how === 'again', ink: how === 'pass' ? deep : INK }), word = how ? say[how] : ''
+      // The grade that counts is of מועד ב׳, once there is one.
+      return line(r, 22, [cell(0, r, look({ ...base, side: 'right' }), name), ...(graded ? [cell(1, r, look({ ...base, format: digits }), m?.a), cell(2, r, look({ ...base, format: digits }), m?.b), cell(3, r, style, word, `IF(COUNT(B${r}:C${r})=0,"",IF(IF(C${r}="",B${r},C${r})>=${e.pass},"${say.pass}","${say.again}"))`)] : [cell(1, r, style, word || undefined)])])
+    }),
+    line(last + 1, 26, [cell(0, last + 1, look({ ...sum, side: 'right' }), graded ? 'ממוצע, וכמה עברו' : 'עברו'), ...(graded ? [cell(1, last + 1, look({ ...sum, format: '0.0' }), ...average(all.map((x) => x.m?.a), 'B')), cell(2, last + 1, look({ ...sum, format: '0.0' }), ...average(all.map((x) => x.m?.b), 'C'))] : []), cell(width - 1, last + 1, look({ ...sum, format: `0"/${people.length}"` }), passed, `COUNTIF(${state}${TOP}:${state}${last},"${say.pass}")`)]),
+    ...(graded ? [foot(last + 3, `ציון עובר: ${e.pass}. למי שנבחן במועד ב׳ קובע הציון של מועד ב׳.`, width, room)] : []),
+  ]
+  return pack(e.title, [{ name: e.title, text: page({ rows, sizes, last, note: graded ? last + 3 : undefined, now: true }) }])
 }
 
 /** On a phone the file goes to its own sharing pane (WhatsApp, Excel, Files). Elsewhere it is downloaded, and that is what it says: true. */

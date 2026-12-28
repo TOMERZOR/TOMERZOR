@@ -1,7 +1,7 @@
 // What a press changes, worked out on the phone. The screen answers the finger at once, and a moment later the
 // server's own answer takes its place; when it refuses, what was there returns. Only what follows from this
 // person's own view is here. A form waits for the server, so that nothing typed is ever lost.
-import { clock, dayEvents, isMamash, isTime, isWide, minutesOf, teamTitles, timeOf, titlesOf, type Holder, type Id, type NaatKey, type Tracker, type Update, type View } from '../../shared/core.ts'
+import { clock, dayEvents, isMamash, isTime, isWide, minutesOf, teamTitles, timeOf, titlesOf, untold, type Holder, type Id, type Mark, type NaatKey, type SeenExam, type SeenTask, type Tracker, type Update, type View } from '../../shared/core.ts'
 import { NUMBER } from './which'
 
 /** From the server's view to the one after the press. The server's may have it already, so nothing here adds up twice. */
@@ -41,6 +41,14 @@ function answered(v: View, p: Update, who: Id, choice: number | number[] | null)
   return next
 }
 
+/** One that each marks for themselves, once `who` has. */
+function marked(v: View, t: SeenTask, who: Id, done: boolean, now: number): SeenTask {
+  const { got, mine, missing } = t.each!, me = who === v.me, had = got ? !!got[who] : me && t.done
+  const n = Math.max(0, Math.min(t.each!.of, t.each!.n + Number(done) - Number(had))), over = mine ? (me ? done : t.done) : n === t.each!.of
+  return { ...t, done: over, doneBy: over && mine ? v.me : null, doneAt: over ? (t.doneAt ?? now) : null, each: { ...t.each!, n, ...(got && { got: put(got, who, done ? (got[who] ?? now) : undefined) }), ...(missing && { missing: v.members.map((m) => m.id).filter((id) => (id === who ? !done : missing.includes(id))) }) } }
+}
+const onExam = (v: View, id: Id, change: (e: SeenExam) => SeenExam | null): View => ({ ...v, exams: (v.exams ?? []).flatMap((e) => (e.id === id ? (change(e) ?? []) : e)) })
+
 /** Null when it is not known here how it will come out: then the screen waits for the server. */
 export function guess(v: View, type: string, a: Record<string, any>): Guess | null {
   const now = Date.now()
@@ -49,10 +57,26 @@ export function guess(v: View, type: string, a: Record<string, any>): Guess | nu
     case 'post.turn': return (v) => onPost(v, a.id, (p) => ({ ...p, turn: a.to }))
     case 'post.delete': return (v) => onPost(v, a.id, () => null)
 
-    case 'task.tick': return (v) => ({ ...v, tasks: v.tasks.map((t) => (t.id === a.id ? { ...t, done: a.done, doneBy: a.done ? v.me : null, doneAt: a.done ? now : null, ...(t.teams && { teams: t.teams.map((x) => (x.team === String(NUMBER) ? { ...x, n: Number(a.done) } : x)) }) } : t)) })
+    case 'task.tick': return (v) => ({ ...v, tasks: v.tasks.map((t) => (t.id !== a.id ? t : t.each ? marked(v, t, a.member ?? v.me, a.done, now) : { ...t, done: a.done, doneBy: a.done ? v.me : null, doneAt: a.done ? now : null, ...(t.teams && { teams: t.teams.map((x) => (x.team === String(NUMBER) ? { ...x, n: Number(a.done) } : x)) }) })) })
     case 'task.who': return (v) => ({ ...v, tasks: v.tasks.map((t) => (t.id === a.id ? { ...t, who: a.who } : t)) })
     case 'task.delete': return (v) => ({ ...v, tasks: v.tasks.filter((t) => t.id !== a.id) })
     case 'area.delete': return (v) => ({ ...v, areas: v.areas.filter((x) => x.id !== a.id), tasks: v.tasks.map((t) => (t.area === a.id ? { ...t, area: null } : t)) })
+
+    case 'exam.delete': return (v) => onExam(v, a.id, () => null)
+    case 'exam.mark': {
+      const n = a.value === null ? undefined : Math.round(Number(a.value) * 10) / 10
+      if (n !== undefined && !(n >= 0 && n <= 100)) return null
+      return (v) => onExam(v, a.id, (e) => {
+        const { a: first, b: second } = { ...e.marks?.[a.member], [a.sitting]: n } as Mark, none = first === undefined && second === undefined
+        const next = { ...e, marks: put(e.marks ?? {}, a.member, none ? undefined : { ...(first !== undefined && { a: first }), ...(second !== undefined && { b: second }) }), ...(none && { given: put(e.given ?? {}, a.member, undefined) }) }
+        if (none && a.member === v.me) delete next.mine
+        return next
+      })
+    }
+    case 'exam.give': return (v) => onExam(v, a.id, (e) => {
+      const to = untold(e), told = Object.fromEntries(to.map((id) => [id, { ...e.marks![id], at: now, by: v.me }]))
+      return { ...e, given: { ...e.given, ...told }, ...(told[v.me] && { mine: told[v.me] }) }
+    })
 
     case 'medic.join':
     case 'medic.leave': return (v) => {

@@ -114,6 +114,27 @@ assert.ok(!(await quiet(admin)).includes(bId))
 await call('/push/off', { token: b, body: { endpoint: subscription.endpoint } })
 assert.ok((await quiet(admin)).includes(bId))
 
+// exams: a grade reaches only whose it is, and only once it is given out
+const exams = async (token) => (await call('/state', { token })).view.exams
+const { id: exam } = await act(admin, 'exam.add', { title: 'מבחן', date: today, pass: 70 }), me = (await call('/state', { token: admin })).view.me
+await act(admin, 'exam.mark', { id: exam, member: bId, value: 55 }); await act(admin, 'exam.mark', { id: exam, member: me, value: 93 })
+assert.deepEqual((await exams(admin))[0].marks, { [bId]: { a: 55 }, [me]: { a: 93 } })
+assert.ok(!('mine' in (await exams(b))[0]) && !('marks' in (await exams(b))[0]))
+assert.equal((await act(b, 'exam.mark', { id: exam, member: bId, value: 100 })).status, 403)
+assert.equal((await act(admin, 'exam.give', { id: exam })).status, 200)
+const [told] = await exams(b)
+assert.equal(told.mine.a, 55); assert.ok(!JSON.stringify(told).includes('93') && !('given' in told))
+await act(admin, 'exam.delete', { id: exam })
+assert.deepEqual(await exams(b), [])
+
+// a task that each marks for themselves
+const { id: form } = await act(admin, 'task.add', { title: 'טופס', who: [], each: true }), formOf = async (token) => (await call('/state', { token })).view.tasks.find((t) => t.id === form)
+await act(b, 'task.tick', { id: form, done: true })
+assert.deepEqual([(await formOf(b)).done, (await formOf(admin)).done, (await formOf(admin)).each.missing.includes(bId)], [true, false, false])
+assert.ok((await formOf(admin)).each.missing.includes(me))
+assert.equal((await formOf(b)).each.got, undefined)
+await act(admin, 'task.delete', { id: form })
+
 // medic privacy through the real API
 await act(b, 'medic.join', { date: today })
 assert.deepEqual((await call('/state', { token: admin })).view.medic[today].who, [bId])

@@ -109,8 +109,8 @@ export function Upward({ naat }: { naat: NaatKey }) {
             <div className="panel flex items-center gap-3 p-4">
               <span className="relative shrink-0"><span aria-hidden className="grid size-11 place-items-center rounded-2xl bg-tint text-leaf"><Icon icon={Medal01Icon} size={22} /></span><Dot on={!!wants} what="מחכה לדיווח שלך" className="-end-0.5 -top-0.5" /></span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[17px] leading-snug font-semibold break-words">{holder.name}, צוות {holder.team}</span>
-                <span className="block text-[14px] text-soft"><Swap>{wants ? 'מחכה לדיווח שלך' : last ? `דווח ${ago(last.at)}` : 'הנע״ת המסלולי'}</Swap></span>
+                <span className="block text-[17px] leading-snug font-semibold break-words">הנע״ת המסלולי</span>
+                <span className="block text-[14px] text-soft"><Swap>{wants ? `${holder.name} מחכה לדיווח שלך` : `${holder.name}, צוות ${holder.team}${last ? ` · דווח ${ago(last.at)}` : ''}`}</Swap></span>
               </span>
               <button type="button" onClick={() => setOpen(true)} className="press min-h-11 shrink-0 rounded-full bg-green px-5 text-[16px] font-semibold text-on">דיווח</button>
             </div>

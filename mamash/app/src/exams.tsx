@@ -14,7 +14,7 @@ import { toldKey, useNews } from './news'
 import { whatsapp } from './people'
 import { Fold, Rows } from './settle'
 import { useClock, useTeam } from './team'
-import { Arrow, Avatar, Chip, dayName, Do, Group, Icon, Input, Level, PeoplePicker, Select, Sheet, Toggle, useColour, useConfirm, useFound } from './ui'
+import { Arrow, Avatar, Chip, dayName, Do, Group, Icon, Input, Level, More, PeoplePicker, Select, Sheet, Toggle, useColour, useConfirm, useFound } from './ui'
 
 /** The newest first. One without a day stands by the day it was written. */
 const dayOf = (e: SeenExam) => e.date ?? clock(e.at).date
@@ -108,7 +108,7 @@ function Row({ e, inNaat, isNew }: { e: SeenExam; inNaat: boolean; isNew: boolea
           {e.second && (runs || !mine || mine === 'b') && <span className={day}>{SITTING.b} {dayName(e.second, today)}</span>}
           {e.third && (runs || mine === 'c') && <span className={day}>{SITTING.c} {dayName(e.third, today)}</span>}
         </span>
-        {runs && <span className="mt-1 block text-[14px] font-medium text-leaf tabular-nums"><Swap>{none.length === people.length ? (e.skill ? 'רישום מי ביצע' : e.pass === null ? 'רישום תוצאות' : 'רישום ציונים') : sums.map((x) => String(x).replaceAll(' ', '\u00a0')).join('\u00a0· ')}</Swap></span>}
+        {runs && <span className="mt-1 block text-[14px] font-medium text-leaf tabular-nums"><Swap id={none.length === people.length ? '' : sums.join()}>{none.length === people.length ? (e.skill ? 'רישום מי ביצע' : e.pass === null ? 'רישום תוצאות' : 'רישום ציונים') : <span className="flex flex-wrap gap-x-2.5">{sums.map((x, i) => <span key={i} className="whitespace-nowrap">{x}</span>)}</span>}</Swap></span>}
       </span>
       <Mine e={e} runs={runs} />
       {runs && <span className="text-soft"><Arrow open={!!open} /></span>}
@@ -132,7 +132,8 @@ function Mine({ e, runs }: { e: SeenExam; runs: boolean }) {
   if (how === 'sat') return <span className="shrink-0 text-[14px] text-soft">{howIs(e, how)}</span>
   return (
     <span className="flex shrink-0 flex-col items-center text-center">
-      <span className="sr-only">{e.pass === null ? 'התוצאה שלך: ' : 'הציון שלך: '}</span>
+      {/* (Beside how everybody did, a number alone could be taken for the average.) */}
+      <span className={runs && typeof grade === 'number' && e.pass !== null ? 'mb-1 text-[12px] leading-none text-soft' : 'sr-only'}>{e.pass === null ? 'התוצאה שלך' : 'הציון שלך'}<span className="sr-only">: </span></span>
       {typeof grade === 'number' && e.pass !== null && <span className="text-[24px] leading-none font-bold tabular-nums"><Swap>{String(grade)}</Swap></span>}
       <span className={`mt-1 flex items-center gap-1 text-[14px] font-semibold ${how === 'pass' ? 'text-leaf' : 'text-alarm'}`}>{how === 'pass' ? <><Tick size={16} />{`${e.skill ? 'ביצעת' : 'עברת'}${at === 'a' ? '' : ` ב${SITTING[at!]}`}`}</> : how === 'fail' ? 'לא עברת' : SITTING[how]}</span>
     </span>
@@ -448,13 +449,16 @@ function Grade({ label, sitting, value, hint, save }: { label: string; sitting: 
 }
 
 type Kind = 'grade' | 'pass' | 'skill'
+/** What is a pass until it is said otherwise. */
+const PASS = 70
 const kindOf = (e?: SeenExam): Kind => (!e ? 'grade' : e.skill ? 'skill' : e.pass === null ? 'pass' : 'grade')
 /** What an exam is, for the forms that make one. `exam`: what it was. */
-export function ExamFields({ exam }: { exam?: SeenExam }) {
+export function ExamFields({ exam, children }: { exam?: SeenExam; children?: ReactNode }) {
   const { v } = useTeam()
   const [who, setWho] = useState(exam?.who ?? [])
   const off = exam && who.length ? takersOf(v, exam).filter((p) => exam.marks?.[p.id] && !who.includes(p.id)) : []
   const [kind, setKind] = useState(() => kindOf(exam)), graded = kind === 'grade', skill = kind === 'skill'
+  const [pass, setPass] = useState(String(exam?.pass ?? PASS))
   // (What was written as a grade is not a yes or a no. But of what has none it can still be said what it is.)
   const marks = Object.values(exam?.marks ?? {}), begun = marks.length > 0, third = !!exam?.third || marks.some((m) => m.b !== undefined)
   const chip = (what: Kind, words: string) => (!begun || what !== 'grade') && <Chip on={kind === what} onClick={() => setKind(what)}>{words}</Chip>
@@ -472,14 +476,23 @@ export function ExamFields({ exam }: { exam?: SeenExam }) {
         <PeoplePicker label="מי צריך לעשות" value={who} onChange={setWho} />
         <Fold open={off.length > 0}><p className="pt-2 text-[14px] text-soft">מה שכבר נרשם ל{off.length === 1 ? off[0]!.name : `־${off.length} האנשים שירדו`} לא נמחק, ויחזור אם מסמנים שוב את השם.</p></Fold>
       </div>
-      {graded && <div data-row="pass"><Input label="ציון עובר" name="pass" inputMode="numeric" required defaultValue={exam?.pass ?? 70} maxLength={3} hint="מי שמתחת לציון הזה מסומן למועד ב׳." /></div>}
       <Input label="תאריך" name="date" type="date" defaultValue={exam?.date ?? ''} hint={exam ? undefined : `לא חובה. על ${skill ? 'הסמכה שעוד לפנינו' : 'מבחן שעוד לפנינו'} ${who.length ? 'רק מי שנבחר מקבל' : 'כולם מקבלים'} התראה.`} />
       {exam && <Input label="תאריך מועד ב׳" name="second" type="date" defaultValue={exam.second ?? ''} hint={third ? undefined : skill ? 'מי שצריך מועד ב׳ מקבל התראה עם התאריך.' : 'מי שקיבל ציון וצריך מועד ב׳ מקבל התראה עם התאריך.'} />}
       {exam && third && <Input label="תאריך מועד ג׳" name="third" type="date" defaultValue={exam.third ?? ''} hint="כל אחד מקבל התראה רק על המועד שהוא צריך." />}
+      {(graded || children) && (
+        <div data-row="more">
+          <More label={graded ? (children ? 'ציון עובר ואחראי' : 'ציון עובר') : 'מי אחראי'} detail={graded ? `עוברים מ־${pass || PASS}` : undefined} start={!!exam}>
+            <div className="flex flex-col gap-4 pt-1">
+              {graded && <Input label="ציון עובר" name="pass" inputMode="numeric" value={pass} onChange={(e) => setPass(e.target.value)} placeholder={String(PASS)} maxLength={3} hint="מי שמתחת לציון הזה מסומן למועד ב׳." />}
+              {children}
+            </div>
+          </More>
+        </div>
+      )}
     </Rows>
   )
 }
-export const examOf = (f: FormData) => ({ title: f.get('title'), who: String(f.get('who') ?? '').split(',').filter(Boolean), date: f.get('date') || null, second: f.get('second') || null, ...(f.has('third') && { third: f.get('third') || null }), ...(f.get('kind') === 'skill' ? { skill: true, pass: null } : { pass: f.get('pass') || null }) })
+export const examOf = (f: FormData) => ({ title: f.get('title'), who: String(f.get('who') ?? '').split(',').filter(Boolean), date: f.get('date') || null, second: f.get('second') || null, ...(f.has('third') && { third: f.get('third') || null }), ...(f.get('kind') === 'skill' ? { skill: true, pass: null } : { pass: f.get('kind') === 'grade' ? f.get('pass') || PASS : null }) })
 
 export function ExamForm({ open, onClose, exam, onSaved }: { open: boolean; onClose: () => void; exam?: SeenExam; onSaved?: (id?: Id) => void }) {
   const { v, manager, act, tryAct } = useTeam()
@@ -488,13 +501,14 @@ export function ExamForm({ open, onClose, exam, onSaved }: { open: boolean; onCl
   return (
     <Sheet open={open} onClose={onClose} title={exam ? (exam.skill ? 'עריכת ההסמכה' : 'עריכת המבחן') : 'מבחן או הסמכה'} saveLabel={exam ? 'שמירה' : 'הוספה'} done={exam ? 'נשמר' : 'נוסף'} onSaved={onSaved}
       save={(f) => act(exam ? 'exam.update' : 'exam.add', { id: exam?.id, ...examOf(f), naat: manager ? f.get('naat') || null : (exam?.naat ?? mine[0]?.key) })}>
-      <ExamFields exam={exam} />
-      {manager && (
-        <Select label="באחריות" name="naat" defaultValue={exam ? (exam.naat ?? '') : (mine.find((n) => v.naats[n.key] === v.me)?.key ?? '')}>
-          <option value="">הממ״ש</option>
-          {mine.map((n) => <option key={n.key} value={n.key}>{naatName(v, n.key)}</option>)}
-        </Select>
-      )}
+      <ExamFields exam={exam}>
+        {manager && (
+          <Select label="מי רושם את הציונים" name="naat" defaultValue={exam ? (exam.naat ?? '') : (mine.find((n) => v.naats[n.key] === v.me)?.key ?? '')}>
+            <option value="">הממ״ש</option>
+            {mine.map((n) => <option key={n.key} value={n.key}>{naatName(v, n.key)}</option>)}
+          </Select>
+        )}
+      </ExamFields>
       {exam && <button type="button" className="press min-h-11 self-start rounded-full px-3 text-[15px] font-medium text-alarm" onClick={() => { onClose(); ask({ title: `למחוק את "${exam.title}"?`, body: exam.skill ? 'כל מה שסומן בה יימחק.' : 'כל התוצאות שלו יימחקו, גם אצל מי שכבר קיבל ציון.', yes: 'מחיקה', run: () => void tryAct('exam.delete', { id: exam.id }) }) }}>{exam.skill ? 'מחיקת ההסמכה' : 'מחיקת המבחן'}</button>}
     </Sheet>
   )

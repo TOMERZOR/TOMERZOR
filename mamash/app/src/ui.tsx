@@ -1,4 +1,4 @@
-import { ArrowDown01Icon, Award01Icon, BookOpen01Icon, Books02Icon, Compass01Icon, Dumbbell01Icon, LockIcon, Medal01Icon, PackageOpenIcon, Shield01Icon, Target02Icon } from '@hugeicons/core-free-icons'
+import { ArrowDown01Icon, ArrowRight01Icon, Award01Icon, BookOpen01Icon, Books02Icon, Compass01Icon, Dumbbell01Icon, LockIcon, Medal01Icon, PackageOpenIcon, Shield01Icon, Target02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
@@ -220,11 +220,11 @@ export function PeoplePicker({ label, value, onChange }: { label: string; value:
 }
 export const Arrow = ({ open }: { open: boolean }) => <Icon icon={ArrowDown01Icon} size={18} className={`transition-transform duration-300 ${open ? 'rotate-180' : ''}`} />
 /** What is not needed every time waits behind one button. */
-export function More({ label, className = '', children }: { label: string; className?: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false)
+export function More({ label, detail, start = false, className = '', children }: { label: string; detail?: string; start?: boolean; className?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(start)
   return (
     <div className={className}>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press flex min-h-12 w-full items-center justify-between gap-2 rounded-full px-1 text-start text-[16px] font-medium">{label}<span className="opacity-70"><Arrow open={open} /></span></button>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press flex min-h-12 w-full items-center justify-between gap-2 rounded-full px-1 text-start text-[16px] font-medium"><span className="min-w-0 flex-1">{label}{detail && <span className="block text-[14px] font-normal opacity-70">{detail}</span>}</span><span className="opacity-70"><Arrow open={open} /></span></button>
       <Fold open={open}>{children}</Fold>
     </div>
   )
@@ -369,6 +369,8 @@ export function Heading({ title, detail, children }: { title: string; detail?: R
     </div>
   )
 }
+/** Out of a place that is inside another. */
+export const Back = ({ to, onClick }: { to: string; onClick: () => void }) => <button type="button" onClick={onClick} className="press -ms-2 flex min-h-11 items-center gap-1 rounded-full pe-3 ps-1 text-[16px] font-medium text-leaf"><Icon icon={ArrowRight01Icon} />{to}</button>
 /** `bare` when it stands inside a list that is already a panel. */
 export function Empty({ title, body, bare, children }: { title: string; body?: string; bare?: boolean; children?: ReactNode }) {
   return (

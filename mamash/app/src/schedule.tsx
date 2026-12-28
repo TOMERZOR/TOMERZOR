@@ -12,7 +12,7 @@ import { useNews } from './news'
 import { Fold, Rows } from './settle'
 import { useClock, useTeam } from './team'
 import { Arrow, Body, Chip, dayLetter, dayName, Empty, firstLine, Group, Heading, Icon, Input, longDay, Mark, Sheet, span, TextArea, useConfirm, useFound } from './ui'
-import { Waiting } from './updates'
+import { First, WaitingRow } from './updates'
 
 /** Its hours in words, or the one hour of what has no end. */
 const hours = (e: Pick<Event, 'start' | 'end'>, to = ' עד ') => (noEnd(e) ? e.start : `${e.start}${to}${e.end}`)
@@ -34,6 +34,10 @@ export function Schedule({ day, setDay, focus, onUpdates, onMemo, onSettings }: 
   const [way, setWay] = useState<Way>('paste')
   const [noting, setNoting] = useState(0)
   const turned = useTurned(day)
+  // What is over today makes way for what is still ahead. (Whoever came for one of those finds it open.)
+  const over = day === today ? events.filter((e) => overAt(e, events) <= clock.minutes) : [], folds = over.length > 1 && over.length < events.length
+  const [earlier, setEarlier] = useState<{ open: boolean; focus: string | null } | null>(null)
+  const unfolded = earlier?.focus === focus ? earlier.open : over.some((e) => e.id === focus)
   useFound(focus)
 
   const edit = (event: Event | null) => { setForm({ event, key: Date.now() }); setOpen(manager ? 'form' : 'look') }
@@ -69,22 +73,22 @@ export function Schedule({ day, setDay, focus, onUpdates, onMemo, onSettings }: 
 
   return (
     <>
-    <Waiting onAll={() => onUpdates()} onSettings={onSettings} />
+    <First onSettings={onSettings} />
     <div className="flex flex-col gap-5">
-      <div><Now current={current} minutes={clock.minutes} today={today} /><NextMemo onOpen={onMemo} /></div>
+      <div><Now current={current} minutes={clock.minutes} today={today} /><WaitingRow onOpen={() => onUpdates()} /><NextMemo onOpen={onMemo} /></div>
       <Days day={day} today={today} setDay={setDay} />
       <Heading title={dayName(day, today)} detail={longDay(day)}>
         {manager ? (
           <GlassMenu>
             <GlassMenuTrigger aria-label="עוד פעולות ללוז" className="w-12 px-0"><Icon icon={MoreHorizontalIcon} /></GlassMenuTrigger>
             <GlassMenuContent align="end">
-              <GlassMenuItem className="menu-row" onSelect={() => startDay()}><Icon icon={NoteAddIcon} size={18} />הוספת לוז</GlassMenuItem>
+              <GlassMenuItem className="menu-row" onSelect={() => startDay()}><Icon icon={NoteAddIcon} size={18} />הכנסת לוז שלם</GlassMenuItem>
               <GlassMenuItem className="menu-row" onSelect={editNote}><Icon icon={NoteEditIcon} size={18} />דגשים ליום</GlassMenuItem>
               {events.length > 0 && <GlassMenuItem className="menu-row" onSelect={() => { location.href = share }}><Icon icon={WhatsappIcon} size={18} />שליחה בווצאפ</GlassMenuItem>}
               {all.any && <GlassMenuItem className="menu-row" destructive onSelect={() => (here.any && elsewhere ? setOpen('clear') : askClear(here.any ? day : undefined))}><Icon icon={Delete02Icon} size={18} />מחיקה…</GlassMenuItem>}
             </GlassMenuContent>
           </GlassMenu>
-        ) : events.length > 0 && <GlassButton size="lg" className="w-12 px-0!" aria-label="שליחת הלוז בווצאפ" icon={<Icon icon={WhatsappIcon} />} onClick={() => { location.href = share }} />}
+        ) : events.length > 0 && <GlassButton size="lg" aria-label="שליחת הלוז בווצאפ" icon={<Icon icon={WhatsappIcon} />} iconPosition="start" onClick={() => { location.href = share }}>שליחה</GlassButton>}
         {manager && <GlassButton size="lg" material="tinted" className="bg-green text-on" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={() => edit(null)}>פעילות</GlassButton>}
       </Heading>
 
@@ -111,7 +115,13 @@ export function Schedule({ day, setDay, focus, onUpdates, onMemo, onSettings }: 
             </section>
           </li>
         )}
+        {folds && (
+          <li data-row="earlier">
+            <button type="button" aria-expanded={unfolded} onClick={() => setEarlier({ open: !unfolded, focus })} className="press flex min-h-12 w-full items-center gap-1.5 px-4 text-start text-[15px] font-semibold text-soft"><Swap>{`הסתיימו (${over.length})`}</Swap><Arrow open={unfolded} /></button>
+          </li>
+        )}
         {events.map((e) => {
+          if (folds && !unfolded && over.includes(e)) return null
           const isNow = current.now?.id === e.id
           const past = day < today || (day === today && overAt(e, events) <= clock.minutes)
           return (

@@ -20,7 +20,7 @@ import { examsOf } from './exams'
 import { MEMOS } from './memos'
 import { InGlass, Swap } from './motion'
 import { opened } from './opening'
-import { EXAMS, Tasks } from './tasks'
+import { EXAMS, inside, Tasks } from './tasks'
 import { forget, messageOf, TeamProvider, TOKEN, useClock, useTeam } from './team'
 import { ago, Chip, Confirms, dayName, firstLine, Doings, Group, Icon, Input, Logo, nearTop, toTop, useDoing, useLevel, Wrong, type Badge } from './ui'
 import { Updates } from './updates'
@@ -71,13 +71,16 @@ function placeOf(go: string | null, today: string): Partial<Place> {
   if (!go) return {}
   if (go === EXAMS) return { tab: 'tasks', naat: null, filter: EXAMS }
   if (go === MEMOS) return { tab: 'tasks', naat: null, filter: MEMOS }
-  if (go === 'medic') return { tab: 'tasks', filter: MEDICAL }
+  if (go === 'medic') return { tab: 'tasks', naat: null, filter: MEDICAL }
   if (go.startsWith('post-')) return { tab: 'updates', naat: null, focus: go.slice(5) }
   if (go === 'tasks' || go === 'team') return { tab: go, naat: null, ...(go === 'tasks' && { filter: 'all' }) }
   if (go.startsWith('naat-')) return { tab: 'naats', naat: go.slice(5) }
   const day = /^schedule-(\d{4}-\d{2}-\d{2})$/.exec(go)?.[1]
-  return { tab: 'schedule', day: day ?? today }
+  return { tab: 'schedule', naat: null, day: day ?? today }
 }
+/** What is inside another place: the way back leads there. */
+const within = (p: Place) => p.tab === 'tasks' && inside(p.filter)
+const outOf = (p: Place): Partial<Place> => (p.tab === 'settings' ? { tab: 'schedule', naat: null } : within(p) ? { tab: 'tasks', filter: 'all' } : { naat: null })
 
 function App({ onLeave }: { onLeave: () => void }) {
   const { v, online, api } = useTeam()
@@ -108,7 +111,7 @@ function App({ onLeave }: { onLeave: () => void }) {
   const go = useCallback((next: Partial<Place>) => {
     setPlace((old) => {
       const to = { ...old, focus: null, ...next, n: old.n + 1 }
-      const deep = (p: Place) => p.tab === 'settings' || p.naat !== null
+      const deep = (p: Place) => p.tab === 'settings' || p.naat !== null || within(p)
       setSide(deep(to) && !deep(old) ? 'deep' : deep(old) && !deep(to) ? 'back' : undefined)
       return to
     })
@@ -122,15 +125,15 @@ function App({ onLeave }: { onLeave: () => void }) {
 
   // (One that has been deleted meanwhile, here or by someone else: back to all of them.)
   const naat = place.naat !== null && titlesOf(v).some((n) => n.key === place.naat) ? place.naat : null
-  const isDeep = place.tab === 'settings' || naat !== null
+  const isDeep = place.tab === 'settings' || naat !== null || within(place)
   useEffect(() => {
     if (isDeep && !history.state?.deep) history.pushState({ deep: true }, '')
-    const back = () => { if (isDeep) go(place.tab === 'settings' ? { tab: 'schedule', naat: null } : { naat: null }) }
+    const back = () => { if (isDeep) go(outOf(place)) }
     window.addEventListener('popstate', back)
     return () => window.removeEventListener('popstate', back)
-  }, [isDeep, place.tab, go])
+  }, [isDeep, place.tab, place.filter, go])
   useEffect(() => { if (place.naat !== null && naat === null) { if (history.state?.deep) history.back(); setSide('back'); setPlace((old) => ({ ...old, naat: null })) } }, [place.naat, naat])
-  const leaveDeep = () => { if (history.state?.deep) history.back(); else go(place.tab === 'settings' ? { tab: 'schedule' } : { naat: null }) }
+  const leaveDeep = () => { if (history.state?.deep) history.back(); else go(outOf(place)) }
 
   useEffect(() => {
     // The demo has no notifications, and may run in a frame where asking for them is an error.
@@ -184,10 +187,10 @@ function App({ onLeave }: { onLeave: () => void }) {
         <Fold open={!online}><p role="status" className="mt-3 rounded-2xl bg-ink px-4 py-2.5 text-[15px] text-bg">אין חיבור. מוצג המצב האחרון שנשמר בטלפון.</p></Fold>
       </header>
 
-      <main key={`${place.tab}-${naat ?? ''}`} data-from={side} className="arrive flex-1">
+      <main key={`${place.tab}-${naat ?? (within(place) ? place.filter : '')}`} data-from={side} className="arrive flex-1">
         {place.tab === 'schedule' && <Schedule day={place.day} setDay={(day) => go({ day })} focus={place.focus} onUpdates={(focus) => go({ tab: 'updates', focus: focus ?? null })} onMemo={(focus) => go({ tab: 'tasks', naat: null, filter: MEMOS, focus })} onSettings={() => go({ tab: 'settings' })} />}
         {place.tab === 'updates' && <Updates focus={place.focus} />}
-        {place.tab === 'tasks' && <Tasks filter={place.filter} setFilter={(filter) => go({ filter })} focus={place.focus} />}
+        {place.tab === 'tasks' && <Tasks filter={place.filter} setFilter={(filter) => go({ filter, ...(inside(filter) && { tab: 'tasks' }) })} focus={place.focus} onBack={leaveDeep} />}
         {place.tab === 'team' && <People focus={place.focus} />}
         {place.tab === 'naats' && (naat ? <NaatSpace naat={naat} onBack={leaveDeep} /> : <Naats onOpen={(naat) => go({ naat })} />)}
         {place.tab === 'settings' && <Settings onLeave={onLeave} />}
@@ -196,9 +199,9 @@ function App({ onLeave }: { onLeave: () => void }) {
       </div>
       </div>
 
-      {/* The open screen's own name goes back up to its top. (Asked on the way in, before a press changes which one is open.) */}
-      <nav aria-label="ראשי" onClickCapture={(e) => { if ((e.target as Element).closest('[aria-checked=true]')) toTop(true) }} className="absolute inset-x-0 bottom-0 z-20 flex touch-none justify-center px-4 pb-[max(env(safe-area-inset-bottom),14px)]">
-        <GlassTabs size="lg" aria-label="מסך" value={(place.tab === 'settings' ? '' : place.tab) as Tab} onValueChange={(tab) => go({ tab, naat: null, ...(tab === 'schedule' && { day: today }) })}
+      {/* The open screen's own name goes back up to its top, or out of what is open inside it. (Asked on the way in, before a press changes which one is open.) */}
+      <nav aria-label="ראשי" onClickCapture={(e) => { if ((e.target as Element).closest('[aria-checked=true]')) { if (isDeep) leaveDeep(); else toTop(true) } }} className="absolute inset-x-0 bottom-0 z-20 flex touch-none justify-center px-4 pb-[max(env(safe-area-inset-bottom),14px)]">
+        <GlassTabs size="lg" aria-label="מסך" value={(place.tab === 'settings' ? '' : place.tab) as Tab} onValueChange={(tab) => go({ tab, naat: null, ...(tab === 'schedule' && { day: today }), ...(tab === 'tasks' && inside(place.filter) && { filter: 'all' }) })}
           className="h-16 w-full max-w-md !bg-panel p-1.5! shadow-[0_8px_30px_rgb(0_0_0/0.18)] ring-1 ring-line [&>[role=radio]]:h-full [&>[role=radio]]:flex-1 [&>[role=radio]]:flex-col [&>[role=radio]]:gap-1 [&>[role=radio]]:px-0 [&>[role=radio]]:text-[clamp(11.5px,3.3vw,13px)] [&>[role=radio]]:leading-none [&>[role=radio]_svg]:size-5"
           highlightClassName="bg-tint" options={TABS.map(([value, name, icon]) => {
             const on = value !== place.tab && value in news // on the open screen the marks are inside it

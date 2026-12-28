@@ -1,6 +1,6 @@
 // The updates: what the ממ״ש and the נע״תים tell the team, and the team's answer in one press. One card
-// serves all of them, on the updates screen, in a נע״ת's own place and on top of the first screen.
-import { Add01Icon, ArrowLeft01Icon, Cancel01Icon, Home01Icon, Notification01Icon, Tick02Icon, UserAdd01Icon, WhatsappIcon } from '@hugeicons/core-free-icons'
+// serves all of them, on the updates screen and in a נע״ת's own place. The first screen only says how many wait.
+import { Add01Icon, ArrowLeft01Icon, Cancel01Icon, Home01Icon, Megaphone01Icon, Notification01Icon, Tick02Icon, UserAdd01Icon, WhatsappIcon } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { GlassButton } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
@@ -33,8 +33,7 @@ const wordsOf = (p: Item) => ASKED[p.did ? 'did' : p.one ? 'turns' : p.ask!]
 /** "23:00", with the day when it is not today. */
 const hourOf = (ms: number) => { const { date, minutes } = clock(ms), today = clock(Date.now()).date; return `${date === today ? '' : `${dayName(date, today)} ב־`}${timeOf(minutes)}` }
 
-/** `brief`: only what the team sees, for the first screen. `onDone`: whoever may choose several answers has chosen them. */
-function Card({ p, brief, onDone }: { p: Item; brief?: boolean; onDone?: () => void }) {
+function Card({ p }: { p: Item }) {
   const { v, person, tryAct } = useTeam()
   const ask = useConfirm()
   // The button that was pressed stays a moment longer, to say so.
@@ -42,7 +41,7 @@ function Card({ p, brief, onDone }: { p: Item; brief?: boolean; onDone?: () => v
   const [look, setLook] = useState<'answers' | 'edit' | 'report' | null>(null)
   const [edits, setEdits] = useState(0)
   const writer = person(p.by), mine = p.mine, own = p.by === v.me
-  const mayRun = !brief && runsPost(v, v.me, p, p.key), follows = !brief && followsPost(v, v.me, p, p.key)
+  const mayRun = runsPost(v, v.me, p, p.key), follows = followsPost(v, v.me, p, p.key)
   const runs = follows && !!p.missing
   // A report is asked of one person in each team, who answers in words.
   const asked = p.ask === 'report' && !runsPost(v, v.me, p, p.key), said = asked && saidHere(v, p.key!).find((d) => d.to === p.id)
@@ -70,39 +69,36 @@ function Card({ p, brief, onDone }: { p: Item; brief?: boolean; onDone?: () => v
       <div className="flex items-center gap-3">
         <span className="relative shrink-0">
           {p.key ? <span className="grid size-11 place-items-center rounded-2xl bg-tint text-leaf"><Icon icon={naatIcon(p.key)} size={22} /></span> : <Avatar name={writer?.name ?? v.team.name} strong />}
-          <Dot on={!!p.waits && !brief} what="מחכה לתשובה שלך" className="-end-0.5 -top-0.5" />
+          <Dot on={!!p.waits} what="מחכה לתשובה שלך" className="-end-0.5 -top-0.5" />
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-[17px] leading-snug font-semibold">{source}</span>
           <Rows as="span" className="flex flex-wrap items-center gap-x-1.5 text-[14px] text-soft">
             <span className="break-words">{writer?.name ?? (p.from ? `${p.from.name}, צוות ${p.from.team}` : 'מי שעזב את הצוות')} · {ago(p.at)}{p.edited ? ' · נערך' : ''}</span>
             {p.until && (p.waits || runs) && <span className={`font-semibold ${late && p.waits ? 'text-alarm' : late ? '' : 'text-ink'}`}>{late ? 'היה עד' : 'עד'} {hourOf(p.until)}</span>}
-            {p.ask === 'read' && !own && !brief && mine !== undefined && !told && <span data-row="told" className="flex items-center gap-1.5 font-medium text-leaf"><Tick size={16} />{p.did ? 'ביצעת' : 'קראת'}</span>}
-            {said && !brief && <span data-row="told" className="flex items-center gap-1.5 font-medium text-leaf"><Tick size={16} />דיווחת</span>}
+            {p.ask === 'read' && !own && mine !== undefined && !told && <span data-row="told" className="flex items-center gap-1.5 font-medium text-leaf"><Tick size={16} />{p.did ? 'ביצעת' : 'קראת'}</span>}
+            {said && <span data-row="told" className="flex items-center gap-1.5 font-medium text-leaf"><Tick size={16} />דיווחת</span>}
           </Rows>
         </span>
         {writer && !own && <a href={whatsapp(writer.phone, `לגבי העדכון "${firstLine(p.text, 60)}": `)} target="_blank" rel="noreferrer" aria-label={`שאלה בווצאפ אל ${writer.name}`} className="press grid size-11 shrink-0 place-items-center rounded-full bg-tint text-leaf"><Icon icon={WhatsappIcon} size={22} /></a>}
       </div>
       <Body text={p.text} />
       {p.ask === 'read' && !own && (
-        <Fold open={brief || mine === undefined || told}>
+        <Fold open={mine === undefined || told}>
           <div className="pt-4">
             <button type="button" onClick={(e) => void answer(0, e.currentTarget)} className="press flex min-h-12 w-full items-center justify-center gap-1.5 rounded-full bg-green text-[16px] font-semibold text-on"><Swap id={mine === undefined ? 'ask' : 'done'}>{mine === undefined ? optionsOf(p)[0]! : <><Tick size={20} />{p.did ? 'ביצעת' : 'קראת'}</>}</Swap></button>
           </div>
         </Fold>
       )}
       {asked && (
-        <Fold open={brief || !said}>
+        <Fold open={!said}>
           <div className="pt-4">
             <button type="button" disabled={!!said} onClick={() => setLook('report')} className="press flex min-h-12 w-full items-center justify-center gap-1.5 rounded-full bg-green text-[16px] font-semibold text-on"><Swap id={said ? 'done' : 'ask'}>{said ? <><Tick size={20} />דיווחת</> : 'דיווח'}</Swap></button>
           </div>
         </Fold>
       )}
-      {asked && !brief && <Fold open={!!said}>{said && <p className="mt-3 rounded-[18px] bg-tint px-3.5 py-3 text-[16px] break-words whitespace-pre-line">{said.text}</p>}</Fold>}
+      {asked && <Fold open={!!said}>{said && <p className="mt-3 rounded-[18px] bg-tint px-3.5 py-3 text-[16px] break-words whitespace-pre-line">{said.text}</p>}</Fold>}
       {isPoll(p) && <Poll p={p} vote={vote} />}
-      {p.many && brief && (
-        <Fold open={mine !== undefined}><div className="pt-3"><button type="button" onClick={onDone} className="press min-h-12 w-full rounded-full bg-green text-[16px] font-semibold text-on">סיום</button></div></Fold>
-      )}
       {(p.ask === 'choose' || p.ask === 'count') && !p.one && !isPoll(p) && (
         <div role="group" aria-label="התשובה שלך" className="mt-4 flex flex-wrap gap-2">
           {optionsOf(p).map((o, i) => (
@@ -116,7 +112,7 @@ function Card({ p, brief, onDone }: { p: Item; brief?: boolean; onDone?: () => v
           ))}
         </div>
       )}
-      {p.one && <Turns p={p} brief={brief} onOpen={() => setLook('answers')} />}
+      {p.one && <Turns p={p} onOpen={() => setLook('answers')} />}
       {follows && (
         <div className="-mb-2">
           {runs ? (
@@ -184,7 +180,7 @@ export function turnAt(p: Item, now: { date: string; minutes: number }) {
   return on ? turn : null
 }
 /** On the card: to choose one, which one is mine, and who is in now. */
-function Turns({ p, brief, onOpen }: { p: Item; brief?: boolean; onOpen: () => void }) {
+function Turns({ p, onOpen }: { p: Item; onOpen: () => void }) {
   const { v, person, tryAct } = useTeam()
   const now = useClock()
   const hours = optionsOf(p), got = p.got ?? {}, mine = p.mine
@@ -195,7 +191,7 @@ function Turns({ p, brief, onOpen }: { p: Item; brief?: boolean; onOpen: () => v
   const move = async (to: number, back: number) => {
     if (await tryAct('post.turn', { id: p.id, to })) toast.success(after ? `עברנו אל ${after.id === v.me ? 'התור שלך' : person(after.id)?.name}` : 'התורים הסתיימו', { action: { label: 'ביטול', onAction: () => void tryAct('post.turn', { id: p.id, to: back }) } })
   }
-  const runs = !brief && runsPost(v, v.me, p, p.key), held = mine !== undefined && mine >= (p.turn ?? 0)
+  const runs = runsPost(v, v.me, p, p.key), held = mine !== undefined && mine >= (p.turn ?? 0)
   return (
     <div className="mt-3 flex flex-col">
       <p className="text-[15px] text-soft">{dayName(p.day!, now.date)} מ־{hours[0]}{over ? ' · הסתיימו' : free > 0 ? ` · ${free === 1 ? 'תור אחד פנוי' : `${free} פנויים`}` : ' · אין תורים פנויים'}</p>
@@ -208,7 +204,7 @@ function Turns({ p, brief, onOpen }: { p: Item; brief?: boolean; onOpen: () => v
           </section>
         </div>
       </Fold>
-      <Fold open={!over && (brief || !turn || turn.id !== v.me)}>
+      <Fold open={!over && (!turn || turn.id !== v.me)}>
         <div className="pt-3">
           {held ? (
             <button type="button" onClick={onOpen} className="press flex min-h-12 w-full items-center gap-2 rounded-full bg-tint px-4 text-start text-[16px] text-leaf"><Icon icon={Tick02Icon} size={18} /><span className="min-w-0 flex-1 font-semibold">התור שלך <span className="tabular-nums"><Swap>{hours[mine]!}</Swap></span></span><span className="text-[15px] font-medium">שינוי</span></button>
@@ -370,7 +366,8 @@ function Until({ value, onChange, same, report }: { value: string; onChange: (ho
 // ---------- Where they are shown ----------
 
 const PAGE = 30
-export function UpdateList({ items, focus = null, empty }: { items: Item[]; focus?: string | null; empty: ReactNode }) {
+/** `first`: how many of them stand apart, on top. */
+export function UpdateList({ items, first = 0, focus = null, empty }: { items: Item[]; first?: number; focus?: string | null; empty: ReactNode }) {
   const [pages, setPages] = useState(1)
   const n = Math.max(PAGE * pages, focus ? items.findIndex((p) => p.id === focus) + 1 : 0)
   useClock() // "5 minutes ago" goes on
@@ -378,7 +375,7 @@ export function UpdateList({ items, focus = null, empty }: { items: Item[]; focu
   return (
     <>
       <Rows className="flex flex-col gap-3">
-        {items.slice(0, n).map((p) => <li key={p.id} data-row={p.id} className="panel"><Card p={p} /></li>)}
+        {items.slice(0, n).flatMap((p, i) => [i === first && first > 0 && <li key="rest" data-row="rest"><h3 className="px-1 pt-3 text-[20px] font-bold">שאר העדכונים</h3></li>, <li key={p.id} data-row={p.id} className="panel"><Card p={p} /></li>])}
         {!items.length && <li data-row="empty">{empty}</li>}
       </Rows>
       {items.length > n && <button type="button" onClick={() => setPages(pages + 1)} className="press min-h-11 self-center rounded-full px-4 text-[15px] font-medium text-leaf">עדכונים קודמים</button>}
@@ -392,12 +389,16 @@ export function Updates({ focus }: { focus: string | null }) {
   const [open, setOpen] = useState(false)
   const titles = naatsOf(v.me), from = manager ? null : titles[0] // whoever is neither only reads
   const wide = titles.find(isWide)
+  // What waits for an answer comes first, and stays where it is once answered for as long as this screen is open.
+  const [first, setFirst] = useState<Id[]>([]), more = waiting.filter((p) => !first.includes(p.id))
+  if (more.length) setFirst([...first, ...more.map((p) => p.id)])
+  const isFirst = (p: Item) => first.includes(p.id), apart = updates.filter(isFirst)
   return (
     <div className="flex flex-col gap-5">
       <Heading title="עדכונים" detail={<Swap>{waiting.length ? (waiting.length === 1 ? 'עדכון אחד מחכה לך' : `${waiting.length} עדכונים מחכים לך`) : 'מהממ״ש ומהנע״תים'}</Swap>}>
         {from !== undefined && <GlassButton size="lg" material="tinted" className="bg-green text-on" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={() => setOpen(true)}>עדכון</GlassButton>}
       </Heading>
-      <UpdateList items={updates} focus={focus} empty={<Empty title="אין עדיין עדכונים" body={from === undefined ? 'מה שהממ״ש והנע״תים יכתבו יופיע כאן.' : 'כותבים פעם אחת, כולם מקבלים התראה ועונים בלחיצה.'} />} />
+      <UpdateList items={[...apart, ...updates.filter((p) => !isFirst(p))]} first={apart.length} focus={focus} empty={<Empty title="אין עדיין עדכונים" body={from === undefined ? 'מה שהממ״ש והנע״תים יכתבו יופיע כאן.' : 'כותבים פעם אחת, כולם מקבלים התראה ועונים בלחיצה.'} />} />
       {from !== undefined && <Compose open={open} onClose={() => setOpen(false)} naat={from} wide={wide} />}
     </div>
   )
@@ -416,38 +417,43 @@ function useAtTop() {
   return top
 }
 
-/** On the first screen: the update that waits for this person, one at a time. With none, a word about notifications. */
-export function Waiting({ onAll, onSettings }: { onAll: () => void; onSettings: () => void }) {
-  const { updates, waiting } = useNews()
-  const [at, setAt] = useState<Id | null>(null)
-  const top = useAtTop()
+/** On the first screen: how many updates wait for this person, and what the newest is about. */
+export function WaitingRow({ onOpen }: { onOpen: () => void }) {
+  const { v } = useTeam()
+  const { waiting } = useNews(), top = useAtTop(), p = waiting[0]
+  // (It does not push down what is being read.)
+  const [on, setOn] = useState(false)
+  if (on !== (!!p && (on || top))) setOn(!on)
+  return (
+    <Rows aria-label="מחכה לך">
+      {on && p && (
+        <li data-row="waiting" className="pt-3">
+          <button type="button" onClick={onOpen} className="press panel flex min-h-15 w-full items-center gap-3 py-2.5 ps-4 pe-4 text-start">
+            <span className="relative grid size-9 shrink-0 place-items-center rounded-xl bg-tint text-leaf"><Icon icon={Megaphone01Icon} size={20} /><Dot on what="" silent className="-end-0.5 -top-0.5" /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[16px] font-semibold"><Swap>{waiting.length === 1 ? 'עדכון אחד מחכה לך' : `${waiting.length} עדכונים מחכים לך`}</Swap></span>
+              <span className="block truncate text-[14px] text-soft">{p.key ? naatName(v, p.key) : 'הממ״ש'}: {firstLine(p.text)}</span>
+            </span>
+            <Icon icon={ArrowLeft01Icon} size={18} className="text-soft" />
+          </button>
+        </li>
+      )}
+    </Rows>
+  )
+}
+
+/** On top of the first screen, with nothing else waiting: bringing the others to a new team, or a word about notifications. */
+export function First({ onSettings }: { onSettings: () => void }) {
+  const { waiting } = useNews()
   const nudge = useNudge()
   // A new team, still of one: the first thing is to bring the others. Once that was looked at, the word about this phone has its turn.
   const { v, manager } = useTeam()
   const [inviting, setInviting] = useState<'yes' | 'was' | null>(null)
   const alone = !FIRST && manager && v.members.length === 1 && !(inviting === 'was' && nudge.need && nudge.need !== 'first')
-  useClock()
-  // A newer one never takes the place of the one being read, and one that was answered stays a moment, to see the press.
-  const p = updates.find((x) => x.id === at) ?? (top ? waiting[0] : undefined)
-  if ((p?.id ?? null) !== at) setAt(p?.id ?? null)
-  // (Where several may be chosen, whoever chooses says when that was all.)
-  const answered = !!p && !p.waits && !p.many
-  useEffect(() => {
-    if (!answered) return
-    const t = setTimeout(() => setAt(null), 1100)
-    return () => clearTimeout(t)
-  }, [answered, at])
-  const more = waiting.filter((x) => x.id !== p?.id).length
   return (
     <>
-    <Rows aria-label="מחכה לך">
-      {p && <li key={p.id} data-row={p.id} className="pb-5"><div className="panel"><Card p={p} brief onDone={() => setAt(null)} /></div></li>}
-      {p && more > 0 && (
-        <li key="more" data-row="more" className="-mt-3 pb-3">
-          <button type="button" onClick={onAll} className="press flex min-h-11 w-full items-center justify-center gap-1 rounded-full text-[15px] font-medium text-leaf"><Swap>{more === 1 ? 'ועוד עדכון אחד מחכה לך' : `ועוד ${more} עדכונים מחכים לך`}</Swap><Icon icon={ArrowLeft01Icon} size={18} /></button>
-        </li>
-      )}
-      {!p && alone && (
+    <Rows aria-label="להתחלה">
+      {!waiting.length && alone && (
         <li key="invite" data-row="invite" className="pb-5">
           <section aria-label="הזמנת הצוות" className="panel p-4">
             <div className="flex items-center gap-3">
@@ -461,7 +467,7 @@ export function Waiting({ onAll, onSettings }: { onAll: () => void; onSettings: 
           </section>
         </li>
       )}
-      {!waiting.length && !p && !alone && nudge.need && nudge.need !== 'first' && (
+      {!waiting.length && !alone && nudge.need && nudge.need !== 'first' && (
         <li key="nudge" data-row="nudge" className="pb-5">
           <section aria-label="התראות" className="panel p-4">
             <div className="flex items-center gap-3">

@@ -1,28 +1,32 @@
 // How exams and practical certifications stand, in words: for their own screen, and as a message for WhatsApp of who has done what.
-import { gradeOf, howIs, isLeft, lastOf, outcomeOf, SITTING, type Id, type Outcome, type SeenExam, type View } from '../../shared/core.ts'
+import { gradeOf, howIs, isLeft, lastOf, outcomeOf, SITTING, takes, type Id, type Outcome, type SeenExam, type View } from '../../shared/core.ts'
 
 export const NONE = (e: SeenExam) => (e.skill ? 'טרם ביצעו' : 'טרם נבחנו')
 /** Of those who have been to it, before the results are in. */
 export const WAIT = (e: SeenExam) => (e.pass === null ? 'ממתינים לתוצאה' : 'ממתינים לציון')
-/** How it stands among everyone who is in the team now. `sums`: in words, without names. */
+/** Those of the team whose it is, by name. */
+export const takersOf = (v: View, e: SeenExam) => v.members.filter((p) => takes(e, p.id)).sort((a, b) => a.name.localeCompare(b.name, 'he'))
+/** How it stands among them now. `sums`: in words, without names. */
 export function examSums(v: View, e: SeenExam) {
-  const people = [...v.members].sort((a, b) => a.name.localeCompare(b.name, 'he')), how = (id: Id) => outcomeOf(e, e.marks?.[id])
+  const people = takersOf(v, e), how = (id: Id) => outcomeOf(e, e.marks?.[id])
   const of = (what: Outcome | null) => people.filter((p) => how(p.id) === what), passed = of('pass'), b = of('b'), c = of('c'), fail = of('fail'), sat = of('sat'), none = of(null)
   // (Before the first result is in, what there is to say is who has been to it.)
   if (sat.length && sat.length + none.length === people.length) return { people, how, passed, b, c, fail, sat, none, sums: [`נבחנו ${sat.length} מתוך ${people.length}`, WAIT(e)] }
   return { people, how, passed, b, c, fail, sat, none, sums: [`${e.skill ? 'ביצעו' : 'עברו'} ${passed.length} מתוך ${people.length}`, b.length && `${SITTING.b}: ${b.length}`, c.length && `${SITTING.c}: ${c.length}`, fail.length && `לא עברו: ${fail.length}`, sat.length && `${WAIT(e)}: ${sat.length}`, none.length > 0 && none.length < people.length && `${NONE(e)}: ${none.length}`].filter(Boolean) }
 }
 /** What someone still has ahead of them. */
-export const leftFor = (list: SeenExam[], id: Id, today: string) => list.flatMap((e) => { const how = outcomeOf(e, e.marks?.[id]); return isLeft(e, how, today) ? [{ e, how }] : [] })
+export const leftFor = (list: SeenExam[], id: Id, today: string) => list.flatMap((e) => { const how = outcomeOf(e, e.marks?.[id]); return takes(e, id) && isLeft(e, how, today) ? [{ e, how }] : [] })
 /** What they have been to, with no result yet: there is nothing for them to do, and it is not behind them either. */
-export const waitsOf = (list: SeenExam[], id: Id) => list.filter((e) => outcomeOf(e, e.marks?.[id]) === 'sat')
+export const waitsOf = (list: SeenExam[], id: Id) => list.filter((e) => takes(e, id) && outcomeOf(e, e.marks?.[id]) === 'sat')
+/** What is behind them. */
+export const doneOf = (list: SeenExam[], id: Id) => list.filter((e) => takes(e, id) && outcomeOf(e, e.marks?.[id]) === 'pass')
 /** What is said once nobody has anything left. */
 export const allDone = (v: View, list: SeenExam[]) => (v.members.some((p) => waitsOf(list, p.id).length) ? 'לאף אחד לא נשאר מה להשלים, וממתינים לתוצאות' : 'כולם השלימו הכול')
 /** The same in a word: an exam nobody marked for them is for them still מועד א׳. */
 export const leftWord = (e: SeenExam, how: Outcome | null) => (how || e.skill ? howIs(e, how) : SITTING.a)
 
 /** Whether there is any grade in it at all. */
-export const hasGrades = (v: View, list: SeenExam[]) => list.some((e) => e.pass !== null && v.members.some((p) => typeof gradeOf(e.marks?.[p.id]) === 'number'))
+export const hasGrades = (v: View, list: SeenExam[]) => list.some((e) => e.pass !== null && takersOf(v, e).some((p) => typeof gradeOf(e.marks?.[p.id]) === 'number'))
 
 /**
  * The message itself. By what it is, or (`names`) by whose; `left`: only what is still ahead of each. `grades`: with
@@ -43,15 +47,16 @@ export function examText(v: View, list: SeenExam[], { names, left, grades, today
   if (!names) return [head, ...list.map((e) => {
     const { people, passed, b, c, fail, sat, none } = examSums(v, e), ahead = !!e.date && e.date > today
     const line = (sign: string, words: string, who: typeof people, after: (id: Id) => string = (id) => grade(e, id)) => who.length > 0 && `${sign} ${words} (${who.length}): ${who.map((p) => p.name + after(p.id)).join(', ')}`
-    const lines = none.length === people.length ? [ahead ? `📅 ${day(e.date!)}` : e.skill ? 'עוד לא סומן מי ביצע' : 'עוד לא נרשמו תוצאות'] : [
-      passed.length === people.length && !(grades && e.pass !== null) ? `✅ כולם ${e.skill ? 'ביצעו' : 'עברו'}` : line('✅', e.skill ? 'ביצעו' : 'עברו', passed, (id) => grade(e, id) + at(e, id)),
+    // (What is only for some never says "everyone": it says who they are.)
+    const lines = none.length === people.length ? [ahead ? `📅 ${day(e.date!)}` : e.skill ? 'עוד לא סומן מי ביצע' : 'עוד לא נרשמו תוצאות', e.who && line('👥', 'צריכים לעשות', people)] : [
+      passed.length === people.length && !e.who && !(grades && e.pass !== null) ? `✅ כולם ${e.skill ? 'ביצעו' : 'עברו'}` : line('✅', e.skill ? 'ביצעו' : 'עברו', passed, (id) => grade(e, id) + at(e, id)),
       line('🔁', SITTING.b + when(e, 'b'), b), line('🔁', SITTING.c + when(e, 'c'), c), line('❌', 'לא עברו', fail),
-      sat.length === people.length ? `📝 כולם נבחנו, ${WAIT(e)}` : line('📝', `נבחנו, ${WAIT(e)}`, sat), line('⏳', NONE(e), none),
+      sat.length === people.length && !e.who ? `📝 כולם נבחנו, ${WAIT(e)}` : line('📝', `נבחנו, ${WAIT(e)}`, sat), line('⏳', NONE(e), none),
     ]
     return [!one && `*${e.title}*`, ...lines].filter(Boolean).join('\n')
   })].join('\n\n')
 
-  const people = [...v.members].sort((a, b) => a.name.localeCompare(b.name, 'he')).map((p) => ({ ...p, ahead: leftFor(list, p.id, today), done: list.filter((e) => outcomeOf(e, e.marks?.[p.id]) === 'pass'), sat: waitsOf(list, p.id) }))
+  const people = [...v.members].sort((a, b) => a.name.localeCompare(b.name, 'he')).map((p) => ({ ...p, ahead: leftFor(list, p.id, today), done: doneOf(list, p.id), sat: waitsOf(list, p.id) }))
   const waits = (p: (typeof people)[number]) => p.ahead.map(({ e, how }) => `${e.title}\u00a0– ${leftWord(e, how)}${when(e, how)}`).join(', ')
   if (left) return [head, people.filter((p) => p.ahead.length).map((p) => `*${p.name}*: ${waits(p)}`).join('\n') || `✅ ${allDone(v, list)}`].join('\n\n')
   // Whoever has nothing left is said in one line with the others, unless there are grades to say.

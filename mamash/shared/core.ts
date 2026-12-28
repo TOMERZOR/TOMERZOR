@@ -31,9 +31,10 @@ export type Sitting = 'a' | 'b' | 'c'
 export type Score = number | true | null | 'sat'
 /** What was written for one person in an exam, by its times. */
 export type Mark = { [when in Sitting]?: Score }
-/** `pass`: the grade from which it is passed. Without it nobody gets a grade, only עבר or לא. `date`, `second` and `third`: when each time is. `skill`: it is a practical certification, which is done or not yet. */
+/** `pass`: the grade from which it is passed. Without it nobody gets a grade, only עבר or לא. `date`, `second` and `third`: when each time is. `skill`: it is a practical certification, which is done or not yet. `who`: whose it is, when it is not for the whole team. What was written of someone who was taken off it stays, unseen, and is there again with them. */
 export type Exam = {
   skill?: true
+  who?: Id[]
   id: Id; title: string; naat: NaatKey | null; date: string | null; second: string | null; third: string | null; pass: number | null; by: Id; at: number
   /** What is written, and what of it each of them was told, and when. Until it is given out it is only for whoever runs the exam. */
   marks: Record<Id, Mark>; given: Record<Id, Told>
@@ -298,6 +299,8 @@ const left = (s: State, t: Task) => doers(s, t).filter((id) => !t.each![id])
 // ---------- Exams ----------
 
 export const runsExam = (s: Reads, id: Id, e: { naat: NaatKey | null }) => (e.naat ? runsNaat(s, id, e.naat) : isManager(s, id))
+/** Whether they have to do it. */
+export const takes = (e: Pick<Exam, 'who'>, id: Id) => !e.who || e.who.includes(id)
 export const SITTINGS: Sitting[] = ['a', 'b', 'c']
 /** The last time they were examined: it is the one that counts. */
 export const lastOf = (m: Mark | undefined) => SITTINGS.findLast((x) => m?.[x] !== undefined)
@@ -331,7 +334,7 @@ export const resultsOf = (m: Mark | undefined): Mark => Object.fromEntries(SITTI
 /** What someone was told, and that they have been to the next one since: otherwise it would still say that they need it. */
 const withSat = (told: Told, m: Mark | undefined): Told => { const at = lastOf(m); return at && m![at] === 'sat' ? { ...told, [at]: 'sat' } : told }
 /** Who has something written that they were not told yet. */
-export const untold = (e: Pick<SeenExam, 'marks' | 'given'>) => Object.entries(e.marks ?? {}).filter(([id, m]) => { const g = e.given?.[id], now = resultsOf(m); return SITTINGS.some((x) => g?.[x] !== now[x]) }).map(([id]) => id)
+export const untold = (e: Pick<SeenExam, 'marks' | 'given' | 'who'>) => Object.entries(e.marks ?? {}).filter(([id, m]) => { const g = e.given?.[id], now = resultsOf(m); return takes(e, id) && SITTINGS.some((x) => g?.[x] !== now[x]) }).map(([id]) => id)
 /** Many at once. `sat`: that they have been to it, for whoever has nothing written. Otherwise that they have passed, and then also whoever waits for the result. */
 export function restOf(e: Pick<Exam, 'pass' | 'skill'>, marks: Record<Id, Mark>, ids: Id[], sat: boolean): Record<Id, Mark> {
   const those = ids.filter((id) => !marks[id] || (!sat && outcomeOf(e, marks[id]) === 'sat'))
@@ -545,7 +548,8 @@ export function view(saved: State, me: Id, now: number): View {
     ...(wide && { under: Object.entries(names).map(([team, name]) => ({ team, ...(name && { name }) })).sort((a, b) => a.team.localeCompare(b.team)) }),
     tasks: s.tasks.map((t) => taskSeen(s, t, me)),
     memos: memos.filter((m) => m.by === me && isKept(m, now)).map(({ rang: _, ...m }) => m),
-    exams: s.exams.map(({ marks, given, ...e }) => ({ ...e, ...(given[me] && { mine: withSat(given[me], marks[me]) }), ...(runsExam(s, me, e) && { marks, given }) })),
+    // (An exam that is not theirs is not there for them, unless they run it. For whom else it is, only whoever runs it is told.)
+    exams: s.exams.filter((e) => takes(e, me) || runsExam(s, me, e)).map(({ marks, given, who, ...e }) => ({ ...e, ...(given[me] && takes({ who }, me) && { mine: withSat(given[me], marks[me]) }), ...(runsExam(s, me, e) && { marks, given, ...(who && { who }) }) })),
     members: s.members.map(({ prefs, at: _, ...m }) => (m.id === me ? { ...m, prefs } : m)),
     posts: see(s.posts, null),
     spaces: Object.fromEntries(titlesOf(s).map((n) => [n.key, { trackers: s.spaces[n.key]!.trackers, posts: see(s.spaces[n.key]!.posts, n.key) }])),
@@ -661,6 +665,9 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
     const naat = a.naat ? (teamTitles(s).find((n) => n.key === a.naat)?.key ?? no('הנע״ת לא קיים', 404)) : null
     return { title: text(a.title, 60, a.skill ? 'שם להסמכה' : 'שם למבחן'), naat, date: a.date ? date(a.date) : null, pass, ...(a.skill ? { skill: true as const } : {}) }
   }
+  /** Whose it is, or undefined for the whole team. */
+  const takers = () => { const who = chosen(); return who.length ? who : undefined }
+  const newExam = (e: Exam, to: Id[]) => { if (e.date && e.date >= today && to.length) out.push.push({ to, kind: 'tasks', title: e.skill ? 'הסמכה מעשית' : 'מבחן חדש', body: `${e.title} · ${dayText(e.date, 'ב־')}`, go: 'exams', tag: `exam-${e.id}` }) }
   /** Each thing is followed in one place. */
   const once = (e: Pick<Exam, 'title' | 'skill'>, id?: Id) => {
     const same = sameExam(s.exams, e, id)
@@ -845,12 +852,12 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
     // ----- exams -----
     case 'exam.add': {
       full(s.exams, 'exams')
-      const e: Exam = { id: ctx.id(), ...examFields(), second: null, third: null, by: me, at: ctx.now, marks: {}, given: {} }
+      const who = takers(), e: Exam = { id: ctx.id(), ...examFields(), ...(who && { who }), second: null, third: null, by: me, at: ctx.now, marks: {}, given: {} }
       if (!runsExam(s, me, e)) denied()
       once(e)
       s.exams.push(e); out.id = e.id
       // One that is still ahead is news. One that has been is only being written down.
-      if (e.date && e.date >= today) out.push.push({ to: everyone(), kind: 'tasks', title: e.skill ? 'הסמכה מעשית' : 'מבחן חדש', body: `${e.title} · ${dayText(e.date, 'ב־')}`, go: 'exams', tag: `exam-${e.id}` })
+      newExam(e, everyone().filter((id) => takes(e, id)))
       break
     }
     case 'exam.update': {
@@ -861,14 +868,17 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       if (next.title !== e.title || !next.skill !== !e.skill) once(next, e.id)
       // (An older app knows of no third.)
       const second = a.second ? date(a.second) : null, third = a.third === undefined ? e.third : a.third ? date(a.third) : null
+      // (Nor that it may be only for some.)
+      const who = a.who === undefined ? e.who : takers(), added = everyone().filter((id) => takes({ who }, id) && !takes(e, id))
       // Only those who know that they need it hear when it is. (Which it is, a locked phone does not say.)
       for (const [day, was, need] of [[second, e.second, 'b'], [third, e.third, 'c']] as const) {
         if (!day || day === was || day < today) continue
-        const to = Object.keys(e.given).filter((id) => id !== me && outcomeOf(next, e.given[id]) === need)
+        const to = Object.keys(e.given).filter((id) => id !== me && takes({ who }, id) && outcomeOf(next, e.given[id]) === need)
         if (to.length) out.push.push({ to, kind: 'always', title: next.skill ? 'נקבע מועד להסמכה' : 'נקבע מועד למבחן', body: `${next.title} · ${dayText(day, 'ב־')}`, go: 'exams', tag: `exam-${e.id}` })
       }
-      delete e.skill
-      Object.assign(e, next, { second, third })
+      delete e.skill; delete e.who
+      Object.assign(e, next, { second, third, ...(who && { who }) })
+      newExam(e, added)
       // (To have been to what is practical is to have done it.)
       if (e.skill) for (const m of Object.values(e.marks)) for (const x of SITTINGS) if (m[x] === 'sat') m[x] = 1
       for (const id of Object.keys(e.marks)) if (untold({ marks: { [id]: e.marks[id]! }, given: e.given }).length) open(e, id)
@@ -890,13 +900,14 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       }
       // Nothing written is nothing told: a grade that went to the wrong person goes from their screen at once.
       if (!Object.keys(resultsOf(mark)).length) delete e.given[who]
-      if (gradeOf(mark) === undefined) delete e.marks[who]; else { e.marks[who] = mark; open(e, who) }
+      // (An older app shows the whole team: whoever has something written there is one of those whose it is.)
+      if (gradeOf(mark) === undefined) delete e.marks[who]; else { e.marks[who] = mark; if (!takes(e, who)) e.who!.push(who); open(e, who) }
       out.tell = [...new Set([me, who, ...(e.naat ? [s.naats[e.naat]] : []), ...managers(s)])].filter((id): id is Id => !!id)
       break
     }
     case 'exam.rest': {
       // Most have passed, or have been to it, and only the others are worth writing one by one. `ids`: who was on the screen when it was said.
-      const e = exam(a.id), next = restOf(e, e.marks, Array.isArray(a.ids) ? [...new Set(a.ids)].filter((id): id is Id => s.members.some((m) => m.id === id)) : [], a.value === 'sat')
+      const e = exam(a.id), next = restOf(e, e.marks, Array.isArray(a.ids) ? [...new Set(a.ids)].filter((id): id is Id => s.members.some((m) => m.id === id) && takes(e, id as Id)) : [], a.value === 'sat')
       if (!Object.keys(next).length) no('כבר נרשמה תוצאה לכולם')
       Object.assign(e.marks, next)
       for (const id of Object.keys(next)) open(e, id)
@@ -1016,7 +1027,7 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       // A task that was only theirs goes back to the ממ״ש instead of opening to everyone.
       for (const t of s.tasks) if (t.who.includes(m.id)) { t.who = t.who.filter((id) => id !== m.id); if (!t.who.length) { t.who = [s.mamash.id]; delete t.each } }
       for (const t of s.tasks) if (t.each) delete t.each[m.id]
-      for (const e of s.exams) { delete e.marks[m.id]; delete e.given[m.id] }
+      for (const e of s.exams) { delete e.marks[m.id]; delete e.given[m.id]; if (e.who) e.who = e.who.filter((id) => id !== m.id) }
       s.memos = s.memos.filter((x) => x.by !== m.id)
       for (const d of Object.values(s.medic)) d.who = d.who.filter((id) => id !== m.id)
       for (const n of teamTitles(s)) for (const t of s.spaces[n.key]!.trackers) for (const v of Object.values(t.values)) delete v[m.id]

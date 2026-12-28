@@ -152,6 +152,11 @@ assert.deepEqual((await other(admin)).marks, { [bId]: { a: 40, b: 'sat' }, [me]:
 for (const v of [4, 5]) { assert.deepEqual((await other(admin, v)).marks, { [bId]: { a: 40 } }); assert.ok(!JSON.stringify([await now(admin, v), await now(b, v)]).includes('sat"')) }
 assert.equal((await other(b, 5)).mine.a, 40)
 await act(admin, 'exam.delete', { id: next })
+// only for some of the team: the others do not have it at all, whatever their app
+const { id: some } = await act(admin, 'exam.add', { title: 'מבחן לחלק', pass: 70, who: [me] }), has = async (token, v) => (await now(token, v)).some((e) => e.id === some)
+for (const v of [2, 4, 5, 6]) assert.deepEqual([await has(admin, v), await has(b, v)], [true, false], v)
+assert.equal((await act(admin, 'exam.update', { id: some, title: 'מבחן לחלק', pass: 70, who: [bId] })).status, 200); assert.ok(await has(b)); assert.ok(!JSON.stringify(await now(b)).includes('"who"'))
+await act(admin, 'exam.delete', { id: some })
 await act(admin, 'exam.delete', { id: skill })
 await act(admin, 'exam.delete', { id: exam })
 assert.deepEqual(await exams(b), [])

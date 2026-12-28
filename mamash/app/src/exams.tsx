@@ -6,15 +6,15 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { GlassTabs } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { clock, gradeOf, howIs, isLeft, isManager, lastOf, naatName, outcomeOf, resultsOf, runsExam, runsNaat, SITTING, SITTINGS, teamTitles, untold, type Id, type Mark, type NaatKey, type Outcome, type Score, type SeenExam, type Sitting, type View } from '../../shared/core.ts'
-import { allDone, examSums, examText, hasGrades, leftFor, leftWord, NONE, WAIT, waitsOf } from './exam-text'
+import { clock, gradeOf, howIs, isLeft, isManager, lastOf, naatName, outcomeOf, resultsOf, runsExam, runsNaat, SITTING, SITTINGS, takes, teamTitles, untold, type Id, type Mark, type NaatKey, type Outcome, type Score, type SeenExam, type Sitting, type View } from '../../shared/core.ts'
+import { allDone, doneOf, examSums, examText, hasGrades, leftFor, leftWord, NONE, takersOf, WAIT, waitsOf } from './exam-text'
 import { examFile, handOver } from './excel'
 import { ring, Swap, Tick, useTurned } from './motion'
 import { toldKey, useNews } from './news'
 import { whatsapp } from './people'
 import { Fold, Rows } from './settle'
 import { useClock, useTeam } from './team'
-import { Arrow, Avatar, Chip, dayName, Do, Group, Icon, Input, Level, Select, Sheet, Toggle, useColour, useConfirm, useFound } from './ui'
+import { Arrow, Avatar, Chip, dayName, Do, Group, Icon, Input, Level, PeoplePicker, Select, Sheet, Toggle, useColour, useConfirm, useFound } from './ui'
 
 /** The newest first. One without a day stands by the day it was written. */
 const dayOf = (e: SeenExam) => e.date ?? clock(e.at).date
@@ -95,7 +95,8 @@ function Row({ e, inNaat, isNew }: { e: SeenExam; inNaat: boolean; isNew: boolea
   // (Everyone's places to write in are made only once they are asked for.)
   const [open, setOpen] = useState<boolean | null>(null)
   const runs = runsExam(v, v.me, e) && !!e.marks, mine = outcomeOf(e, e.mine)
-  const about = [!inNaat && e.naat && naatName(v, e.naat), e.date && dayName(e.date, today)].filter(Boolean).join(' · ')
+  const few = runs && e.who ? takersOf(v, e) : null
+  const about = [!inNaat && e.naat && naatName(v, e.naat), e.date && dayName(e.date, today), few && (few.length && few.length < 3 ? few.map((p) => p.name).join(', ') : `${few.length} מהצוות`)].filter(Boolean).join(' · ')
   const { none, people, sums } = examSums(v, e), day = 'font-semibold text-ink'
   const inside = (
     <>
@@ -187,7 +188,8 @@ function Done({ e, p, m }: { e: SeenExam; p: { id: Id; name: string }; m: Mark |
 /** Who still has what ahead of them. */
 function Names({ list, only }: { list: SeenExam[]; only: Id[] | null }) {
   const { v } = useTeam()
-  const shown = v.members.filter((p) => !only || only.includes(p.id)).sort((a, b) => a.name.localeCompare(b.name, 'he'))
+  // (Whoever has nothing at all to do of these has nothing to show.)
+  const shown = v.members.filter((p) => (only ? only.includes(p.id) : list.some((e) => takes(e, p.id)))).sort((a, b) => a.name.localeCompare(b.name, 'he'))
   return (
     <>
       <Rows className="panel overflow-hidden">
@@ -201,7 +203,7 @@ function Names({ list, only }: { list: SeenExam[]; only: Id[] | null }) {
 function Person({ p, list }: { p: { id: Id; name: string }; list: SeenExam[] }) {
   const { date: today } = useClock()
   const [open, setOpen] = useState<boolean | null>(null)
-  const left = leftFor(list, p.id, today), done = list.filter((e) => outcomeOf(e, e.marks?.[p.id]) === 'pass').length, waits = waitsOf(list, p.id), all = done + waits.length + left.length
+  const left = leftFor(list, p.id, today), done = doneOf(list, p.id).length, waits = waitsOf(list, p.id), all = done + waits.length + left.length
   const words = [...left.map(({ e, how }) => `${e.title}: ${leftWord(e, how)}`), ...waits.map((e) => `${e.title}: ${howIs(e, 'sat')}`)]
   return (
     <li data-row={p.id} className="border-t border-line first:border-t-0">
@@ -214,7 +216,7 @@ function Person({ p, list }: { p: { id: Id; name: string }; list: SeenExam[] }) 
         {all > 0 && <span className="shrink-0 text-[14px] text-soft tabular-nums"><Swap>{`${done} מתוך ${all}`}</Swap></span>}
         <span className="text-soft"><Arrow open={!!open} /></span>
       </button>
-      <Fold open={!!open}>{open !== null && <Rows className="px-4 pb-2">{list.map((e) => <Thing key={e.id} e={e} p={p} />)}</Rows>}</Fold>
+      <Fold open={!!open}>{open !== null && <Rows className="px-4 pb-2">{list.filter((e) => takes(e, p.id)).map((e) => <Thing key={e.id} e={e} p={p} />)}</Rows>}</Fold>
     </li>
   )
 }
@@ -449,6 +451,9 @@ type Kind = 'grade' | 'pass' | 'skill'
 const kindOf = (e?: SeenExam): Kind => (!e ? 'grade' : e.skill ? 'skill' : e.pass === null ? 'pass' : 'grade')
 /** What an exam is, for the forms that make one. `exam`: what it was. */
 export function ExamFields({ exam }: { exam?: SeenExam }) {
+  const { v } = useTeam()
+  const [who, setWho] = useState(exam?.who ?? [])
+  const off = exam && who.length ? takersOf(v, exam).filter((p) => exam.marks?.[p.id] && !who.includes(p.id)) : []
   const [kind, setKind] = useState(() => kindOf(exam)), graded = kind === 'grade', skill = kind === 'skill'
   // (What was written as a grade is not a yes or a no. But of what has none it can still be said what it is.)
   const marks = Object.values(exam?.marks ?? {}), begun = marks.length > 0, third = !!exam?.third || marks.some((m) => m.b !== undefined)
@@ -462,14 +467,19 @@ export function ExamFields({ exam }: { exam?: SeenExam }) {
         </Group></div>
       )}
       <Input label={skill ? 'שם ההסמכה' : 'שם המבחן או המטלה'} name="title" data-same="title" defaultValue={exam?.title} required maxLength={60} placeholder={skill ? 'למשל: הסמכת קשר' : 'למשל: מבחן בטיחות'} />
+      <div data-row="who">
+        <input type="hidden" name="who" value={who.join()} />
+        <PeoplePicker label="מי צריך לעשות" value={who} onChange={setWho} />
+        <Fold open={off.length > 0}><p className="pt-2 text-[14px] text-soft">מה שכבר נרשם ל{off.length === 1 ? off[0]!.name : `־${off.length} האנשים שירדו`} לא נמחק, ויחזור אם מסמנים שוב את השם.</p></Fold>
+      </div>
       {graded && <div data-row="pass"><Input label="ציון עובר" name="pass" inputMode="numeric" required defaultValue={exam?.pass ?? 70} maxLength={3} hint="מי שמתחת לציון הזה מסומן למועד ב׳." /></div>}
-      <Input label="תאריך" name="date" type="date" defaultValue={exam?.date ?? ''} hint={exam ? undefined : skill ? 'לא חובה. על הסמכה שעוד לפנינו כולם מקבלים התראה.' : 'לא חובה. על מבחן שעוד לפנינו כולם מקבלים התראה.'} />
+      <Input label="תאריך" name="date" type="date" defaultValue={exam?.date ?? ''} hint={exam ? undefined : `לא חובה. על ${skill ? 'הסמכה שעוד לפנינו' : 'מבחן שעוד לפנינו'} ${who.length ? 'רק מי שנבחר מקבל' : 'כולם מקבלים'} התראה.`} />
       {exam && <Input label="תאריך מועד ב׳" name="second" type="date" defaultValue={exam.second ?? ''} hint={third ? undefined : skill ? 'מי שצריך מועד ב׳ מקבל התראה עם התאריך.' : 'מי שקיבל ציון וצריך מועד ב׳ מקבל התראה עם התאריך.'} />}
       {exam && third && <Input label="תאריך מועד ג׳" name="third" type="date" defaultValue={exam.third ?? ''} hint="כל אחד מקבל התראה רק על המועד שהוא צריך." />}
     </Rows>
   )
 }
-export const examOf = (f: FormData) => ({ title: f.get('title'), date: f.get('date') || null, second: f.get('second') || null, ...(f.has('third') && { third: f.get('third') || null }), ...(f.get('kind') === 'skill' ? { skill: true, pass: null } : { pass: f.get('pass') || null }) })
+export const examOf = (f: FormData) => ({ title: f.get('title'), who: String(f.get('who') ?? '').split(',').filter(Boolean), date: f.get('date') || null, second: f.get('second') || null, ...(f.has('third') && { third: f.get('third') || null }), ...(f.get('kind') === 'skill' ? { skill: true, pass: null } : { pass: f.get('pass') || null }) })
 
 export function ExamForm({ open, onClose, exam, onSaved }: { open: boolean; onClose: () => void; exam?: SeenExam; onSaved?: (id?: Id) => void }) {
   const { v, manager, act, tryAct } = useTeam()

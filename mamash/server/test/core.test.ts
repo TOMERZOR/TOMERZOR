@@ -1280,3 +1280,41 @@ test('the message says who has been to it and waits', () => {
   s = run(s, a, 'exam.mark', { id, member: c, value: 90 }).state
   assert.match(list(), /✅ עברו \(1\): גימל\n📝 נבחנו, ממתינים לציון \(3\): /)
 })
+
+test('an exam that only some of the team have to do', () => {
+  const { s: start, a, b, c } = team(), more = run(start, a, 'member.add', { name: 'הא', phone: '0509999999' }), d = more.id, all = more.state.members.map((m) => m.id)
+  const fields = { title: 'מבחן 12', naat: null, date: '2027-01-10', pass: 70 }
+  const added = run(more.state, a, 'exam.add', { ...fields, who: [b, c, b] }); let s = added.state; const id = added.id
+  const e = () => s.exams[0]!, sees = (me: string) => view(s, me, NOW).exams!.length
+  assert.deepEqual([e().who, added.push.map((p) => p.to)], [[b, c], [[b, c]]])
+  // It is there for them and for whoever runs it, and only the latter knows whose else it is.
+  assert.deepEqual([sees(a), sees(b), sees(d), 'who' in view(s, b, NOW).exams![0]!, view(s, a, NOW).exams![0]!.who], [1, 1, 0, false, [b, c]])
+  fails(() => run(s, a, 'exam.add', { ...fields, title: 'מבחן 13', who: ['nobody'] }), 404)
+  // All the others at once are the others of those.
+  assert.deepEqual(Object.keys(run(s, a, 'exam.rest', { id, ids: all }).state.exams[0]!.marks).sort(), [b, c].sort())
+  s = run(s, a, 'exam.mark', { id, member: b, value: 90 }).state; s = run(s, a, 'exam.mark', { id, member: c, value: 50 }).state; s = run(s, a, 'exam.give', { id }).state
+  // An older app says nothing of whose it is, and it stays.
+  s = run(s, a, 'exam.update', { id, ...fields, second: null }).state; assert.deepEqual(e().who, [b, c])
+  // Whoever is added hears of it. What was written of whoever was taken off is not lost, but nobody sees it, and they hear of no מועד ב׳.
+  const moved = run(s, a, 'exam.update', { id, ...fields, second: '2027-01-20', who: [b, d] }); s = moved.state
+  assert.deepEqual([moved.push.map((p) => [p.title, p.to]), sees(c), sees(d), e().marks[c]], [[['מבחן חדש', [d]]], 0, 1, { a: 50 }])
+  s = run(s, a, 'exam.mark', { id, member: c, value: null }).state; s = run(s, a, 'exam.update', { id, ...fields, second: null, who: [b, d] }).state
+  assert.deepEqual([untold(e()), e().who], [[], [b, d]])
+  // An older app shows everyone: writing a result of someone makes it theirs.
+  s = run(s, a, 'exam.mark', { id, member: c, value: 71 }).state; assert.deepEqual([e().who, untold(e())], [[b, d, c], [c]])
+  // For the whole team again, and nobody is told twice.
+  const whole = run(s, a, 'exam.update', { id, ...fields, second: null, who: [] }); assert.ok(!('who' in whole.state.exams[0]!)); assert.ok(whole.push.every((p) => !p.to.some((x) => [b, c, d].includes(x))))
+  // The last of them leaving does not make it everyone's.
+  s = run(s, a, 'exam.update', { id, ...fields, second: null, who: [d] }).state; s = run(s, a, 'member.remove', { id: d }).state
+  assert.deepEqual([e().who, sees(b)], [[], 0])
+})
+
+test('the message of an exam for some names them, and is not for the others', () => {
+  const t = team(), { a, b, c } = t
+  let { id, state: s } = run(t.s, a, 'exam.add', { title: 'מבחן 12', naat: null, date: '2026-12-25', pass: 70, who: [b, c] })
+  const list = (o = {}) => { const v = view(s, a, NOW); return examText(v, v.exams!, { today: '2026-12-20', ...o }).replaceAll('\u00a0', ' ') }
+  assert.match(list(), /📅 ב־25\.12\n👥 צריכים לעשות \(2\): בית, גימל$/)
+  s = run(s, a, 'exam.rest', { id, ids: [b, c], value: 'sat' }).state; assert.match(list(), /📝 נבחנו, ממתינים לציון \(2\): בית, גימל$/)
+  s = run(s, a, 'exam.rest', { id, ids: [b, c] }).state; assert.match(list(), /✅ עברו \(2\): בית, גימל$/)
+  assert.match(list({ names: true }), /\*השלימו הכול \(2\)\*\n✅ בית, גימל$/)
+})

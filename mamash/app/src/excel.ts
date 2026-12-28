@@ -2,7 +2,7 @@
 // written here by hand: such a file is a few short texts in a zip, and a library for it would weigh more than the whole app.
 // What can be worked out is a formula, with its result beside it for whatever shows the file without counting (a phone does).
 
-import { howIs, isTime, naatName, OUTCOME, outcomeOf, showSeconds, SITTING, SITTINGS, toSeconds, weekOf, type Metric, type NaatKey, type SeenExam, type Tracker, type View } from '../../shared/core.ts'
+import { howIs, isTime, naatName, OUTCOME, outcomeOf, showSeconds, SITTING, SITTINGS, takes, toSeconds, weekOf, type Metric, type NaatKey, type SeenExam, type Tracker, type View } from '../../shared/core.ts'
 import { NUMBER } from './which'
 
 /**
@@ -163,7 +163,7 @@ export function tableFile(t: Tracker, naat: NaatKey, v: View, today: string, ope
 /** The grades of an exam, or who has done what is practical: who passed, who needs מועד ב׳ or ג׳, and who has not been to it yet. There is a column for מועד ג׳ only once someone needs it. */
 export function examFile(e: SeenExam, v: View, today: string) {
   const { colour, deep, date, look, cell, line, top, foot, heading, sum, page, pack } = book(v, today)
-  const all = inRows(v).map((p) => ({ name: p.name, m: e.marks?.[p.id], how: outcomeOf(e, e.marks?.[p.id]) })), last = TOP + all.length - 1, first = firstWidth(v)
+  const all = inRows(v).filter((p) => takes(e, p.id)).map((p) => ({ name: p.name, m: e.marks?.[p.id], how: outcomeOf(e, e.marks?.[p.id]) })), last = TOP + all.length - 1, first = firstWidth(v)
   const times = e.pass === null ? [] : SITTINGS.filter((x) => x !== 'c' || all.some(({ m, how }) => m?.c !== undefined || how === 'c')), state = times.length + 1
   const heads = ['שם', ...times.map((x) => (x === 'a' ? 'ציון' : SITTING[x])), 'מצב'], width = heads.length, sizes: [number, number, number][] = [[1, 1, first], ...times.map((_, i): [number, number, number] => [i + 2, i + 2, 12]), [width, width, 16]], room = first + times.length * 12 + 16
   const written = (day: string) => day.split('-').reverse().join('.')

@@ -139,6 +139,24 @@ test('medic list: names only for the ממ״ש, not in the notification, gone the
   fails(() => run(s, b, 'medic.join', { date: '2026-12-22' }), 400)
 })
 
+test('medic list: the ממ״ש writes whoever asked, also a name that is not in the app', () => {
+  const { s: start, admin, a, b, c } = team()
+  const day = '2026-12-23', one = run(start, a, 'member.add', { names: ['דנה'] }), d = one.id!
+  let r = run(one.state, b, 'medic.join', { date: day })
+  r = run(r.state, a, 'medic.set', { date: day, add: [c, d, c], remove: [] })
+  assert.deepEqual(r.push, [], 'nobody is told, and no name leaves the app')
+  assert.deepEqual(view(r.state, a, NOW).medic[day], { count: 3, mine: false, who: [b, c, d] }, 'whoever signed up by themselves stays')
+  assert.deepEqual(view(r.state, c, NOW).medic[day], { count: 3, mine: true }, 'they see that they are signed up, and no names')
+  assert.deepEqual(run(r.state, a, 'medic.set', { date: day, add: [], remove: [b] }).state.medic[day]!.who, [c, d])
+  assert.deepEqual(run(r.state, c, 'medic.leave', { date: day }).state.medic[day]!.who, [b, d])
+  for (const who of [admin, b]) fails(() => run(r.state, who, 'medic.set', { date: day, add: [c], remove: [] }), 403)
+  fails(() => run(r.state, a, 'medic.set', { date: '2026-12-22', add: [c], remove: [] }), 400)
+  fails(() => run(r.state, a, 'medic.set', { date: day, add: ['nobody'], remove: [] }), 404)
+  // The name signs up to the app by themselves, and is still on the list once they are one.
+  const now = run(r.state, a, 'member.add', { name: 'דנה כהן', phone: '0500000077' })
+  assert.deepEqual(run(now.state, a, 'member.merge', { id: d, into: now.id! }).state.medic[day]!.who, [b, c, now.id!])
+})
+
 test('tasks: who hears, who ticks, who edits', () => {
   const { s, a, b, c, admin } = team()
   const base = { title: 'לספור ציוד', area: 'logistics', who: [b], due: '2026-12-23' }

@@ -99,6 +99,12 @@ export function guess(v: View, type: string, a: Record<string, any>): Guess | nu
       return { ...v, medic: { ...v.medic, [a.date]: { count: day.count - Number(day.mine) + Number(mine), mine, ...(isMamash(v, v.me) && { who: mine ? [...others, v.me] : others }) } } }
     }
 
+    case 'medic.set': return (v) => {
+      const day = v.medic[a.date] ?? { count: 0, mine: false }
+      const who = [...new Set([...(day.who ?? []).filter((id) => !a.remove.includes(id)), ...a.add as Id[]])]
+      return { ...v, medic: { ...v.medic, [a.date]: { count: who.length, mine: who.includes(v.me), who } } }
+    }
+
     case 'event.delete': return (v) => ({ ...v, events: v.events.filter((e) => e.id !== a.id) })
     case 'event.clear': return (v) => ({ ...v, events: v.events.filter((e) => a.date && e.date !== a.date), notes: Object.fromEntries(Object.entries(v.notes ?? {}).filter(([day]) => a.date && day !== a.date)) })
     case 'event.shift': {

@@ -1012,10 +1012,20 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
     }
 
     // ----- medic parade -----
+    case 'medic.set':
     case 'medic.join':
     case 'medic.leave': {
       const day = date(a.date)
       if (day < today || day > addDays(today, 7)) no('אפשר להירשם מהיום ועד שבוע קדימה')
+      if (a.type === 'medic.set') {
+        // Whoever told the ממ״ש, or is not in the app. Only the ממ״ש sees the names, so nobody else writes them. Only what
+        // changed is sent: whoever signed up meanwhile stays.
+        if (!isMamash(s, me)) denied()
+        const these = (x: unknown) => (Array.isArray(x) ? x.map((id) => member(id).id) : []), off = these(a.remove), on = these(a.add)
+        const m = (s.medic[day] ??= { who: [] })
+        m.who = [...new Set([...m.who.filter((id) => !off.includes(id)), ...on])]
+        break
+      }
       const m = (s.medic[day] ??= { who: [] })
       const had = m.who.includes(me)
       m.who = m.who.filter((id) => id !== me)
@@ -1068,6 +1078,7 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       }
       for (const e of s.exams) { if (e.who) e.who = swap(e.who); if (e.marks[m.id]) delete e.given[was.id]; move(e.marks); move(e.given) }
       for (const t of s.tasks) { t.who = swap(t.who); move(t.each) }
+      for (const d of Object.values(s.medic)) d.who = swap(d.who)
       for (const n of teamTitles(s)) for (const t of s.spaces[n.key]!.trackers) for (const v of Object.values(t.values)) move(v, (old, own) => ({ ...old, ...own }))
       for (const p of lists(s).flat()) { move(p.got); move(p.all) }
       m.since = cameIn(m)

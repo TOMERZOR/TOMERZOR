@@ -183,6 +183,14 @@ await act(admin, 'task.delete', { id: form })
 // medic privacy through the real API
 await act(b, 'medic.join', { date: today })
 assert.deepEqual((await call('/state', { token: admin })).view.medic[today].who, [bId])
+// (The ממ״ש writes whoever told them, also a name that is not in the app. Nobody else may.)
+const onlyName = (await act(admin, 'member.add', { names: ['רק שם'] })).id
+assert.equal((await act(b, 'medic.set', { date: today, add: [onlyName], remove: [] })).status, 403)
+await act(admin, 'medic.set', { date: today, add: [onlyName], remove: [] })
+assert.deepEqual((await call('/state', { token: admin })).view.medic[today].who, [bId, onlyName])
+assert.deepEqual((await call('/state', { token: b })).view.medic[today], { count: 2, mine: true })
+await act(admin, 'member.remove', { id: onlyName })
+assert.deepEqual((await call('/state', { token: admin })).view.medic[today].who, [bId])
 await act(admin, 'mamash.give', { id: bId })
 assert.equal((await call('/state', { token: admin })).view.medic[today].who, undefined)
 

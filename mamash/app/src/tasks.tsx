@@ -339,6 +339,7 @@ function Medic() {
     setJust(null)
   }
   const cancel = day.mine && !told
+  const [choosing, setChoosing] = useState(false)
   return (
     <section data-row="medic" aria-label="מסדר חובש" className="panel p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -362,6 +363,30 @@ function Medic() {
           </Rows>
         </Fold>
       )}
+      {mamash && (
+        <>
+          <button type="button" onClick={() => setChoosing(true)} className="press mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-tint px-4 text-[16px] font-semibold text-leaf"><Icon icon={Add01Icon} /><Swap>{day.count ? 'הוספה או הסרה' : 'הוספת מי שביקש'}</Swap></button>
+          <Asked open={choosing} onClose={() => setChoosing(false)} date={date} />
+        </>
+      )}
     </section>
+  )
+}
+/** The ממ״ש writes down whoever asked them, also somebody who is not in the app. */
+function Asked({ open, onClose, date }: { open: boolean; onClose: () => void; date: string }) {
+  const { v, act } = useTeam()
+  const { date: today } = useClock()
+  // (Only what was pressed here: whoever signs up while this is open is marked too, and stays.)
+  const [pressed, setPressed] = useState<Record<Id, boolean>>({}), [was, setWas] = useState(open)
+  if (was !== open) { setWas(open); if (open) setPressed({}) }
+  const signed = v.medic[date]?.who ?? [], on = (id: Id) => pressed[id] ?? signed.includes(id)
+  const add = v.members.filter((m) => on(m.id) && !signed.includes(m.id)).map((m) => m.id), remove = signed.filter((id) => !on(id))
+  return (
+    <Sheet open={open} onClose={onClose} title={`מי ביקש מסדר חובש ${date === today ? 'היום' : 'מחר'}?`} description="מסמנים את מי שביקש. מי שהסימון שלו מבוטל יורד מהרשימה."
+      save={async () => { if (add.length || remove.length) await act('medic.set', { date, add, remove }) }}>
+      <div className="flex flex-wrap gap-2">
+        {[...v.members].sort((a, b) => a.name.localeCompare(b.name, 'he')).map((m) => <Chip key={m.id} on={on(m.id)} onClick={() => setPressed({ ...pressed, [m.id]: !on(m.id) })}>{m.name}</Chip>)}
+      </div>
+    </Sheet>
   )
 }

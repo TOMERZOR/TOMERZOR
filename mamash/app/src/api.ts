@@ -38,7 +38,7 @@ async function call(path: string, token?: string, body?: object) {
   let res: Response
   try {
     // (Which app this is: an older one is not shown what it has never heard of.)
-    res = await fetch(`${API}${path}?v=5`, {
+    res = await fetch(`${API}${path}?v=6`, {
       method: body ? 'POST' : 'GET',
       headers: { ...(body && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) },
       body: body && JSON.stringify(body),

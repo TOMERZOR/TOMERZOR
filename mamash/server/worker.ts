@@ -14,7 +14,7 @@
 //   POST /join/info   { key } -> { free, own, team }   the נע״תים still free, for someone holding the team's sign-up link
 //   POST /join        { key, name, phone, naat } -> { token }   signs up
 //   GET  /ws          WebSocket; the first message is { token }, then { t: 'changed' } on every change
-//  with Authorization: Bearer <token>, and ?v=<how much the app knows of>: 2 titles other than the first seven, 3 reports between them, 4 a third time for an exam:
+//  with Authorization: Bearer <token>, and ?v=<how much the app knows of>: 2 titles other than the first seven, 3 reports between them, 4 a third time for an exam, 5 what is practical, 6 whoever waits for a result:
 //   GET  /state       what this person may see; for the ממ״ש also who has no notifications on
 //   POST /act         { type, ... } -> { view, id }       see shared/core.ts
 //   POST /link        { id } -> { token }         a new personal link for someone (ממ״ש, administrator)
@@ -25,7 +25,7 @@
 //   POST /pair/new    -> { code }
 //   GET  /push/key    POST /push/on { subscription }    POST /push/off { endpoint }    POST /push/test
 
-import { act, AppError, clock, create, dayWas, forgetPast, freeNaats, gradeOf, hasPassing, isLead, isManager, isWide, join, managers, NAATS, nextStep, phone, runSteps, schedulePush, SITTINGS, upgrade, view, waiting, wants, type Action, type DayWas, type Errand, type Mark, type Push, type Report, type SeenExam, type State, type Told, type View } from '../shared/core.ts'
+import { act, AppError, clock, create, dayWas, forgetPast, freeNaats, gradeOf, hasPassing, isLead, isManager, isWide, join, managers, NAATS, nextStep, phone, resultsOf, runSteps, schedulePush, SITTINGS, upgrade, view, waiting, wants, type Action, type DayWas, type Errand, type Mark, type Push, type Report, type SeenExam, type State, type Told, type View } from '../shared/core.ts'
 import { candidates, forTeam, hear, holding, newCourse, reportOf, runErrand, take, TEAMS, upgradeCourse, type Candidate, type Course as Shared } from '../shared/course.ts'
 import { encryptPayload, vapidHeader, newVapidKeys, cleanSubscription, type Subscription, type VapidKeys } from './push.ts'
 
@@ -101,6 +101,7 @@ export class Team {
     const v = view(this.state!, me, now)
     if (app < 2) v.tasks = v.tasks.filter((t) => !t.naat || NAATS.some((n) => n.key === t.naat))
     if (app < 3) for (const [key, space] of Object.entries(v.spaces)) if (isWide(key)) space.posts = space.posts.filter((p) => p.ask !== 'report')
+    if (app < 6) v.exams = v.exams?.map(noneSat)
     if (app < 5) v.exams = v.exams?.filter((e) => !e.skill).map(allKnown)
     if (app < 4) v.exams = v.exams?.map(twoSittings)
     if (!isManager(this.state!, me)) return v
@@ -429,6 +430,12 @@ export class Team {
     })))
     return sent
   }
+}
+
+/** An exam for an app that knows only results: whoever waits for one has nothing written for that time. */
+function noneSat({ mine, marks, given, ...e }: SeenExam): SeenExam {
+  const all = Object.fromEntries(Object.entries(marks ?? {}).map(([id, m]) => [id, resultsOf(m)] as const).filter(([, m]) => Object.keys(m).length))
+  return { ...e, ...(mine && { mine: { ...resultsOf(mine), at: mine.at, by: mine.by } }), ...(marks && { marks: all }), ...(given && { given }) }
 }
 
 /** An exam for an app that knows only grades, and not who passed without one. */

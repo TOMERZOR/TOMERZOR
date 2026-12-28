@@ -337,6 +337,6 @@ function Cell({ kind, value, editable, label, save }: { kind: Tracker['kind'] | 
         const below = (row.nextElementSibling as HTMLTableRowElement | null)?.cells[cell.cellIndex]?.querySelector('input')
         if (below) below.focus(); else e.currentTarget.blur()
       }}
-      className="h-11 w-full min-w-12 rounded-xl bg-current/5 text-center outline-none placeholder:text-transparent focus:placeholder:text-soft/60 focus:bg-panel focus:outline-2 focus:outline-green" />
+      className="h-11 w-full min-w-12 rounded-xl bg-current/5 text-center outline-none placeholder:text-transparent focus:placeholder:text-soft/60 focus:bg-panel focus:outline-2 focus:outline-solid focus:outline-green" />
   )
 }

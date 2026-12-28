@@ -171,15 +171,16 @@ export function examFile(e: SeenExam, v: View, today: string) {
   const digits = all.some(({ m }) => times.some((x) => Number(m?.[x] ?? 0) % 1)) ? '0.0' : '0', known = (x: unknown) => typeof x === 'number'
   /** The last time that has something written says how it stands. (What is written there without a grade is a word: N of it is 0, unless it says that they passed.) */
   const word = all.some(({ m }) => times.some((x) => m?.[x] === true))
-  const formula = (r: number) => times.reduce((rest, x, i) => { const at = `${letter(i + 1)}${r}`; return `IF(${at}<>"",IF(${word ? `OR(${at}="${OUTCOME.pass}",N(${at})>=${e.pass})` : `N(${at})>=${e.pass}`},"${OUTCOME.pass}","${OUTCOME[x === 'a' ? 'b' : x === 'b' ? 'c' : 'fail']}"),${rest})` }, `"${howIs(e, null)}"`)
+  const waits = all.some(({ m }) => times.some((x) => m?.[x] === 'sat'))
+  const formula = (r: number) => times.reduce((rest, x, i) => { const at = `${letter(i + 1)}${r}`; return `${waits ? `IF(${at}="נבחן","${OUTCOME.sat}",` : ''}IF(${at}<>"",IF(${word ? `OR(${at}="${OUTCOME.pass}",N(${at})>=${e.pass})` : `N(${at})>=${e.pass}`},"${OUTCOME.pass}","${OUTCOME[x === 'a' ? 'b' : x === 'b' ? 'c' : 'fail']}"),${rest})${waits ? ')' : ''}` }, `"${howIs(e, null)}"`)
   const rows = [
     ...top(e.title, about, width, room),
     line(3, 26, heads.map((text, c) => cell(c, 3, look({ ...heading, side: c ? 'center' : 'right' }), text))),
     ...all.map(({ name, m, how }, i) => {
-      const r = TOP + i, base = { fill: i % 2 ? pale(colour, 0.045) : undefined, under: LINE }, style = look({ ...base, bold: how !== null && how !== 'pass', ink: how === 'pass' ? deep : how ? INK : SOFT }), word = howIs(e, how)
+      const r = TOP + i, base = { fill: i % 2 ? pale(colour, 0.045) : undefined, under: LINE }, style = look({ ...base, bold: how !== null && how !== 'pass' && how !== 'sat', ink: how === 'pass' ? deep : how && how !== 'sat' ? INK : SOFT }), word = howIs(e, how)
       return line(r, 22, [
         cell(0, r, look({ ...base, side: 'right' }), name),
-        ...times.map((x, i) => { const got = m?.[x]; return typeof got === 'number' || got === undefined ? cell(i + 1, r, look({ ...base, format: digits }), got) : cell(i + 1, r, look({ ...base, ink: SOFT }), got ? OUTCOME.pass : 'בלי ציון') }),
+        ...times.map((x, i) => { const got = m?.[x]; return typeof got === 'number' || got === undefined ? cell(i + 1, r, look({ ...base, format: digits }), got) : cell(i + 1, r, look({ ...base, ink: SOFT }), got === 'sat' ? 'נבחן' : got ? OUTCOME.pass : 'בלי ציון') }),
         times.length ? cell(state, r, style, word, formula(r)) : cell(state, r, style, word),
       ])
     }),

@@ -133,7 +133,7 @@ const { a: first, b: second } = (await call('/state?v=4', { token: b })).view.ex
 assert.deepEqual([first, second, (await exams(b))[0].mine], [55, null, undefined])
 for (const v of ['', '?v=2', '?v=3']) for (const x of (await call('/state' + v, { token: admin })).view.exams ?? []) for (const m of Object.values(x.marks)) assert.ok(!('c' in m) && Object.values(m).every((n) => typeof n === 'number'), v)
 // practical: everyone sees at once whether they have done it, and an app that knows neither this nor a pass without a grade is not told of them
-const now = async (token, v = 5) => (await call(`/state?v=${v}`, { token })).view.exams
+const now = async (token, v = 6) => (await call(`/state?v=${v}`, { token })).view.exams
 const { id: skill } = await act(admin, 'exam.add', { title: 'הסמכה', skill: true })
 assert.equal((await act(admin, 'exam.add', { title: ' הסמכה ', skill: true })).status, 400)
 assert.equal((await act(b, 'exam.rest', { id: skill, ids: [bId] })).status, 403)
@@ -143,6 +143,15 @@ assert.ok(!('marks' in (await now(b)).find((e) => e.id === skill)))
 await act(admin, 'exam.mark', { id: exam, member: bId, sitting: 'c', value: true }); await act(admin, 'exam.give', { id: exam })
 assert.equal((await now(b)).find((e) => e.id === exam).mine.c, true)
 for (const v of [2, 3, 4]) { const list = await now(b, v); assert.equal(list.length, 1); assert.ok(!('mine' in list[0])); assert.ok(!(bId in (await now(admin, v))[0].marks)) }
+// whoever waits for a result: an app that never heard of it has what was written before
+const { id: next } = await act(admin, 'exam.add', { title: 'מבחן אחר', pass: 70 }), other = async (token, v) => (await now(token, v)).find((e) => e.id === next)
+await act(admin, 'exam.mark', { id: next, member: bId, value: 40 }); await act(admin, 'exam.give', { id: next })
+assert.equal((await act(admin, 'exam.mark', { id: next, member: bId, sitting: 'b', value: 'sat' })).status, 200)
+assert.equal((await act(admin, 'exam.rest', { id: next, ids: [me, bId], value: 'sat' })).status, 200)
+assert.deepEqual((await other(admin)).marks, { [bId]: { a: 40, b: 'sat' }, [me]: { a: 'sat' } }); assert.equal((await other(b)).mine.b, 'sat')
+for (const v of [4, 5]) { assert.deepEqual((await other(admin, v)).marks, { [bId]: { a: 40 } }); assert.ok(!JSON.stringify([await now(admin, v), await now(b, v)]).includes('sat"')) }
+assert.equal((await other(b, 5)).mine.a, 40)
+await act(admin, 'exam.delete', { id: next })
 await act(admin, 'exam.delete', { id: skill })
 await act(admin, 'exam.delete', { id: exam })
 assert.deepEqual(await exams(b), [])

@@ -1220,3 +1220,63 @@ test('who has done what, as a message: without grades unless they are asked for'
   s = run(s, a, 'exam.rest', { id, ids: all }).state; s = run(s, a, 'exam.mark', { id, member: c, value: 70, sitting: 'b' }).state
   assert.match(list({ names: true }), /✅ כולם השלימו הכול$/)
 })
+
+test('whoever has been to an exam is written before there is a result', () => {
+  const t = team(), { a, b, c } = t, all = t.s.members.map((m) => m.id)
+  let { id, state: s } = run(t.s, a, 'exam.add', { title: 'מבחן 12', naat: null, date: '2026-12-20', pass: 70 })
+  const e = () => s.exams[0]!, how = (who: string) => outcomeOf(e(), e().marks[who]), seen = (me: string) => view(s, me, NOW).exams![0]!
+  const mark = (member: string, value: unknown, sitting = 'a') => { s = run(s, a, 'exam.mark', { id, member, value, sitting }).state }
+  fails(() => run(s, c, 'exam.mark', { id, member: b, value: 'sat' }), 403)
+  mark(b, 'sat'); assert.deepEqual([e().marks[b], how(b), howIs(e(), 'sat')], [{ a: 'sat' }, 'sat', 'ממתין לציון'])
+  assert.equal(isLeft(e(), 'sat', '2027-01-30'), false)
+  // It is not a result, and there is nothing to give out.
+  assert.deepEqual([untold(e()), seen(b).mine], [[], undefined]); fails(() => run(s, a, 'exam.give', { id }), 400)
+  // All the others at once. Whoever has something written stays as they are.
+  mark(c, 44)
+  s = run(s, a, 'exam.rest', { id, ids: all, value: 'sat' }).state
+  assert.deepEqual([how(b), how(c), e().marks[a]], ['sat', 'b', { a: 'sat' }])
+  fails(() => run(s, a, 'exam.rest', { id, ids: all, value: 'sat' }), 400)
+  // The second time: the first grade stays, and what they are told no longer says that they need it.
+  s = run(s, a, 'exam.give', { id }).state; assert.equal(seen(c).mine!.a, 44)
+  mark(c, 'sat', 'b'); assert.deepEqual([e().marks[c], how(c), untold(e())], [{ a: 44, b: 'sat' }, 'sat', []])
+  assert.deepEqual([outcomeOf(e(), seen(c).mine), e().given[c]!.b], ['sat', undefined])
+  mark(c, null, 'b'); assert.deepEqual([how(c), outcomeOf(e(), seen(c).mine)], ['b', 'b'])
+  mark(c, 'sat', 'b')
+  // Those who wait have passed, each in their own time; and whoever only waits is not told anything.
+  const passed = run(s, a, 'exam.rest', { id, ids: [b, c] }).state
+  assert.deepEqual([passed.exams[0]!.marks[b], passed.exams[0]!.marks[c], passed.exams[0]!.marks[a]], [{ a: true }, { a: 44, b: true }, { a: 'sat' }])
+  mark(b, 91); mark(c, 72, 'b')
+  const given = run(s, a, 'exam.give', { id }); s = given.state
+  assert.deepEqual([given.push.map((p) => p.title), seen(a).mine, seen(b).mine!.a, seen(c).mine!.b], [['הציון שלך מוכן'], undefined, 91, 72])
+  // A grade that was a mistake goes from their screen too.
+  mark(b, 'sat'); assert.deepEqual([how(b), seen(b).mine, untold(e())], ['sat', undefined, []])
+  s = run(s, a, 'exam.need', { id, member: b, need: 'b' }).state; assert.deepEqual([e().marks[b], how(b)], [{ a: null }, 'b'])
+  fails(() => run(s, a, 'exam.mark', { id, member: b, value: 'was there' }), 400)
+})
+
+test('to have been to what is practical is to have done it, and where there are no grades one waits for a result', () => {
+  const t = team(), { a, b, c } = t
+  let { id, state: s } = run(t.s, a, 'exam.add', { title: 'ירי', naat: null, pass: null })
+  s = run(s, a, 'exam.mark', { id, member: b, value: 'sat' }).state
+  s = run(s, a, 'exam.mark', { id, member: c, value: 1 }).state
+  assert.deepEqual([outcomeOf(s.exams[0]!, s.exams[0]!.marks[b]), howIs(s.exams[0]!, 'sat')], ['sat', 'ממתין לתוצאה'])
+  assert.equal(run(s, a, 'exam.rest', { id, ids: [b] }).state.exams[0]!.marks[b]!.a, 1)
+  s = run(s, a, 'exam.update', { id, title: 'ירי', naat: null, skill: true }).state
+  assert.deepEqual([s.exams[0]!.marks[b], view(s, b, NOW).exams![0]!.mine!.a], [{ a: 1 }, 1])
+  s = run(s, a, 'exam.mark', { id, member: a, value: 'sat' }).state; assert.deepEqual(s.exams[0]!.marks[a], { a: 1 })
+})
+
+test('the message says who has been to it and waits', () => {
+  const t = team(), { a, b, c } = t, all = t.s.members.map((m) => m.id)
+  let { id, state: s } = run(t.s, a, 'exam.add', { title: 'מבחן 12', naat: null, date: '2026-12-10', pass: 70 })
+  const list = (o = {}) => { const v = view(s, a, NOW); return examText(v, v.exams!, { today: '2026-12-20', ...o }).replaceAll('\u00a0', ' ') }
+  s = run(s, a, 'exam.mark', { id, member: b, value: 'sat' }).state
+  assert.match(list(), /📝 נבחנו, ממתינים לציון \(1\): בית\n⏳ טרם נבחנו \(3\): /)
+  assert.match(list({ names: true }), /\*בית\*\n📝 מבחן 12 – ממתין לציון/)
+  assert.ok(!list({ names: true, left: true }).includes('בית'))
+  s = run(s, a, 'exam.rest', { id, ids: all, value: 'sat' }).state
+  assert.match(list(), /📝 כולם נבחנו, ממתינים לציון$/)
+  assert.match(list({ names: true, left: true }), /✅ לאף אחד לא נשאר מה להשלים, וממתינים לתוצאות$/)
+  s = run(s, a, 'exam.mark', { id, member: c, value: 90 }).state
+  assert.match(list(), /✅ עברו \(1\): גימל\n📝 נבחנו, ממתינים לציון \(3\): /)
+})

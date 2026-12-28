@@ -1,18 +1,20 @@
 // Exams and practical certifications: who has passed, who needs מועד ב׳ or מועד ג׳, who has not done it yet, and everyone's own
 // grade. One list serves the tasks screen and a נע״ת's own place. Whoever runs an exam opens it to write down the results, or
 // goes by the names: what each person still has ahead of them. Each of the others sees only what they were told.
-import { GoogleSheetIcon } from '@hugeicons/core-free-icons'
+import { GoogleSheetIcon, WhatsappIcon } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { GlassTabs } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { clock, gradeOf, howIs, isLeft, isManager, lastOf, naatName, outcomeOf, runsExam, runsNaat, SITTING, SITTINGS, teamTitles, untold, type Id, type Mark, type NaatKey, type Outcome, type SeenExam, type Sitting, type View } from '../../shared/core.ts'
+import { examSums, examText, hasGrades, leftFor, leftWord, NONE } from './exam-text'
 import { examFile, handOver } from './excel'
 import { ring, Swap, Tick, useTurned } from './motion'
 import { toldKey, useNews } from './news'
+import { whatsapp } from './people'
 import { Fold, Rows } from './settle'
 import { useClock, useTeam } from './team'
-import { Arrow, Avatar, Chip, dayName, Do, Group, Icon, Input, Level, Select, Sheet, useColour, useConfirm, useFound } from './ui'
+import { Arrow, Avatar, Chip, dayName, Do, Group, Icon, Input, Level, Select, Sheet, Toggle, useColour, useConfirm, useFound } from './ui'
 
 /** The newest first. One without a day stands by the day it was written. */
 const dayOf = (e: SeenExam) => e.date ?? clock(e.at).date
@@ -26,24 +28,12 @@ export function examWords(list: SeenExam[]) {
 }
 /** Those whose results this person writes. */
 const runBy = (v: View) => examsOf(v).filter((e) => e.marks && runsExam(v, v.me, e)).sort((a, b) => Number(!!a.skill) - Number(!!b.skill))
-/** What someone still has ahead of them. */
-const leftFor = (list: SeenExam[], id: Id, today: string) => list.flatMap((e) => { const how = outcomeOf(e, e.marks?.[id]); return isLeft(e, how, today) ? [{ e, how }] : [] })
-/** The same in a word: an exam nobody marked for them is for them still מועד א׳. */
-const leftWord = (e: SeenExam, how: Outcome | null) => (how || e.skill ? howIs(e, how) : SITTING.a)
 /** For whoever follows: how many have something left. Null while there is nothing to say. */
 export function leftWords(v: View, today: string) {
   const list = runBy(v)
   if (!list.some((e) => Object.keys(e.marks!).length)) return null
   const n = v.members.filter((p) => leftFor(list, p.id, today).length).length
   return n === 0 ? 'הכול הושלם' : n === 1 ? 'לאחד נשאר להשלים' : `ל־${n} נשאר להשלים`
-}
-
-const NONE = (e: SeenExam) => (e.skill ? 'טרם ביצעו' : 'טרם נבחנו')
-/** How it stands among everyone who is in the team now. `sums`: in words, without names. */
-export function examSums(v: View, e: SeenExam) {
-  const people = [...v.members].sort((a, b) => a.name.localeCompare(b.name, 'he')), how = (id: Id) => outcomeOf(e, e.marks?.[id])
-  const of = (what: Outcome | null) => people.filter((p) => how(p.id) === what), passed = of('pass'), b = of('b'), c = of('c'), fail = of('fail'), none = of(null)
-  return { people, how, passed, b, c, fail, none, sums: [`${e.skill ? 'ביצעו' : 'עברו'} ${passed.length} מתוך ${people.length}`, b.length && `${SITTING.b}: ${b.length}`, c.length && `${SITTING.c}: ${c.length}`, fail.length && `לא עברו: ${fail.length}`, none.length > 0 && none.length < people.length && `${NONE(e)}: ${none.length}`].filter(Boolean) }
 }
 
 /** By what it is, or by whose. It stays as it was chosen for as long as the app is open. */
@@ -57,6 +47,7 @@ export function Exams({ naat, focus = null, empty }: { naat?: NaatKey; focus?: s
   // Whoever had something left when it was chosen stays while it is being written.
   const { date: today } = useClock(), left = v.members.filter((p) => leftFor(runs, p.id, today).length).map((p) => p.id)
   const [only, setOnly] = useState<Id[] | null>(null)
+  const [sending, setSending] = useState(false)
   const turned = useTurned(String(named))
   useFound(focus)
   // As with a new task: showing it is seeing it, and it stays marked for as long as this list is open.
@@ -71,8 +62,12 @@ export function Exams({ naat, focus = null, empty }: { naat?: NaatKey; focus?: s
         <div key="how" data-row="how">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <GlassTabs size="lg" aria-label="איך להציג" value={named ? 'names' : 'things'} onValueChange={(how) => { choose(how === 'names'); setOnly(null) }} options={[{ value: 'things', label: 'לפי נושא' }, { value: 'names', label: 'לפי שם' }]} />
-            <Chip on={named && !!only} onClick={() => { setOnly(named && only ? null : left); choose(true) }}>נשאר להם <span className="tabular-nums"><Swap>{String(left.length)}</Swap></span></Chip>
+            <span className="flex gap-2">
+              <Chip on={named && !!only} onClick={() => { setOnly(named && only ? null : left); choose(true) }}>נשאר להם <span className="tabular-nums"><Swap>{String(left.length)}</Swap></span></Chip>
+              <button type="button" aria-label="שליחת הרשימה בווצאפ" onClick={() => setSending(true)} className="press grid size-11 place-items-center rounded-full bg-tint text-leaf"><Icon icon={WhatsappIcon} /></button>
+            </span>
           </div>
+          <Send open={sending} onClose={() => setSending(false)} list={runs} names={named} left={named && !!only} />
         </div>
       )}
       <div key="list" data-row="list">
@@ -241,6 +236,32 @@ function Thing({ e, p }: { e: SeenExam; p: { id: Id; name: string } }) {
   )
 }
 
+/** Who has done what, as a message: the list as it is on the screen, by what it is or by whose. */
+function Send({ open, onClose, ...list }: { open: boolean; onClose: () => void } & Listed) {
+  return <Sheet open={open} onClose={onClose} title="שליחה בווצאפ"><Message {...list} /></Sheet>
+}
+type Listed = { list: SeenExam[]; names?: boolean; left?: boolean }
+function Message({ list, names, left }: Listed) {
+  const { v } = useTeam()
+  const { date: today } = useClock()
+  const [grades, setGrades] = useState(false)
+  const text = examText(v, list, { names, left, grades, today }), turned = useTurned(String(grades))
+  const copy = async () => { try { await navigator.clipboard.writeText(text) } catch { throw new Error('ההעתקה לא הצליחה. אפשר ללחוץ לחיצה ארוכה על הרשימה') } }
+  return (
+    <>
+      <div data-row="text" className="tidy-scroll max-h-[42dvh] overflow-y-auto overscroll-contain rounded-2xl bg-current/8 px-4 py-3">
+        {/* (As WhatsApp shows it: what is between two stars is bold.) */}
+        <p key={String(grades)} className={`${turned} text-[15px] leading-relaxed break-words whitespace-pre-line select-text`}>{text.split(/\*([^*\n]+)\*/).map((part, i) => (i % 2 ? <b key={i} className="font-semibold">{part}</b> : part))}</p>
+      </div>
+      {!left && hasGrades(v, list) && <div data-row="grades"><Toggle label="עם הציונים" detail="כל מי שיקבל את ההודעה יראה אותם" on={grades} set={setGrades} /></div>}
+      <div data-row="send" className="flex flex-col gap-3">
+        <a href={whatsapp('', text)} target="_blank" rel="noreferrer" className="press flex min-h-12 items-center justify-center gap-2 rounded-full bg-green font-semibold text-on"><Icon icon={WhatsappIcon} />שליחה בווצאפ</a>
+        <Do run={copy} label="העתקת הרשימה" done="הועתק" className="bg-current/8" />
+      </div>
+    </>
+  )
+}
+
 /** What was written and not yet said to those whose it is. `named`: it is not in the exam's own list. */
 function Give({ e, named }: { e: SeenExam; named?: boolean }) {
   const { v, act } = useTeam()
@@ -271,7 +292,7 @@ type Part = 'b' | 'c' | 'none'
 function Marks({ e }: { e: SeenExam }) {
   const { v, tryAct } = useTeam()
   const { date: today } = useClock(), graded = e.pass !== null
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState(false), [sending, setSending] = useState(false)
   // Whoever was in a chosen part stays in it while their grade is being written, although they may no longer belong there.
   const [only, setOnly] = useState<{ what: Part; ids: Id[] } | null>(null)
   const sums = examSums(v, e), { people, how, passed, none } = sums
@@ -340,8 +361,10 @@ function Marks({ e }: { e: SeenExam }) {
       <div className="-mx-1 flex flex-wrap gap-x-4 text-[16px] font-medium text-leaf">
         <button type="button" onClick={() => setEditing(true)} className="press min-h-12 rounded-full px-1"><Swap>{sums.c.length && !e.third ? `עריכה וקביעת ${SITTING.c}` : sums.b.length && !e.second ? `עריכה וקביעת ${SITTING.b}` : 'עריכה'}</Swap></button>
         <button type="button" onClick={() => void toExcel()} className="press flex min-h-12 items-center gap-2 rounded-full px-1"><Icon icon={GoogleSheetIcon} />ייצוא לאקסל</button>
+        <button type="button" onClick={() => setSending(true)} className="press flex min-h-12 items-center gap-2 rounded-full px-1"><Icon icon={WhatsappIcon} />שליחה בווצאפ</button>
       </div>
       <ExamForm open={editing} onClose={() => setEditing(false)} exam={e} />
+      <Send open={sending} onClose={() => setSending(false)} list={[e]} />
     </div>
   )
 }

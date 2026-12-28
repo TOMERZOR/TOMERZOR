@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { dayFor, meets, readDay, settle } from '../../shared/read-day.ts'
 import { act, ALREADY, isLeft, howIs, changes, clock, create, dayWas, freeNaats, hasPassing, isTime, KNOWLEDGE, mamashAt, momentOf, join, NAATS, naatName, nextAt, nextStep, needing, nowAndNext, NO_TURN, outcomeOf, overOf, phone, runSteps, schedulePush, showPhone, showSeconds, teamTitles, toSeconds, underOf, untold, upgrade, view, waiting, weekOf, addDays, type Action, type Event, type State } from '../../shared/core.ts'
 import { candidates, forTeam, hear, newCourse, reportOf, runErrand, take, upgradeCourse, type Course } from '../../shared/course.ts'
+import { examText } from '../../app/src/exam-text.ts'
 
 let n = 0
 const NOW = Date.parse('2026-12-23T08:00:00Z') // 10:00 in Israel, a Wednesday
@@ -1197,4 +1198,25 @@ test('the same exam is not opened twice', () => {
   // Two that were there before this are both still open to change.
   s.exams[2]!.title = 'מבחן 12'
   assert.equal(run(s, a, 'exam.update', { id, title: 'מבחן 12', naat: null, pass: 55 }).state.exams[0]!.pass, 55)
+})
+
+test('who has done what, as a message: without grades unless they are asked for', () => {
+  const t = team(), { a, b, c } = t, all = t.s.members.map((m) => m.id)
+  let { id, state: s } = run(t.s, a, 'exam.add', { title: 'מבחן 12', naat: null, date: '2026-12-10', pass: 70 })
+  const list = (o = {}) => { const v = view(s, a, NOW); return examText(v, v.exams!, { today: '2026-12-20', ...o }).replaceAll('\u00a0', ' ') }
+  assert.match(list(), /עוד לא נרשמו תוצאות/)
+  s = run(s, a, 'exam.mark', { id, member: b, value: 52 }).state
+  s = run(s, a, 'exam.mark', { id, member: b, value: 81, sitting: 'b' }).state
+  s = run(s, a, 'exam.mark', { id, member: c, value: 43 }).state
+  s = run(s, a, 'exam.update', { id, title: 'מבחן 12', naat: null, date: '2026-12-10', pass: 70, second: '2026-12-31' }).state
+  const skill = run(s, a, 'exam.add', { title: 'קשר', naat: null, skill: true }); s = run(skill.state, a, 'exam.rest', { id: skill.id, ids: all }).state
+  for (const o of [{}, { names: true }, { names: true, left: true }]) assert.ok(!/81|43|52/.test(list(o)))
+  assert.match(list(), /\*מבחן 12\*\n✅ עברו \(1\): בית\n🔁 מועד ב׳ ב־31\.12 \(1\): גימל\n⏳ טרם נבחנו \(2\): /)
+  assert.match(list(), /\*קשר\*\n✅ כולם ביצעו/)
+  assert.match(list({ grades: true }), /עברו \(1\): בית 81 \(מועד ב׳\)\n.*גימל 43/)
+  assert.match(list({ names: true, grades: true }), /\*בית\*\n✅ .*מבחן 12: 81 \(מועד ב׳\)/)
+  assert.match(list({ names: true }), /\*גימל\*\n✅ קשר\n⏳ מבחן 12 – מועד ב׳ ב־31\.12/)
+  assert.ok(!list({ names: true, left: true }).includes('בית'))
+  s = run(s, a, 'exam.rest', { id, ids: all }).state; s = run(s, a, 'exam.mark', { id, member: c, value: 70, sitting: 'b' }).state
+  assert.match(list({ names: true }), /✅ כולם השלימו הכול$/)
 })

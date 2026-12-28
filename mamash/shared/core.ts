@@ -27,10 +27,11 @@ export type Task = {
 }
 /** An exam is held up to three times: מועד א׳, מועד ב׳ and מועד ג׳. */
 export type Sitting = 'a' | 'b' | 'c'
-/** What was written for one person in an exam, by its times. Null: they did not pass, and the grade is not known. Where there are no grades 1 is passed and 0 is not. */
-export type Mark = { [when in Sitting]?: number | null }
-/** `pass`: the grade from which it is passed. Without it nobody gets a grade, only עבר or לא. `date`, `second` and `third`: when each time is. */
+/** What was written for one person in an exam, by its times. Null: they did not pass, and the grade is not known. True: they passed, and it is not known. Where there are no grades 1 is passed and 0 is not. */
+export type Mark = { [when in Sitting]?: number | true | null }
+/** `pass`: the grade from which it is passed. Without it nobody gets a grade, only עבר or לא. `date`, `second` and `third`: when each time is. `skill`: it is a practical certification, which is done or not yet. */
 export type Exam = {
+  skill?: true
   id: Id; title: string; naat: NaatKey | null; date: string | null; second: string | null; third: string | null; pass: number | null; by: Id; at: number
   /** What is written, and what of it each of them was told, and when. Until it is given out it is only for whoever runs the exam. */
   marks: Record<Id, Mark>; given: Record<Id, Told>
@@ -303,11 +304,18 @@ export const gradeOf = (m: Mark | undefined) => { const at = lastOf(m); return a
 export type Outcome = 'pass' | 'b' | 'c' | 'fail'
 export function outcomeOf(e: Pick<Exam, 'pass'>, m: Mark | undefined): Outcome | null {
   const at = lastOf(m)
-  return !at ? null : (m![at] ?? 0) >= (e.pass ?? 1) ? 'pass' : at === 'a' ? 'b' : at === 'b' ? 'c' : 'fail'
+  return !at ? null : m![at] === true || Number(m![at]) >= (e.pass ?? 1) ? 'pass' : at === 'a' ? 'b' : at === 'b' ? 'c' : 'fail'
 }
 /** The same in words: the times, and how it came out. */
 export const SITTING: Record<Sitting, string> = { a: 'מועד א׳', b: 'מועד ב׳', c: 'מועד ג׳' }
 export const OUTCOME: Record<Outcome, string> = { pass: 'עבר', b: SITTING.b, c: SITTING.c, fail: 'לא עבר' }
+/** The same for one person, whatever is written for them. */
+export const howIs = (e: Pick<Exam, 'skill'>, how: Outcome | null) => (how === null ? (e.skill ? 'טרם ביצע' : 'טרם נבחן') : how === 'pass' && e.skill ? 'ביצע' : OUTCOME[how])
+/** Whether this is still ahead of them: what is written, or that nothing is although its day has come. */
+export const isLeft = (e: Pick<Exam, 'date'>, how: Outcome | null, today: string) => (how === null ? !e.date || e.date <= today : how !== 'pass')
+/** Two of a kind with the same name are the same one: "מבחן 12" is also "12". */
+const nameKey = (title: string) => title.replace(/^\s*ה?מבחן\s+/, '').replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase() || title
+export const sameExam = <E extends Pick<Exam, 'id' | 'title' | 'skill'>>(all: E[], e: Pick<Exam, 'title' | 'skill'>, id?: Id) => all.find((x) => x.id !== id && !x.skill === !e.skill && nameKey(x.title) === nameKey(e.title))
 /** What is written for someone once it is said which מועד they need, or with null that it is not known. A grade is never lost by it. */
 export function needing(e: Pick<Exam, 'pass'>, had: Mark | undefined, need: 'b' | 'c' | null): Mark {
   const before = SITTINGS.slice(0, need === 'c' ? 2 : need === 'b' ? 1 : 0)
@@ -637,11 +645,18 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
   const dayText = (day: string, before: string) => (day === today ? 'היום' : day === addDays(today, 1) ? 'מחר' : `${before}${Number(day.slice(8))}.${Number(day.slice(5, 7))}`)
   const dueText = (t: Task) => (t.due ? ` · עד ${dayText(t.due, '')}` : '')
   const examFields = () => {
-    const pass = a.pass === null || a.pass === undefined || a.pass === '' ? null : Number(a.pass)
+    const pass = a.skill || a.pass === null || a.pass === undefined || a.pass === '' ? null : Number(a.pass)
     if (pass !== null && !(pass >= 1 && pass <= 100)) no('הציון העובר הוא בין 1 ל־100')
     const naat = a.naat ? (teamTitles(s).find((n) => n.key === a.naat)?.key ?? no('הנע״ת לא קיים', 404)) : null
-    return { title: text(a.title, 60, 'שם למבחן'), naat, date: a.date ? date(a.date) : null, pass }
+    return { title: text(a.title, 60, a.skill ? 'שם להסמכה' : 'שם למבחן'), naat, date: a.date ? date(a.date) : null, pass, ...(a.skill ? { skill: true as const } : {}) }
   }
+  /** Each thing is followed in one place. */
+  const once = (e: Pick<Exam, 'title' | 'skill'>, id?: Id) => {
+    const same = sameExam(s.exams, e, id)
+    if (same) no(`${same.skill ? 'ההסמכה' : 'המבחן'} "${same.title}" כבר ברשימה, ${runsExam(s, me, same) ? `ואפשר לרשום ${same.skill ? 'בה' : 'בו'}` : `באחריות ${same.naat ? naatName(s, same.naat) : 'הממ״ש'}`}`)
+  }
+  /** Whether someone has done what is practical is no secret from them, and there is nothing to give out. */
+  const open = (e: Exam, who: Id) => { if (e.skill && e.marks[who]) e.given[who] = { ...e.marks[who], at: ctx.now, by: me } }
   const tellTask = (t: Task, to: Id[]) => {
     const list = to.filter((id) => id !== me)
     if (list.length) out.push.push({ to: list, kind: 'tasks', title: 'משימה חדשה', body: t.title + dueText(t), go: 'tasks', tag: `task-${t.id}` })
@@ -821,41 +836,54 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       full(s.exams, 'exams')
       const e: Exam = { id: ctx.id(), ...examFields(), second: null, third: null, by: me, at: ctx.now, marks: {}, given: {} }
       if (!runsExam(s, me, e)) denied()
+      once(e)
       s.exams.push(e); out.id = e.id
       // One that is still ahead is news. One that has been is only being written down.
-      if (e.date && e.date >= today) out.push.push({ to: everyone(), kind: 'tasks', title: 'מבחן חדש', body: `${e.title} · ${dayText(e.date, 'ב־')}`, go: 'exams', tag: `exam-${e.id}` })
+      if (e.date && e.date >= today) out.push.push({ to: everyone(), kind: 'tasks', title: e.skill ? 'הסמכה מעשית' : 'מבחן חדש', body: `${e.title} · ${dayText(e.date, 'ב־')}`, go: 'exams', tag: `exam-${e.id}` })
       break
     }
     case 'exam.update': {
       const e = exam(a.id), next = examFields()
       if (!runsExam(s, me, next)) denied()
       if ((next.pass === null) !== (e.pass === null) && Object.keys(e.marks).length) no('כבר נרשמו תוצאות. אפשר לשנות את זה רק במבחן ריק')
+      // (What was twice before this was refused can still be put right.)
+      if (next.title !== e.title || !next.skill !== !e.skill) once(next, e.id)
       // (An older app knows of no third.)
       const second = a.second ? date(a.second) : null, third = a.third === undefined ? e.third : a.third ? date(a.third) : null
       // Only those who know that they need it hear when it is. (Which it is, a locked phone does not say.)
       for (const [day, was, need] of [[second, e.second, 'b'], [third, e.third, 'c']] as const) {
         if (!day || day === was || day < today) continue
         const to = Object.keys(e.given).filter((id) => id !== me && outcomeOf(next, e.given[id]) === need)
-        if (to.length) out.push.push({ to, kind: 'always', title: 'נקבע מועד למבחן', body: `${next.title} · ${dayText(day, 'ב־')}`, go: 'exams', tag: `exam-${e.id}` })
+        if (to.length) out.push.push({ to, kind: 'always', title: next.skill ? 'נקבע מועד להסמכה' : 'נקבע מועד למבחן', body: `${next.title} · ${dayText(day, 'ב־')}`, go: 'exams', tag: `exam-${e.id}` })
       }
+      delete e.skill
       Object.assign(e, next, { second, third })
+      for (const id of Object.keys(e.marks)) if (untold({ marks: { [id]: e.marks[id]! }, given: e.given }).length) open(e, id)
       break
     }
     case 'exam.need':
     case 'exam.mark': {
-      // One result, of one person. `value`: the grade, or 1 for passed and 0 for not; null takes it away. Or only which
+      // One result, of one person. `value`: the grade, or 1 for passed and 0 for not; true: passed, with a grade nobody knows; null takes it away. Or only which
       // מועד they need, when nobody knows the grade: `need`.
       const e = exam(a.id), who = member(a.member).id, sitting = SITTINGS.find((x) => x === a.sitting) ?? 'a'
       const mark = a.type === 'exam.need' ? needing(e, e.marks[who], a.need === 'b' || a.need === 'c' ? a.need : null) : { ...e.marks[who] }
       if (a.type === 'exam.need') { /* that is all */ } else if (a.value === null || a.value === undefined || a.value === '') delete mark[sitting]
+      else if (a.value === true) mark[sitting] = e.pass === null ? 1 : true
       else {
         const n = Number(a.value)
         if (e.pass === null ? n !== 0 && n !== 1 : !(n >= 0 && n <= 100)) no(e.pass === null ? 'התוצאה לא תקינה' : 'ציון הוא בין 0 ל־100')
         mark[sitting] = Math.round(n * 10) / 10
       }
       // Nothing written is nothing told: a grade that went to the wrong person goes from their screen at once.
-      if (gradeOf(mark) === undefined) { delete e.marks[who]; delete e.given[who] } else e.marks[who] = mark
+      if (gradeOf(mark) === undefined) { delete e.marks[who]; delete e.given[who] } else { e.marks[who] = mark; open(e, who) }
       out.tell = [...new Set([me, who, ...(e.naat ? [s.naats[e.naat]] : []), ...managers(s)])].filter((id): id is Id => !!id)
+      break
+    }
+    case 'exam.rest': {
+      // Most have passed, and only the others are worth writing one by one. `ids`: who was on the screen when it was said.
+      const e = exam(a.id), ids = Array.isArray(a.ids) ? [...new Set(a.ids)].filter((id): id is Id => s.members.some((m) => m.id === id) && !e.marks[id as Id]) : []
+      if (!ids.length) no('כבר נרשמה תוצאה לכולם')
+      for (const id of ids) { e.marks[id] = { a: e.pass === null ? 1 : true }; open(e, id) }
       break
     }
     case 'exam.give': {
@@ -863,7 +891,7 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       const e = exam(a.id), to = untold(e)
       if (!to.length) no('אין ציונים חדשים לחלוקה')
       for (const id of to) e.given[id] = { ...e.marks[id], at: ctx.now, by: me }
-      const graded = (id: Id) => e.pass !== null && gradeOf(e.marks[id]) !== null
+      const graded = (id: Id) => e.pass !== null && typeof gradeOf(e.marks[id]) === 'number'
       for (const [title, list] of [['הציון שלך מוכן', to.filter(graded)], ['התוצאה שלך מוכנה', to.filter((id) => !graded(id))]] as const) {
         const others = list.filter((id) => id !== me)
         if (others.length) out.push.push({ to: others, kind: 'always', title, body: e.title, go: 'exams', tag: `exam-${e.id}` })

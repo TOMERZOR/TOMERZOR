@@ -132,6 +132,18 @@ await act(admin, 'exam.give', { id: exam })
 const { a: first, b: second } = (await call('/state?v=4', { token: b })).view.exams[0].mine
 assert.deepEqual([first, second, (await exams(b))[0].mine], [55, null, undefined])
 for (const v of ['', '?v=2', '?v=3']) for (const x of (await call('/state' + v, { token: admin })).view.exams ?? []) for (const m of Object.values(x.marks)) assert.ok(!('c' in m) && Object.values(m).every((n) => typeof n === 'number'), v)
+// practical: everyone sees at once whether they have done it, and an app that knows neither this nor a pass without a grade is not told of them
+const now = async (token, v = 5) => (await call(`/state?v=${v}`, { token })).view.exams
+const { id: skill } = await act(admin, 'exam.add', { title: 'הסמכה', skill: true })
+assert.equal((await act(admin, 'exam.add', { title: ' הסמכה ', skill: true })).status, 400)
+assert.equal((await act(b, 'exam.rest', { id: skill, ids: [bId] })).status, 403)
+assert.equal((await act(admin, 'exam.rest', { id: skill, ids: [bId] })).status, 200)
+assert.equal((await now(b)).find((e) => e.id === skill).mine.a, 1)
+assert.ok(!('marks' in (await now(b)).find((e) => e.id === skill)))
+await act(admin, 'exam.mark', { id: exam, member: bId, sitting: 'c', value: true }); await act(admin, 'exam.give', { id: exam })
+assert.equal((await now(b)).find((e) => e.id === exam).mine.c, true)
+for (const v of [2, 3, 4]) { const list = await now(b, v); assert.equal(list.length, 1); assert.ok(!('mine' in list[0])); assert.ok(!(bId in (await now(admin, v))[0].marks)) }
+await act(admin, 'exam.delete', { id: skill })
 await act(admin, 'exam.delete', { id: exam })
 assert.deepEqual(await exams(b), [])
 

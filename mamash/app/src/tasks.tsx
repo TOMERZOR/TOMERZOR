@@ -4,7 +4,7 @@ import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { addDays, canEditTask, canTick, isWide, MEDICAL, naatName, underOf, type Id, type NaatKey, type SeenTask } from '../../shared/core.ts'
 import { dueMemos, mayMemo, Memos, MEMOS, memoWords, openMemos } from './memos'
-import { ExamForm, Exams, examsOf, examWords, mayExam } from './exams'
+import { ExamForm, Exams, examsOf, examWords, leftWords, mayExam } from './exams'
 import { InGlass, ring, Swap, Tick, useTurned, wait } from './motion'
 import { Dot, useNews } from './news'
 import { Reach } from './people'
@@ -39,11 +39,11 @@ export function Tasks({ filter, setFilter, focus }: { filter: string; setFilter:
 
   return (
     <div className="flex flex-col gap-5">
-      <Heading title="משימות" detail={<Swap>{onMemos ? memoWords(kept) : onExams ? (all.length ? examWords(all.length) : 'עוד אין מבחנים') : openWords(shown.filter((t) => !closed(t)).length)}</Swap>}>
+      <Heading title="משימות" detail={<Swap>{onMemos ? memoWords(kept) : onExams ? examWords(all) : openWords(shown.filter((t) => !closed(t)).length)}</Swap>}>
         <Rows as="div">
           {add && (
             <div key="add" data-row="add">
-              <InGlass id={onExams ? 'exam' : 'task'} shows={onExams ? 'מבחן' : 'משימה'}>
+              <InGlass id={onExams ? 'exam' : 'task'} shows={onExams ? 'הוספה' : 'משימה'}>
                 {(face) => <GlassButton size="lg" material="tinted" className="bg-green text-on" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={() => (onExams ? newExam() : edit(null))}>{face}</GlassButton>}
               </InGlass>
             </div>
@@ -54,7 +54,7 @@ export function Tasks({ filter, setFilter, focus }: { filter: string; setFilter:
         <Chip on={filter === 'all' || (!area && filter !== 'mine' && !onExams && !onMemos)} onClick={() => setFilter('all')}>הכול</Chip>
         <Chip on={filter === 'mine'} onClick={() => setFilter('mine')}>שלי<Dot on={fresh.some((t) => !t.area && !t.naat)} className="end-1.5 top-0.5" /></Chip>
         {(memos || onMemos) && <Chip data-row={MEMOS} on={onMemos} onClick={() => setFilter(MEMOS)}>לא לשכוח<Dot on={due > 0} what="הגיע הזמן של תזכורת" className="end-1.5 top-0.5" /></Chip>}
-        {(all.length > 0 || may || onExams) && <Chip data-row={EXAMS} on={onExams} onClick={() => setFilter(EXAMS)}>מבחנים<Dot on={grades.length > 0} what="יש ציון חדש" className="end-1.5 top-0.5" /></Chip>}
+        {(all.length > 0 || may || onExams) && <Chip data-row={EXAMS} on={onExams} onClick={() => setFilter(EXAMS)}>מבחנים והסמכות<Dot on={grades.length > 0} what="יש ציון חדש" className="end-1.5 top-0.5" /></Chip>}
         {v.areas.map((a) => <Chip key={a.id} data-row={a.id} on={filter === a.id} onClick={() => setFilter(a.id)}>{a.name}<Dot on={fresh.some((t) => t.area === a.id)} className="end-1.5 top-0.5" /></Chip>)}
         {manager && <Chip data-row="add" on={false} onClick={() => setOpen('area')} aria-label="הוספת תחום"><Icon icon={Add01Icon} size={16} />תחום</Chip>}
       </Rows>
@@ -75,16 +75,16 @@ export function Tasks({ filter, setFilter, focus }: { filter: string; setFilter:
             <span className="flex-1 font-semibold">מסדר חובש</span>
             <span className="text-[15px] text-soft"><Swap>{v.medic[today]?.mine ? 'נרשמת להיום' : medic ? `${medic} נרשמו להיום` : 'הרשמה'}</Swap></span>
           </button>
-          {all.length > 0 && (
+          {(all.length > 0 || may) && (
             <button type="button" onClick={() => setFilter(EXAMS)} className="press flex min-h-14 w-full items-center gap-3 border-t border-line px-4 py-3 text-start">
               <Icon icon={Certificate01Icon} className="text-leaf" />
-              <span className="flex-1 font-semibold">מבחנים וציונים</span>
-              <span className={`text-[15px] ${grades.length ? 'font-semibold text-news' : 'text-soft'}`}><Swap>{grades.length ? 'ציון חדש' : examWords(all.length)}</Swap></span>
+              <span className="flex-1 font-semibold">מבחנים והסמכות</span>
+              <span className={`text-[15px] ${grades.length ? 'font-semibold text-news' : 'text-soft'}`}><Swap>{grades.length ? 'ציון חדש' : leftWords(v, today) ?? examWords(all)}</Swap></span>
             </button>
           )}
           </div>
         )}
-        {onMemos ? <Memos focus={focus} /> : onExams ? <Exams focus={focus} empty={<Empty bare title="עוד אין מבחנים" body={may ? 'מוסיפים מבחן או מטלה, רושמים ציונים, ורואים מי עבר ומי צריך מועד ב׳ או ג׳.' : 'כשיהיה מבחן, הציון שלך יופיע כאן.'} />} /> : <TaskList tasks={shown} onOpen={edit} focus={focus} glance={!area && filter !== 'mine'}
+        {onMemos ? <Memos focus={focus} /> : onExams ? <Exams key={focus} focus={focus} empty={<Empty bare title="עוד אין כאן כלום" body={may ? 'מוסיפים מבחן או הסמכה מעשית פעם אחת, ורואים מי עבר, מי צריך מועד ב׳ או ג׳ ומי טרם ביצע.' : 'כשיהיה מבחן או תהיה הסמכה, מה שלך יופיע כאן.'} />} /> : <TaskList tasks={shown} onOpen={edit} focus={focus} glance={!area && filter !== 'mine'}
           empty={<Empty bare title="אין משימות פתוחות" body={manager ? 'משימה חדשה תגיע כהתראה למי שתבחרו.' : 'כשתעלה משימה חדשה תגיע אליך התראה.'} />} />}
         {area && manager && area.id !== MEDICAL && (
           <button type="button" className="press min-h-11 self-center rounded-full px-4 text-[15px] font-medium text-alarm"

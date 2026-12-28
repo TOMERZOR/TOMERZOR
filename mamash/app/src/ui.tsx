@@ -328,7 +328,8 @@ function SheetForm({ save, saveLabel = 'שמירה', closeLabel = save ? 'ביט
  * Asks before what cannot be taken back. One dialog for the whole app: the row or table that asked may be
  * gone by the time it closes, and the dialog must still leave in its own time.
  */
-type Question = { title: string; body: string; yes: string; run: () => void }
+/** `calm`: nothing is lost by it. */
+type Question = { title: string; body: string; yes: string; run: () => void; calm?: true }
 const Ask = createContext<(q: Question) => void>(() => {})
 export const useConfirm = () => useContext(Ask)
 export function Confirms({ children }: { children: ReactNode }) {
@@ -347,7 +348,7 @@ export function Confirms({ children }: { children: ReactNode }) {
           <GlassDialogDescription className="whitespace-pre-line">{q?.body}</GlassDialogDescription>
           <GlassDialogFooter>
             <GlassDialogClose>ביטול</GlassDialogClose>
-            <GlassDialogClose variant="destructive" onClick={() => { q?.run() }}>{q?.yes}</GlassDialogClose>
+            <GlassDialogClose variant={q?.calm ? undefined : 'destructive'} onClick={() => { q?.run() }}>{q?.yes}</GlassDialogClose>
           </GlassDialogFooter>
         </GlassDialogContent>
       </GlassDialog>

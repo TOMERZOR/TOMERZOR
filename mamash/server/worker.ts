@@ -25,7 +25,7 @@
 //   POST /pair/new    -> { code }
 //   GET  /push/key    POST /push/on { subscription }    POST /push/off { endpoint }    POST /push/test
 
-import { act, AppError, clock, create, dayWas, forgetPast, freeNaats, gradeOf, hasPassing, isLead, isManager, isWide, join, managers, NAATS, nextStep, phone, runSteps, schedulePush, upgrade, view, waiting, wants, type Action, type DayWas, type Errand, type Mark, type Push, type Report, type SeenExam, type State, type Told, type View } from '../shared/core.ts'
+import { act, AppError, clock, create, dayWas, forgetPast, freeNaats, gradeOf, hasPassing, isLead, isManager, isWide, join, managers, NAATS, nextStep, phone, runSteps, schedulePush, SITTINGS, upgrade, view, waiting, wants, type Action, type DayWas, type Errand, type Mark, type Push, type Report, type SeenExam, type State, type Told, type View } from '../shared/core.ts'
 import { candidates, forTeam, hear, holding, newCourse, reportOf, runErrand, take, TEAMS, upgradeCourse, type Candidate, type Course as Shared } from '../shared/course.ts'
 import { encryptPayload, vapidHeader, newVapidKeys, cleanSubscription, type Subscription, type VapidKeys } from './push.ts'
 
@@ -96,11 +96,12 @@ export class Team {
     this.state = next
     if (Object.keys(changed).length) await this.storage.put(changed)
   }
-  /** The team as one person sees it. An older app falls over what it has never heard of: a task of another title, being asked for a report, or a grade that is not known. */
+  /** The team as one person sees it. An older app falls over what it has never heard of: a task of another title, being asked for a report, or a grade that is not known. (Whoever passed without one is for it as if nothing was written yet, and a practical certification is not there.) */
   async see(me: string, now: number, app: number): Promise<View> {
     const v = view(this.state!, me, now)
     if (app < 2) v.tasks = v.tasks.filter((t) => !t.naat || NAATS.some((n) => n.key === t.naat))
     if (app < 3) for (const [key, space] of Object.entries(v.spaces)) if (isWide(key)) space.posts = space.posts.filter((p) => p.ask !== 'report')
+    if (app < 5) v.exams = v.exams?.filter((e) => !e.skill).map(allKnown)
     if (app < 4) v.exams = v.exams?.map(twoSittings)
     if (!isManager(this.state!, me)) return v
     const on = new Set([...(await this.storage.list<SavedSub>({ prefix: 'sub:' })).values()].map((s) => s.m))
@@ -428,6 +429,12 @@ export class Team {
     })))
     return sent
   }
+}
+
+/** An exam for an app that knows only grades, and not who passed without one. */
+function allKnown({ mine, marks, given, ...e }: SeenExam): SeenExam {
+  const known = (m: Mark) => !SITTINGS.some((x) => m[x] === true), all = <M extends Mark>(list: Record<string, M>) => Object.fromEntries(Object.entries(list).filter(([, m]) => known(m))) as Record<string, M>
+  return { ...e, ...(mine && known(mine) && { mine }), ...(marks && { marks: all(marks) }), ...(given && { given: all(given) }) }
 }
 
 /** An exam as an app knows it that never heard of מועד ג׳: the last grade in place of that of מועד ב׳, and only what has a grade. */

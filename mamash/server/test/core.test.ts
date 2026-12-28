@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { dayFor, meets, readDay, settle } from '../../shared/read-day.ts'
-import { act, ALREADY, changes, clock, create, dayWas, freeNaats, hasPassing, isTime, KNOWLEDGE, mamashAt, momentOf, join, NAATS, naatName, nextAt, nextStep, needing, nowAndNext, NO_TURN, outcomeOf, overOf, phone, runSteps, schedulePush, showPhone, showSeconds, teamTitles, toSeconds, underOf, untold, upgrade, view, waiting, weekOf, addDays, type Action, type Event, type State } from '../../shared/core.ts'
+import { act, ALREADY, isLeft, howIs, changes, clock, create, dayWas, freeNaats, hasPassing, isTime, KNOWLEDGE, mamashAt, momentOf, join, NAATS, naatName, nextAt, nextStep, needing, nowAndNext, NO_TURN, outcomeOf, overOf, phone, runSteps, schedulePush, showPhone, showSeconds, teamTitles, toSeconds, underOf, untold, upgrade, view, waiting, weekOf, addDays, type Action, type Event, type State } from '../../shared/core.ts'
 import { candidates, forTeam, hear, newCourse, reportOf, runErrand, take, upgradeCourse, type Course } from '../../shared/course.ts'
 
 let n = 0
@@ -1135,4 +1135,66 @@ test('the list a ממ״ש keeps: nobody else sees it, and the phone reminds only
   assert.deepEqual([full.memos.length, full.memos.some((m) => m.text === 'דבר 5')], [100, false])
   const { memos: _, ...old } = full
   assert.deepEqual(upgrade(old as State).memos, [])
+})
+
+test('a practical certification: done or not yet, and everyone sees their own at once', () => {
+  const t = team(), a = t.a, b = t.b, c = t.c
+  let { id, state: s } = run(t.s, a, 'exam.add', { title: 'הסמכת קשר', naat: null, skill: true, pass: 70 })
+  const e = () => s.exams[0]!, seen = (me: string) => view(s, me, NOW).exams![0]!
+  assert.deepEqual([e().skill, e().pass, howIs(e(), null)], [true, null, 'טרם ביצע'])
+  const done = run(s, a, 'exam.mark', { id, member: b, value: true }); s = done.state
+  assert.deepEqual([e().marks[b], seen(b).mine!.a, seen(c).mine, done.push.length], [{ a: 1 }, 1, undefined, 0])
+  assert.equal(howIs(e(), outcomeOf(e(), e().marks[b])), 'ביצע')
+  assert.ok(!JSON.stringify(seen(c)).includes(b))
+  s = run(s, a, 'exam.need', { id, member: c, need: 'b' }).state
+  assert.equal(outcomeOf(seen(c), seen(c).mine), 'b')
+  fails(() => run(s, a, 'exam.give', { id }), 400)
+  s = run(s, a, 'exam.mark', { id, member: b, value: null }).state
+  assert.deepEqual([e().marks[b], seen(b).mine], [undefined, undefined])
+  // What was opened as an exam without grades becomes one with all that is in it, and an exam with grades does not.
+  s = run(s, a, 'exam.add', { title: 'ירי', naat: null, pass: null }).state
+  const other = s.exams[1]!.id; s = run(s, a, 'exam.mark', { id: other, member: b, value: 1 }).state
+  assert.equal(view(s, b, NOW).exams![1]!.mine, undefined)
+  s = run(s, a, 'exam.update', { id: other, title: 'ירי', naat: null, skill: true }).state
+  assert.deepEqual([s.exams[1]!.skill, view(s, b, NOW).exams![1]!.mine!.a], [true, 1])
+  s = run(s, a, 'exam.update', { id: other, title: 'ירי', naat: null, pass: null }).state
+  assert.ok(!('skill' in s.exams[1]!))
+  s = run(s, a, 'exam.add', { title: 'עיוני', naat: null, pass: 70 }).state
+  const third = s.exams[2]!.id; s = run(s, a, 'exam.mark', { id: third, member: b, value: 90 }).state
+  fails(() => run(s, a, 'exam.update', { id: third, title: 'עיוני', naat: null, skill: true }), 400)
+})
+
+test('an exam that was passed without a known grade, and all the others at once', () => {
+  const t = team(), a = t.a, b = t.b, c = t.c
+  let { id, state: s } = run(t.s, a, 'exam.add', { title: 'מבחן 1', naat: null, date: '2026-12-20', pass: 70 })
+  const e = () => s.exams[0]!, how = (who: string) => outcomeOf(e(), e().marks[who])
+  s = run(s, a, 'exam.need', { id, member: b, need: 'b' }).state
+  s = run(s, a, 'exam.mark', { id, member: b, value: true, sitting: 'b' }).state
+  assert.deepEqual([e().marks[b], how(b)], [{ a: null, b: true }, 'pass'])
+  const rest = s.members.map((m) => m.id)
+  fails(() => run(s, c, 'exam.rest', { id, ids: rest }), 403)
+  s = run(s, a, 'exam.rest', { id, ids: [...rest, c, 'nobody', 7] }).state
+  assert.deepEqual([e().marks[b], e().marks[c], how(c), Object.keys(e().marks).length], [{ a: null, b: true }, { a: true }, 'pass', rest.length])
+  fails(() => run(s, a, 'exam.rest', { id, ids: rest }), 400)
+  // The grade may come later, and it is what counts then.
+  const given = run(s, a, 'exam.give', { id }); assert.ok(given.push.every((p) => p.title === 'התוצאה שלך מוכנה'))
+  s = run(given.state, a, 'exam.mark', { id, member: c, value: 64 }).state
+  assert.deepEqual([how(c), untold(e())], ['b', [c]])
+  s = run(s, a, 'exam.need', { id, member: b, need: 'c' }).state
+  assert.deepEqual(e().marks[b], { a: null, b: null })
+  assert.deepEqual([isLeft(e(), null, '2026-12-19'), isLeft(e(), null, '2026-12-20'), isLeft(e(), 'pass', '2026-12-30'), isLeft(e(), 'c', '2026-12-01')], [false, true, false, true])
+})
+
+test('the same exam is not opened twice', () => {
+  const t = team(), a = t.a
+  let { id, state: s } = run(t.s, a, 'exam.add', { title: 'מבחן 12', naat: null, pass: 70 })
+  for (const title of ['מבחן 12', ' 12 ', 'המבחן  "12"', 'מבחן 12.']) fails(() => run(s, a, 'exam.add', { title, naat: null, pass: 70 }), 400)
+  // What is learnt and what is practised are two things.
+  s = run(s, a, 'exam.add', { title: '12', naat: null, skill: true }).state
+  s = run(s, a, 'exam.add', { title: 'מבחן 13', naat: null, pass: 70 }).state
+  fails(() => run(s, a, 'exam.update', { id, title: 'מבחן 13', naat: null, pass: 70 }), 400)
+  s = run(s, a, 'exam.update', { id, title: 'מבחן 12', naat: null, pass: 60 }).state
+  // Two that were there before this are both still open to change.
+  s.exams[2]!.title = 'מבחן 12'
+  assert.equal(run(s, a, 'exam.update', { id, title: 'מבחן 12', naat: null, pass: 55 }).state.exams[0]!.pass, 55)
 })

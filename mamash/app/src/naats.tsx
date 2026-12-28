@@ -169,9 +169,9 @@ function Tables({ naat, runs }: { naat: NaatKey; runs: boolean }) {
   const { trackers } = v.spaces[naat], exams = examsOf(v, naat).length > 0
   return (
     <Rows as="div" className="flex flex-col gap-5">
-      {exams && <section key="exams" data-row="exams" aria-label="מבחנים"><Exams naat={naat} /></section>}
+      {exams && <section key="exams" data-row="exams" aria-label="מבחנים והסמכות"><Exams naat={naat} /></section>}
       {trackers.map((t) => <Table key={t.id} t={t} naat={naat} runs={runs} />)}
-      {!trackers.length && !exams && <div data-row="empty"><Empty title="אין עדיין מעקב" body={runs ? 'מבחן או מטלה: מי עבר, מי צריך מועד ב׳ או ג׳, וציון לכל אחד. טבלה: תוצאות של כולם לאורך שבועות הקורס.' : 'כשיהיו מבחן או טבלה הם יופיעו כאן.'} /></div>}
+      {!trackers.length && !exams && <div data-row="empty"><Empty title="אין עדיין מעקב" body={runs ? 'מבחן או הסמכה: מי עבר, מי ביצע, מי צריך מועד ב׳ או ג׳, וציון לכל אחד. טבלה: תוצאות של כולם לאורך שבועות הקורס.' : 'כשיהיו מבחן, הסמכה או טבלה הם יופיעו כאן.'} /></div>}
     </Rows>
   )
 }
@@ -183,7 +183,7 @@ function NewTable({ open, onClose, naat }: { open: boolean; onClose: () => void;
   return (
     <Sheet open={open} onClose={onClose} title="מעקב חדש" saveLabel="יצירה" done="נוצר" save={(f) => (what === 'exam' ? act('exam.add', { ...examOf(f), naat }) : act('tracker.add', { key: naat, title: f.get('title'), kind, metrics: String(f.get('metrics')).split(/[,\n]/).map((x) => x.trim()) }))}>
       <Group label="אחרי מה עוקבים">
-        <div className="flex flex-wrap gap-2"><Chip on={what === 'exam'} onClick={() => setWhat('exam')}>מבחן או מטלה</Chip><Chip on={what === 'table'} onClick={() => setWhat('table')}>טבלה לאורך השבועות</Chip></div>
+        <div className="flex flex-wrap gap-2"><Chip on={what === 'exam'} onClick={() => setWhat('exam')}>מבחן או הסמכה</Chip><Chip on={what === 'table'} onClick={() => setWhat('table')}>טבלה לאורך השבועות</Chip></div>
       </Group>
       {what === 'exam' ? <div key="exam" data-row="exam"><ExamFields /></div> : <div key="table" data-row="table" className="flex flex-col gap-4">
       <Input label="שם הטבלה" name="title" required maxLength={40} placeholder="למשל: ריצות" />

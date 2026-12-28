@@ -1,15 +1,18 @@
-// Exams: who has passed, who needs מועד ב׳ or מועד ג׳, and everyone's own grade. One list serves the tasks screen and a נע״ת's own
-// place. Whoever runs an exam opens it to write down the results; each of the others sees only what they were told.
+// Exams and practical certifications: who has passed, who needs מועד ב׳ or מועד ג׳, who has not done it yet, and everyone's own
+// grade. One list serves the tasks screen and a נע״ת's own place. Whoever runs an exam opens it to write down the results, or
+// goes by the names: what each person still has ahead of them. Each of the others sees only what they were told.
 import { GoogleSheetIcon } from '@hugeicons/core-free-icons'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { GlassTabs } from '@/components/liquid-glass'
+import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { clock, gradeOf, isManager, lastOf, naatName, needing, outcomeOf, runsExam, runsNaat, SITTING, SITTINGS, teamTitles, untold, type Id, type Mark, type NaatKey, type Outcome, type SeenExam, type Sitting, type View } from '../../shared/core.ts'
+import { clock, gradeOf, howIs, isLeft, isManager, lastOf, naatName, outcomeOf, runsExam, runsNaat, SITTING, SITTINGS, teamTitles, untold, type Id, type Mark, type NaatKey, type Outcome, type SeenExam, type Sitting, type View } from '../../shared/core.ts'
 import { examFile, handOver } from './excel'
-import { Swap, Tick } from './motion'
+import { ring, Swap, Tick, useTurned } from './motion'
 import { toldKey, useNews } from './news'
 import { Fold, Rows } from './settle'
 import { useClock, useTeam } from './team'
-import { Arrow, Chip, dayName, Do, Group, Icon, Input, Level, Select, Sheet, useConfirm, useFound } from './ui'
+import { Arrow, Avatar, Chip, dayName, Do, Group, Icon, Input, Level, Select, Sheet, useColour, useConfirm, useFound } from './ui'
 
 /** The newest first. One without a day stands by the day it was written. */
 const dayOf = (e: SeenExam) => e.date ?? clock(e.at).date
@@ -17,29 +20,76 @@ const inOrder = (a: SeenExam, b: SeenExam) => dayOf(b).localeCompare(dayOf(a)) |
 export const examsOf = (v: View, naat?: NaatKey) => (v.exams ?? []).filter((e) => naat === undefined || e.naat === naat).sort(inOrder)
 /** Whether this person may add an exam at all: the ממ״ש, or whoever has one of the team's titles. */
 export const mayExam = (v: View) => isManager(v, v.me) || teamTitles(v).some((n) => v.naats[n.key] === v.me)
-export const examWords = (n: number) => (n === 1 ? 'מבחן אחד' : `${n} מבחנים`)
+export function examWords(list: SeenExam[]) {
+  const skills = list.filter((e) => e.skill).length, exams = list.length - skills
+  return [exams && (exams === 1 ? 'מבחן אחד' : `${exams} מבחנים`), skills && (skills === 1 ? 'הסמכה אחת' : `${skills} הסמכות`)].filter(Boolean).join(' · ') || 'עוד אין כאן כלום'
+}
+/** Those whose results this person writes. */
+const runBy = (v: View) => examsOf(v).filter((e) => e.marks && runsExam(v, v.me, e)).sort((a, b) => Number(!!a.skill) - Number(!!b.skill))
+/** What someone still has ahead of them. */
+const leftFor = (list: SeenExam[], id: Id, today: string) => list.flatMap((e) => { const how = outcomeOf(e, e.marks?.[id]); return isLeft(e, how, today) ? [{ e, how }] : [] })
+/** The same in a word: an exam nobody marked for them is for them still מועד א׳. */
+const leftWord = (e: SeenExam, how: Outcome | null) => (how || e.skill ? howIs(e, how) : SITTING.a)
+/** For whoever follows: how many have something left. Null while there is nothing to say. */
+export function leftWords(v: View, today: string) {
+  const list = runBy(v)
+  if (!list.some((e) => Object.keys(e.marks!).length)) return null
+  const n = v.members.filter((p) => leftFor(list, p.id, today).length).length
+  return n === 0 ? 'הכול הושלם' : n === 1 ? 'לאחד נשאר להשלים' : `ל־${n} נשאר להשלים`
+}
 
+const NONE = (e: SeenExam) => (e.skill ? 'טרם ביצעו' : 'טרם נבחנו')
 /** How it stands among everyone who is in the team now. `sums`: in words, without names. */
 export function examSums(v: View, e: SeenExam) {
   const people = [...v.members].sort((a, b) => a.name.localeCompare(b.name, 'he')), how = (id: Id) => outcomeOf(e, e.marks?.[id])
   const of = (what: Outcome | null) => people.filter((p) => how(p.id) === what), passed = of('pass'), b = of('b'), c = of('c'), fail = of('fail'), none = of(null)
-  return { people, how, passed, b, c, fail, none, sums: [`עברו ${passed.length} מתוך ${people.length}`, b.length && `${SITTING.b}: ${b.length}`, c.length && `${SITTING.c}: ${c.length}`, fail.length && `לא עברו: ${fail.length}`].filter(Boolean) }
+  return { people, how, passed, b, c, fail, none, sums: [`${e.skill ? 'ביצעו' : 'עברו'} ${passed.length} מתוך ${people.length}`, b.length && `${SITTING.b}: ${b.length}`, c.length && `${SITTING.c}: ${c.length}`, fail.length && `לא עברו: ${fail.length}`, none.length > 0 && none.length < people.length && `${NONE(e)}: ${none.length}`].filter(Boolean) }
 }
 
+/** By what it is, or by whose. It stays as it was chosen for as long as the app is open. */
+let byName = false
 /** `naat`: only of this one. */
 export function Exams({ naat, focus = null, empty }: { naat?: NaatKey; focus?: string | null; empty?: ReactNode }) {
   const { v } = useTeam()
-  const list = examsOf(v, naat)
+  const list = examsOf(v, naat), runs = naat === undefined ? runBy(v) : []
+  const [names, setNames] = useState(byName && !focus), named = names && runs.length > 1
+  const choose = (on: boolean) => { byName = on; setNames(on) }
+  // Whoever had something left when it was chosen stays while it is being written.
+  const { date: today } = useClock(), left = v.members.filter((p) => leftFor(runs, p.id, today).length).map((p) => p.id)
+  const [only, setOnly] = useState<Id[] | null>(null)
+  const turned = useTurned(String(named))
   useFound(focus)
   // As with a new task: showing it is seeing it, and it stays marked for as long as this list is open.
   const { grades, see } = useNews()
   const news = grades.filter((e) => list.some((x) => x.id === e.id)).map(toldKey), key = news.join()
   const [kept, setKept] = useState<string[]>([])
-  useEffect(() => { if (!key) return; const ids = key.split(','); setKept((old) => [...old, ...ids]); see(ids) }, [key, see])
+  useEffect(() => { if (!key || named) return; const ids = key.split(','); setKept((old) => [...old, ...ids]); see(ids) }, [key, see, named])
+  const skills = list.filter((e) => e.skill), groups = [['exams', 'מבחנים', list.filter((e) => !e.skill)], ['skills', 'הסמכות מעשיות', skills]] as const
   return (
-    <Rows className="panel overflow-hidden">
-      {list.map((e) => <Row key={e.id} e={e} inNaat={naat !== undefined} isNew={!!e.mine && [...news, ...kept].includes(toldKey(e))} />)}
-      {!list.length && <li data-row="empty">{empty}</li>}
+    <Rows as="div" className="flex flex-col gap-5">
+      {runs.length > 1 && (
+        <div key="how" data-row="how">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <GlassTabs size="lg" aria-label="איך להציג" value={named ? 'names' : 'things'} onValueChange={(how) => { choose(how === 'names'); setOnly(null) }} options={[{ value: 'things', label: 'לפי נושא' }, { value: 'names', label: 'לפי שם' }]} />
+            <Chip on={named && !!only} onClick={() => { setOnly(named && only ? null : left); choose(true) }}>נשאר להם <span className="tabular-nums"><Swap>{String(left.length)}</Swap></span></Chip>
+          </div>
+        </div>
+      )}
+      <div key="list" data-row="list">
+        <div key={String(named)} className={turned}>
+          {named ? <Names list={runs} only={only && [...only, ...left]} /> : (
+            <Rows as="div" className="flex flex-col gap-5">
+              {groups.map(([id, title, some]) => some.length > 0 && (
+                <section key={id} data-row={id} aria-label={title}>
+                  {skills.length > 0 && <h3 className="px-1 pb-2 text-[20px] font-bold">{title}</h3>}
+                  <Rows className="panel overflow-hidden">{some.map((e) => <Row key={e.id} e={e} inNaat={naat !== undefined} isNew={!!e.mine && [...news, ...kept].includes(toldKey(e))} />)}</Rows>
+                </section>
+              ))}
+              {!list.length && <div key="empty" data-row="empty" className="panel overflow-hidden">{empty}</div>}
+            </Rows>
+          )}
+        </div>
+      </div>
     </Rows>
   )
 }
@@ -62,7 +112,7 @@ function Row({ e, inNaat, isNew }: { e: SeenExam; inNaat: boolean; isNew: boolea
           {e.second && (runs || !mine || mine === 'b') && <span className={day}>{SITTING.b} {dayName(e.second, today)}</span>}
           {e.third && (runs || mine === 'c') && <span className={day}>{SITTING.c} {dayName(e.third, today)}</span>}
         </span>
-        {runs && <span className="mt-1 block text-[14px] font-medium text-leaf tabular-nums"><Swap>{none.length === people.length ? (e.pass === null ? 'רישום תוצאות' : 'רישום ציונים') : sums.join('\u00a0· ')}</Swap></span>}
+        {runs && <span className="mt-1 block text-[14px] font-medium text-leaf tabular-nums"><Swap>{none.length === people.length ? (e.skill ? 'רישום מי ביצע' : e.pass === null ? 'רישום תוצאות' : 'רישום ציונים') : sums.map((x) => String(x).replaceAll(' ', '\u00a0')).join('\u00a0· ')}</Swap></span>}
       </span>
       <Mine e={e} runs={runs} />
       {runs && <span className="text-soft"><Arrow open={!!open} /></span>}
@@ -82,46 +132,163 @@ function Mine({ e, runs }: { e: SeenExam; runs: boolean }) {
   const { date: today } = useClock()
   const how = outcomeOf(e, e.mine), grade = gradeOf(e.mine), at = lastOf(e.mine)
   // (Whoever runs it sees by the list that there is nothing yet, and an exam still ahead says its day.)
-  if (!how) return runs || (e.date && e.date > today) ? null : <span className="shrink-0 text-[14px] text-soft">{e.pass === null ? 'עוד אין תוצאה' : 'עוד אין ציון'}</span>
+  if (!how) return runs || (e.date && e.date > today) ? null : <span className="shrink-0 text-[14px] text-soft">{e.skill ? 'עוד לא סומן' : e.pass === null ? 'עוד אין תוצאה' : 'עוד אין ציון'}</span>
   return (
     <span className="flex shrink-0 flex-col items-center text-center">
       <span className="sr-only">{e.pass === null ? 'התוצאה שלך: ' : 'הציון שלך: '}</span>
-      {e.pass !== null && grade !== null && <span className="text-[24px] leading-none font-bold tabular-nums"><Swap>{String(grade)}</Swap></span>}
-      <span className={`mt-1 flex items-center gap-1 text-[14px] font-semibold ${how === 'pass' ? 'text-leaf' : 'text-alarm'}`}>{how === 'pass' ? <><Tick size={16} />{at === 'a' ? 'עברת' : `עברת ב${SITTING[at!]}`}</> : how === 'fail' ? 'לא עברת' : SITTING[how]}</span>
+      {typeof grade === 'number' && e.pass !== null && <span className="text-[24px] leading-none font-bold tabular-nums"><Swap>{String(grade)}</Swap></span>}
+      <span className={`mt-1 flex items-center gap-1 text-[14px] font-semibold ${how === 'pass' ? 'text-leaf' : 'text-alarm'}`}>{how === 'pass' ? <><Tick size={16} />{`${e.skill ? 'ביצעת' : 'עברת'}${at === 'a' ? '' : ` ב${SITTING[at!]}`}`}</> : how === 'fail' ? 'לא עברת' : SITTING[how]}</span>
     </span>
+  )
+}
+
+/** Writes one result of one person: a grade, or that they passed; or only which מועד they need. */
+function useMarks(e: SeenExam, member: Id) {
+  const { tryAct } = useTeam()
+  return {
+    mark: (sitting: Sitting, value: number | true | null) => tryAct('exam.mark', { id: e.id, member, sitting, value }),
+    need: (need: 'b' | 'c' | null) => tryAct('exam.need', { id: e.id, member, need }),
+  }
+}
+/** Whether there is more to say than what is in the row: where the grade is not known, or for whoever has not done yet what is practical. */
+const canSay = (e: SeenExam, m: Mark | undefined) => { const how = outcomeOf(e, m); return e.skill ? how !== 'pass' : e.pass !== null && (typeof gradeOf(m) !== 'number' || how === 'b' || how === 'c') }
+/** What is said by pressing the name. */
+function Say({ e, p, m, open }: { e: SeenExam; p: { id: Id; name: string }; m: Mark | undefined; open: boolean }) {
+  const { mark, need } = useMarks(e, p.id), how = outcomeOf(e, m), last = lastOf(m)
+  // (A grade that was not enough says itself which one they need.)
+  const said = (x: 'b' | 'c') => e.pass !== null && how === x && typeof m?.[x === 'b' ? 'a' : 'b'] === 'number'
+  return (
+    <Fold open={open}>
+      <div role="group" aria-label={`${p.name}, ${e.title}: ${e.skill ? 'צריך' : 'בלי ציון'}`} className="flex flex-wrap items-center gap-2 pt-1 pb-2">
+        <span className="text-[14px] text-soft">{e.skill ? 'צריך:' : 'בלי ציון:'}</span>
+        {!e.skill && <Chip on={how === 'pass'} onClick={() => void (how === 'pass' ? mark(last!, null) : mark(how === 'b' || how === 'c' ? how : 'a', true))}>עבר</Chip>}
+        {(['b', 'c'] as const).map((x) => <Chip key={x} on={how === x} disabled={said(x)} onClick={() => void need(how === x ? null : x)}>{SITTING[x]}</Chip>)}
+      </div>
+    </Fold>
+  )
+}
+/** Done or not yet, in its circle. */
+function Done({ e, p, m }: { e: SeenExam; p: { id: Id; name: string }; m: Mark | undefined }) {
+  const { mark } = useMarks(e, p.id), how = outcomeOf(e, m), on = useColour('switch'), box = useRef<HTMLSpanElement>(null)
+  return (
+    <span ref={box} className="whole-label relative grid h-11 w-13 shrink-0 place-items-center">
+      <Checkbox label={`${p.name}, ${e.title}: ביצע`} checked={how === 'pass'} onChange={(done) => { if (done) ring(box.current!.querySelector('[role=checkbox]')); void mark(done ? (how === 'b' || how === 'c' ? how : 'a') : lastOf(m)!, done || null) }} color={on} shape="circle" size="md" />
+    </span>
+  )
+}
+
+/** Who still has what ahead of them. */
+function Names({ list, only }: { list: SeenExam[]; only: Id[] | null }) {
+  const { v } = useTeam()
+  const shown = v.members.filter((p) => !only || only.includes(p.id)).sort((a, b) => a.name.localeCompare(b.name, 'he'))
+  return (
+    <>
+      <Rows className="panel overflow-hidden">
+        {shown.map((p) => <Person key={p.id} p={p} list={list} />)}
+        {!shown.length && <li data-row="none" className="flex min-h-18 items-center justify-center gap-1.5 px-4 text-[16px] font-semibold text-leaf"><Tick />כולם השלימו הכול</li>}
+      </Rows>
+      {list.map((e) => <Give key={e.id} e={e} named />)}
+    </>
+  )
+}
+function Person({ p, list }: { p: { id: Id; name: string }; list: SeenExam[] }) {
+  const { date: today } = useClock()
+  const [open, setOpen] = useState<boolean | null>(null)
+  const left = leftFor(list, p.id, today), done = list.filter((e) => outcomeOf(e, e.marks?.[p.id]) === 'pass').length, all = done + left.length
+  return (
+    <li data-row={p.id} className="border-t border-line first:border-t-0">
+      <button type="button" aria-expanded={!!open} onClick={() => setOpen(!open)} className="press flex min-h-18 w-full items-center gap-3 px-4 py-3 text-start">
+        <Avatar name={p.name} size={40} />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[17px] leading-snug font-semibold break-words">{p.name}</span>
+          {all > 0 && <span className={`mt-0.5 block text-[14px] ${left.length ? 'text-soft' : 'font-medium text-leaf'}`}><Swap>{left.length ? left.map(({ e, how }) => `${e.title}: ${leftWord(e, how)}`).join(' · ') : 'הכול הושלם'}</Swap></span>}
+        </span>
+        {all > 0 && <span className="shrink-0 text-[14px] text-soft tabular-nums"><Swap>{`${done} מתוך ${all}`}</Swap></span>}
+        <span className="text-soft"><Arrow open={!!open} /></span>
+      </button>
+      <Fold open={!!open}>{open !== null && <Rows className="px-4 pb-2">{list.map((e) => <Thing key={e.id} e={e} p={p} />)}</Rows>}</Fold>
+    </li>
+  )
+}
+/** One exam of one person. The grade that is written here is of the מועד they are in; the others are in its own list. */
+function Thing({ e, p }: { e: SeenExam; p: { id: Id; name: string } }) {
+  const { date: today } = useClock()
+  const m = e.marks?.[p.id], how = outcomeOf(e, m), last = lastOf(m), { mark, need } = useMarks(e, p.id)
+  const [asked, setAsked] = useState(false)
+  const now: Sitting = how === 'b' || how === 'c' ? how : (last ?? 'a'), before = SITTINGS.slice(0, SITTINGS.indexOf(now)).map((x) => m?.[x]).filter((x) => typeof x === 'number')
+  const words = [how === null && !isLeft(e, how, today) ? dayName(e.date!, today) : how === 'pass' ? `${howIs(e, how)}${last === 'a' ? '' : ` ב${SITTING[last!]}`}` : leftWord(e, how), e.pass !== null && before.length && `קודם ${before.join(', ')}`].filter(Boolean).join(' · ')
+  const title = (
+    <span className="min-w-0 flex-1">
+      <span className="block text-[16px] leading-snug font-medium break-words">{e.title}</span>
+      <span className={`block text-[14px] ${how === 'pass' ? 'text-leaf' : how ? 'font-semibold text-alarm' : 'text-soft'}`}><Swap>{words}</Swap></span>
+    </span>
+  )
+  const look = 'flex min-h-11 min-w-0 flex-1 items-center text-start'
+  return (
+    <li data-row={e.id} className="border-t border-line py-1.5">
+      {e.pass === null && !e.skill ? (
+        <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1"><span className="flex min-w-24 flex-1">{title}</span><Three name={`${p.name}, ${e.title}`} m={m} state={how} mark={(x, value) => void mark(x, value)} need={(x) => void need(x)} /></div>
+      ) : (
+        <>
+          <div className="flex items-center gap-2">
+            {canSay(e, m) ? <button type="button" aria-expanded={asked} onClick={() => setAsked(!asked)} className={`press rounded-xl ${look}`}>{title}</button> : <span className={look}>{title}</span>}
+            {e.skill ? <Done e={e} p={p} m={m} /> : <span className="w-[4.25rem]"><Rows as="span" className="block"><span key={now} data-row={now} className="block"><Grade label={`${p.name}, ${e.title}, ${now === 'a' ? 'ציון' : `ציון ב${SITTING[now]}`}`} sitting="any" hint="ציון" value={m?.[now]} save={(n) => mark(now, n)} /></span></Rows></span>}
+          </div>
+          <Say e={e} p={p} m={m} open={asked && canSay(e, m)} />
+        </>
+      )}
+    </li>
+  )
+}
+
+/** What was written and not yet said to those whose it is. `named`: it is not in the exam's own list. */
+function Give({ e, named }: { e: SeenExam; named?: boolean }) {
+  const { v, act } = useTeam()
+  const ready = untold(e).filter((id) => v.members.some((m) => m.id === id))
+  // The button says that it worked, with what it was pressed with, before it goes.
+  const [held, setHeld] = useState<{ n: number; grades: boolean } | null>(null)
+  const [times, setTimes] = useState(0)
+  const { n, grades } = held ?? { n: ready.length, grades: e.pass !== null && ready.some((id) => typeof gradeOf(e.marks![id]) === 'number') }
+  const give = async () => {
+    // A grade that is still being written goes along: on an iPhone a press on a button does not leave the field.
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    setHeld({ n, grades })
+    try { await act('exam.give', { id: e.id }) } catch (err) { setHeld(null); throw err }
+  }
+  const label = grades ? (n === 1 ? 'חלוקת ציון אחד' : `חלוקת ${n} ציונים`) : n === 1 ? 'שליחת תוצאה אחת' : `שליחת ${n} תוצאות`
+  return (
+    <Fold open={n > 0}>
+      <div className={named ? 'pt-4' : 'pt-3 pb-1'}>
+        <Do key={times} run={give} onDone={() => { setHeld(null); setTimes(times + 1) }} label={named ? `${e.title}: ${label}` : label} done={grades ? (n === 1 ? 'הציון חולק' : 'הציונים חולקו') : n === 1 ? 'התוצאה נשלחה' : 'התוצאות נשלחו'} className="w-full bg-green text-on" />
+        <p className="mt-1.5 text-center text-[14px] text-soft">כל אחד מקבל התראה ורואה רק את {grades ? 'הציון' : 'התוצאה'} שלו.</p>
+      </div>
+    </Fold>
   )
 }
 
 type Part = 'b' | 'c' | 'none'
 /** Everyone's results, to be written one after the other. The places for מועד ב׳ and ג׳ are there only for whoever needs them. */
 function Marks({ e }: { e: SeenExam }) {
-  const { v, act, tryAct } = useTeam()
-  const { date: today } = useClock()
+  const { v, tryAct } = useTeam()
+  const { date: today } = useClock(), graded = e.pass !== null
   const [editing, setEditing] = useState(false)
   // Whoever was in a chosen part stays in it while their grade is being written, although they may no longer belong there.
   const [only, setOnly] = useState<{ what: Part; ids: Id[] } | null>(null)
-  const sums = examSums(v, e), { people, how, passed, none } = sums, ready = untold(e).filter((id) => v.members.some((m) => m.id === id))
+  const sums = examSums(v, e), { people, how, passed, none } = sums
   const list = only ? people.filter((p) => only.ids.includes(p.id) || sums[only.what].includes(p)) : people
   const pick = (what: Part) => setOnly(only?.what === what ? null : { what, ids: sums[what].map((p) => p.id) })
-  const mark = (member: Id, sitting: Sitting, value: number | null) => tryAct('exam.mark', { id: e.id, member, sitting, value })
-  const need = (member: Id, need: 'b' | 'c' | null) => tryAct('exam.need', { id: e.id, member, need })
+  const ask = useConfirm()
+  // Most have passed. Those whom it was asked about are the ones it is written for, whatever has been written meanwhile.
+  const past = !e.date || e.date <= today, others = useRef(0), some = none.length < people.length
+  if (none.length) others.current = none.length
+  const rest = () => ask({ calm: true, title: `${some ? 'כל השאר' : 'כולם'} ${e.skill ? 'ביצעו' : 'עברו'}?`, yes: 'כן, לסמן', body: `${none.map((p) => p.name).join(', ')}.${graded ? '\nהם יסומנו בלי ציון, ואפשר להוסיף אותו אחר כך.' : ''}`, run: () => void tryAct('exam.rest', { id: e.id, ids: none.map((p) => p.id) }) })
   /** Whose grade is not known: the one whose name was pressed. */
   const [asked, setAsked] = useState<Id | null>(null)
-  // The button says that it worked before it goes.
-  const [held, setHeld] = useState(0)
-  const [times, setTimes] = useState(0)
-  const give = async () => {
-    // A grade that is still being written goes along: on an iPhone a press on a button does not leave the field.
-    ;(document.activeElement as HTMLElement | null)?.blur()
-    setHeld(ready.length)
-    try { await act('exam.give', { id: e.id }) } catch (err) { setHeld(0); throw err }
-  }
   const toExcel = async () => {
     try { if (await handOver(examFile(e, v, today))) toast.success('הקובץ ירד') } catch { toast.error('הקובץ לא נוצר. נסו שוב') }
   }
-  const n = held || ready.length, graded = e.pass !== null
   // (It stays for as long as the list is open: nothing moves under the finger with the last one.)
-  const [hint] = useState(graded && none.length > 0)
+  const [hint] = useState((graded || !!e.skill) && none.length > 0)
   /** Whether there is a place to write in: for whoever needs this מועד, and for whoever has something from it or from a later one. */
   const has = (id: Id, x: Sitting) => { const m = e.marks![id], at = lastOf(m); return x === 'a' || how(id) === x || (!!at && SITTINGS.indexOf(at) >= SITTINGS.indexOf(x)) }
   const thrice = people.some((p) => has(p.id, 'c')), wide = thrice ? 'w-13' : 'w-[4.25rem]'
@@ -133,9 +300,9 @@ function Marks({ e }: { e: SeenExam }) {
         <Chip on={!only} onClick={() => setOnly(null)}>הכול</Chip>
         {chip('b', SITTING.b)}
         {chip('c', SITTING.c)}
-        {(none.length < people.length || only?.what === 'none') && chip('none', graded ? 'בלי ציון' : 'בלי תוצאה')}
+        {(none.length < people.length || only?.what === 'none') && chip('none', NONE(e))}
       </Rows>
-      {hint && <p className="pt-3 text-[14px] text-soft">אין ציון ידוע? לוחצים על השם ובוחרים מועד.</p>}
+      {hint && <p className="pt-3 text-[14px] text-soft">{graded ? 'לא יודעים את הציון? לוחצים על השם.' : 'צריך מועד ב׳ או ג׳? לוחצים על השם.'}</p>}
       {graded && (
         <div aria-hidden className="flex gap-2 pt-3 text-center text-[14px] text-soft">
           <span className="min-w-0 flex-1 text-start">ציון עובר: {e.pass}</span><span className={wide}>ציון</span>
@@ -146,38 +313,30 @@ function Marks({ e }: { e: SeenExam }) {
       <Rows className={graded ? 'pt-1' : 'pt-3'}>
         {list.map((p) => {
           const m = e.marks![p.id], state = how(p.id)
-          // (Only where saying it changes something: not for whoever passed, or was examined in מועד ב׳ and has a grade.)
-          const open = state !== 'pass' && outcomeOf(e, needing(e, m, 'c')) === 'c' && typeof m?.b !== 'number'
-          const name = <span className="min-w-0 break-words">{p.name}</span>, look = 'flex min-w-0 flex-1 items-center gap-1.5 text-start text-[16px] leading-snug font-medium'
+          const say = canSay(e, m), look = 'flex min-w-0 flex-1 items-center gap-1.5 text-start text-[16px] leading-snug font-medium'
+          const last = lastOf(m), word = e.skill && state && (state !== 'pass' ? howIs(e, state) : last !== 'a' && `ב${SITTING[last!]}`)
+          const name = <><span className="min-w-0 break-words">{p.name}</span><Swap id={`${state}${word}`}>{graded && state === 'pass' ? <span className="text-leaf"><Tick /><span className="sr-only">עבר</span></span> : graded && state === 'fail' ? <span className="text-[14px] font-semibold text-alarm">לא עבר</span> : word && <span className={`text-[14px] ${state === 'pass' ? 'font-normal text-soft' : 'font-semibold text-alarm'}`}>{word}</span>}</Swap></>
           return (
             <li key={p.id} data-row={p.id} className="border-t border-line py-1">
-              {graded ? (
+              {graded || e.skill ? (
                 <>
                   <div className="flex min-h-11 items-center gap-2">
-                    {open ? <button type="button" aria-expanded={asked === p.id} onClick={() => setAsked(asked === p.id ? null : p.id)} className={`press min-h-11 rounded-xl ${look}`}>{name}</button>
-                      : <span className={look}>{name}<Swap id={String(state)}>{state === 'pass' ? <span className="text-leaf"><Tick /><span className="sr-only">עבר</span></span> : state === 'fail' && <span className="text-[14px] font-semibold text-alarm">לא עבר</span>}</Swap></span>}
-                    {SITTINGS.filter((x) => x !== 'c' || thrice).map((x) => (
-                      <span key={x} className={wide}><Rows as="span" className="block">{has(p.id, x) && <span data-row={x} className="block"><Grade label={`${p.name}, ${x === 'a' ? 'ציון' : `ציון ב${SITTING[x]}`}`} sitting={x} value={m?.[x]} save={(n) => mark(p.id, x, n)} /></span>}</Rows></span>
+                    {say ? <button type="button" aria-expanded={asked === p.id} onClick={() => setAsked(asked === p.id ? null : p.id)} className={`press min-h-11 rounded-xl ${look}`}>{name}</button> : <span className={look}>{name}</span>}
+                    {e.skill ? <Done e={e} p={p} m={m} /> : SITTINGS.filter((x) => x !== 'c' || thrice).map((x) => (
+                      <span key={x} className={wide}><Rows as="span" className="block">{has(p.id, x) && <span data-row={x} className="block"><Written e={e} p={p} at={x} /></span>}</Rows></span>
                     ))}
                   </div>
-                  <Fold open={open && asked === p.id}>
-                    <div role="group" aria-label={`${p.name}: בלי ציון`} className="flex flex-wrap items-center gap-2 pt-1 pb-2">
-                      <span className="text-[14px] text-soft">צריך:</span>
-                      {(['b', 'c'] as const).map((x) => <Chip key={x} on={state === x} disabled={x === 'b' && state === 'b' && typeof m?.a === 'number'} onClick={() => void need(p.id, state === x ? null : x)}>{SITTING[x]}</Chip>)}
-                    </div>
-                  </Fold>
+                  <Say e={e} p={p} m={m} open={say && asked === p.id} />
                 </>
-              ) : <Passed name={p.name} m={m} state={state} mark={(x, value) => void mark(p.id, x, value)} need={(x) => void need(p.id, x)} />}
+              ) : <Passed e={e} p={p} m={m} state={state} />}
             </li>
           )
         })}
       </Rows>
-      <Fold open={n > 0}>
-        <div className="pt-3 pb-1">
-          <Do key={times} run={give} onDone={() => { setHeld(0); setTimes(times + 1) }} label={graded ? (n === 1 ? 'חלוקת ציון אחד' : `חלוקת ${n} ציונים`) : n === 1 ? 'שליחת תוצאה אחת' : `שליחת ${n} תוצאות`} done={graded ? 'הציונים חולקו' : 'התוצאות נשלחו'} className="w-full bg-green text-on" />
-          <p className="mt-1.5 text-center text-[14px] text-soft">כל אחד מקבל התראה ורואה רק את {graded ? 'הציון' : 'התוצאה'} שלו.</p>
-        </div>
+      <Fold open={past && none.length > 0 && only?.what !== 'b' && only?.what !== 'c'}>
+        <div className="pt-3"><button type="button" onClick={rest} className="press min-h-12 w-full rounded-full bg-tint px-4 text-[16px] font-semibold text-leaf"><Swap>{`${some ? 'כל השאר' : 'כולם'} ${e.skill ? 'ביצעו' : 'עברו'} (${none.length || others.current})`}</Swap></button></div>
       </Fold>
+      <Give e={e} />
       <div className="-mx-1 flex flex-wrap gap-x-4 text-[16px] font-medium text-leaf">
         <button type="button" onClick={() => setEditing(true)} className="press min-h-12 rounded-full px-1"><Swap>{sums.c.length && !e.third ? `עריכה וקביעת ${SITTING.c}` : sums.b.length && !e.second ? `עריכה וקביעת ${SITTING.b}` : 'עריכה'}</Swap></button>
         <button type="button" onClick={() => void toExcel()} className="press flex min-h-12 items-center gap-2 rounded-full px-1"><Icon icon={GoogleSheetIcon} />ייצוא לאקסל</button>
@@ -187,25 +346,33 @@ function Marks({ e }: { e: SeenExam }) {
   )
 }
 
+const Written = ({ e, p, at }: { e: SeenExam; p: { id: Id; name: string }; at: Sitting }) => { const { mark } = useMarks(e, p.id); return <Grade label={`${p.name}, ${at === 'a' ? 'ציון' : `ציון ב${SITTING[at]}`}`} sitting={at} value={e.marks![p.id]?.[at]} save={(n) => mark(at, n)} /> }
+
 /** Where there are no grades: whoever passed after מועד ב׳ or ג׳ passed in it. */
-function Passed({ name, m, state, mark, need }: { name: string; m: Mark | undefined; state: Outcome | null; mark: (at: Sitting, value: 1 | null) => void; need: (next: 'b' | 'c' | null) => void }) {
-  const last = lastOf(m), chip = 'px-3'
+function Passed({ e, p, m, state }: { e: SeenExam; p: { id: Id; name: string }; m: Mark | undefined; state: Outcome | null }) {
+  const { mark, need } = useMarks(e, p.id), last = lastOf(m)
   return (
     <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
-      <span className="flex min-h-11 min-w-24 flex-1 flex-col justify-center text-[16px] leading-snug font-medium break-words">{name}<Swap id={String(state === 'pass' && last)}>{state === 'pass' && last !== 'a' && <span className="text-[14px] font-normal text-soft">ב{SITTING[last!]}</span>}</Swap></span>
-      <span role="group" aria-label={name} className="flex gap-1.5">
-        <Chip on={state === 'pass'} className={chip} onClick={() => (state === 'pass' ? mark(last!, null) : mark(state === 'b' || state === 'c' ? state : 'a', 1))}>עבר</Chip>
-        {(['b', 'c'] as const).map((x) => <Chip key={x} on={state === x} className={chip} onClick={() => need(state === x ? null : x)}>{SITTING[x]}</Chip>)}
-      </span>
+      <span className="flex min-h-11 min-w-24 flex-1 flex-col justify-center text-[16px] leading-snug font-medium break-words">{p.name}<Swap id={String(state === 'pass' && last)}>{state === 'pass' && last !== 'a' && <span className="text-[14px] font-normal text-soft">ב{SITTING[last!]}</span>}</Swap></span>
+      <Three name={p.name} m={m} state={state} mark={(x, value) => void mark(x, value)} need={(x) => void need(x)} />
     </div>
+  )
+}
+function Three({ name, m, state, mark, need }: { name: string; m: Mark | undefined; state: Outcome | null; mark: (at: Sitting, value: 1 | null) => void; need: (next: 'b' | 'c' | null) => void }) {
+  const chip = 'px-3'
+  return (
+    <span role="group" aria-label={name} className="flex gap-1.5">
+      <Chip on={state === 'pass'} className={chip} onClick={() => (state === 'pass' ? mark(lastOf(m)!, null) : mark(state === 'b' || state === 'c' ? state : 'a', 1))}>עבר</Chip>
+      {(['b', 'c'] as const).map((x) => <Chip key={x} on={state === x} className={chip} onClick={() => need(state === x ? null : x)}>{SITTING[x]}</Chip>)}
+    </span>
   )
 }
 
 /** One grade. Enter goes on to the next person. */
-function Grade({ label, sitting, value, save }: { label: string; sitting: Sitting; value: number | null | undefined; save: (value: number | null) => Promise<boolean> }) {
+function Grade({ label, sitting, value, hint, save }: { label: string; sitting: Sitting | 'any'; value: number | true | null | undefined; hint?: string; save: (value: number | null) => Promise<boolean> }) {
   // What is typed stays on screen until the server has answered; if it refuses, the old value returns.
   const [draft, setDraft] = useState<string | null>(null)
-  const shown = value === undefined || value === null ? '' : String(value)
+  const shown = typeof value === 'number' ? String(value) : ''
   const commit = async () => {
     if (draft === null) return
     const text = draft.trim().replace(',', '.')
@@ -213,7 +380,7 @@ function Grade({ label, sitting, value, save }: { label: string; sitting: Sittin
     setDraft(null)
   }
   return (
-    <input aria-label={label} data-sitting={sitting} inputMode="decimal" placeholder={value === null ? '?' : undefined} enterKeyHint="next" value={draft ?? shown}
+    <input aria-label={label} data-sitting={sitting} inputMode="decimal" placeholder={value === null ? '?' : value ? 'עבר' : hint} enterKeyHint="next" value={draft ?? shown}
       onChange={(e) => setDraft(e.target.value.replace(/[^\d.,]/g, '').slice(0, 5))}
       onFocus={(e) => e.target.select()} onBlur={() => void commit()}
       onKeyDown={(e) => {
@@ -226,34 +393,38 @@ function Grade({ label, sitting, value, save }: { label: string; sitting: Sittin
   )
 }
 
+type Kind = 'grade' | 'pass' | 'skill'
+const kindOf = (e?: SeenExam): Kind => (!e ? 'grade' : e.skill ? 'skill' : e.pass === null ? 'pass' : 'grade')
 /** What an exam is, for the forms that make one. `exam`: what it was. */
 export function ExamFields({ exam }: { exam?: SeenExam }) {
-  const [graded, setGraded] = useState(exam ? exam.pass !== null : true)
-  // (What was written as a grade is not a yes or a no.)
+  const [kind, setKind] = useState(() => kindOf(exam)), graded = kind === 'grade', skill = kind === 'skill'
+  // (What was written as a grade is not a yes or a no. But of what has none it can still be said what it is.)
   const marks = Object.values(exam?.marks ?? {}), begun = marks.length > 0, third = !!exam?.third || marks.some((m) => m.b !== undefined)
+  const chip = (what: Kind, words: string) => (!begun || what !== 'grade') && <Chip on={kind === what} onClick={() => setKind(what)}>{words}</Chip>
   return (
     <Rows as="div" className="flex flex-col gap-4">
-      <Input label="שם המבחן או המטלה" name="title" data-same="title" defaultValue={exam?.title} required maxLength={60} placeholder="למשל: מבחן בטיחות" />
-      {!begun && (
-        <Group label="מה רושמים לכל אחד">
-          <div className="flex flex-wrap gap-2"><Chip on={graded} onClick={() => setGraded(true)}>ציון</Chip><Chip on={!graded} onClick={() => setGraded(false)}>עבר או לא</Chip></div>
-        </Group>
+      <input type="hidden" name="kind" value={kind} />
+      {(!begun || !graded) && (
+        <div data-row="kind"><Group label="מה זה">
+          <div className="flex flex-wrap gap-2">{chip('grade', 'מבחן')}{chip('pass', 'עבר או לא')}{chip('skill', 'הסמכה מעשית')}</div>
+        </Group></div>
       )}
+      <Input label={skill ? 'שם ההסמכה' : 'שם המבחן או המטלה'} name="title" data-same="title" defaultValue={exam?.title} required maxLength={60} placeholder={skill ? 'למשל: הסמכת קשר' : 'למשל: מבחן בטיחות'} />
       {graded && <div data-row="pass"><Input label="ציון עובר" name="pass" inputMode="numeric" required defaultValue={exam?.pass ?? 70} maxLength={3} hint="מי שמתחת לציון הזה מסומן למועד ב׳." /></div>}
-      <Input label="תאריך" name="date" type="date" defaultValue={exam?.date ?? ''} hint={exam ? undefined : 'לא חובה. על מבחן שעוד לפנינו כולם מקבלים התראה.'} />
-      {exam && <Input label="תאריך מועד ב׳" name="second" type="date" defaultValue={exam.second ?? ''} hint={third ? undefined : 'מי שקיבל ציון וצריך מועד ב׳ מקבל התראה עם התאריך.'} />}
+      <Input label="תאריך" name="date" type="date" defaultValue={exam?.date ?? ''} hint={exam ? undefined : skill ? 'לא חובה. על הסמכה שעוד לפנינו כולם מקבלים התראה.' : 'לא חובה. על מבחן שעוד לפנינו כולם מקבלים התראה.'} />
+      {exam && <Input label="תאריך מועד ב׳" name="second" type="date" defaultValue={exam.second ?? ''} hint={third ? undefined : skill ? 'מי שצריך מועד ב׳ מקבל התראה עם התאריך.' : 'מי שקיבל ציון וצריך מועד ב׳ מקבל התראה עם התאריך.'} />}
       {exam && third && <Input label="תאריך מועד ג׳" name="third" type="date" defaultValue={exam.third ?? ''} hint="כל אחד מקבל התראה רק על המועד שהוא צריך." />}
     </Rows>
   )
 }
-export const examOf = (f: FormData) => ({ title: f.get('title'), date: f.get('date') || null, second: f.get('second') || null, ...(f.has('third') && { third: f.get('third') || null }), pass: f.get('pass') || null })
+export const examOf = (f: FormData) => ({ title: f.get('title'), date: f.get('date') || null, second: f.get('second') || null, ...(f.has('third') && { third: f.get('third') || null }), ...(f.get('kind') === 'skill' ? { skill: true, pass: null } : { pass: f.get('pass') || null }) })
 
 export function ExamForm({ open, onClose, exam, onSaved }: { open: boolean; onClose: () => void; exam?: SeenExam; onSaved?: (id?: Id) => void }) {
   const { v, manager, act, tryAct } = useTeam()
   const ask = useConfirm()
   const mine = teamTitles(v).filter((n) => runsNaat(v, v.me, n.key))
   return (
-    <Sheet open={open} onClose={onClose} title={exam ? 'עריכת המבחן' : 'מבחן חדש'} saveLabel={exam ? 'שמירה' : 'הוספה'} done={exam ? 'נשמר' : 'נוסף'} onSaved={onSaved}
+    <Sheet open={open} onClose={onClose} title={exam ? (exam.skill ? 'עריכת ההסמכה' : 'עריכת המבחן') : 'מבחן או הסמכה'} saveLabel={exam ? 'שמירה' : 'הוספה'} done={exam ? 'נשמר' : 'נוסף'} onSaved={onSaved}
       save={(f) => act(exam ? 'exam.update' : 'exam.add', { id: exam?.id, ...examOf(f), naat: manager ? f.get('naat') || null : (exam?.naat ?? mine[0]?.key) })}>
       <ExamFields exam={exam} />
       {manager && (
@@ -262,7 +433,7 @@ export function ExamForm({ open, onClose, exam, onSaved }: { open: boolean; onCl
           {mine.map((n) => <option key={n.key} value={n.key}>{naatName(v, n.key)}</option>)}
         </Select>
       )}
-      {exam && <button type="button" className="press min-h-11 self-start rounded-full px-3 text-[15px] font-medium text-alarm" onClick={() => { onClose(); ask({ title: `למחוק את "${exam.title}"?`, body: 'כל התוצאות שלו יימחקו, גם אצל מי שכבר קיבל ציון.', yes: 'מחיקה', run: () => void tryAct('exam.delete', { id: exam.id }) }) }}>מחיקת המבחן</button>}
+      {exam && <button type="button" className="press min-h-11 self-start rounded-full px-3 text-[15px] font-medium text-alarm" onClick={() => { onClose(); ask({ title: `למחוק את "${exam.title}"?`, body: exam.skill ? 'כל מה שסומן בה יימחק.' : 'כל התוצאות שלו יימחקו, גם אצל מי שכבר קיבל ציון.', yes: 'מחיקה', run: () => void tryAct('exam.delete', { id: exam.id }) }) }}>{exam.skill ? 'מחיקת ההסמכה' : 'מחיקת המבחן'}</button>}
     </Sheet>
   )
 }

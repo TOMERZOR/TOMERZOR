@@ -2,7 +2,7 @@
 // written here by hand: such a file is a few short texts in a zip, and a library for it would weigh more than the whole app.
 // What can be worked out is a formula, with its result beside it for whatever shows the file without counting (a phone does).
 
-import { isTime, naatName, OUTCOME, outcomeOf, showSeconds, SITTING, SITTINGS, toSeconds, weekOf, type Metric, type NaatKey, type SeenExam, type Tracker, type View } from '../../shared/core.ts'
+import { howIs, isTime, naatName, OUTCOME, outcomeOf, showSeconds, SITTING, SITTINGS, toSeconds, weekOf, type Metric, type NaatKey, type SeenExam, type Tracker, type View } from '../../shared/core.ts'
 import { NUMBER } from './which'
 
 /**
@@ -160,32 +160,33 @@ export function tableFile(t: Tracker, naat: NaatKey, v: View, today: string, ope
   return pack(t.title, t.metrics.map((m) => ({ name: m.name, text: sheet(m) })), t.metrics.findIndex((m) => m.id === open))
 }
 
-/** The grades of an exam: who passed, and who needs מועד ב׳ or ג׳. There is a column for מועד ג׳ only once someone needs it. */
+/** The grades of an exam, or who has done what is practical: who passed, who needs מועד ב׳ or ג׳, and who has not been to it yet. There is a column for מועד ג׳ only once someone needs it. */
 export function examFile(e: SeenExam, v: View, today: string) {
   const { colour, deep, date, look, cell, line, top, foot, heading, sum, page, pack } = book(v, today)
   const all = inRows(v).map((p) => ({ name: p.name, m: e.marks?.[p.id], how: outcomeOf(e, e.marks?.[p.id]) })), last = TOP + all.length - 1, first = firstWidth(v)
   const times = e.pass === null ? [] : SITTINGS.filter((x) => x !== 'c' || all.some(({ m, how }) => m?.c !== undefined || how === 'c')), state = times.length + 1
   const heads = ['שם', ...times.map((x) => (x === 'a' ? 'ציון' : SITTING[x])), 'מצב'], width = heads.length, sizes: [number, number, number][] = [[1, 1, first], ...times.map((_, i): [number, number, number] => [i + 2, i + 2, 12]), [width, width, 16]], room = first + times.length * 12 + 16
   const written = (day: string) => day.split('-').reverse().join('.')
-  const about = [e.naat && naatName(v, e.naat), v.team.name, e.date && `המבחן ב־${written(e.date)}`, e.second && `${SITTING.b} ב־${written(e.second)}`, e.third && `${SITTING.c} ב־${written(e.third)}`, `נכון ל־${date}`].filter(Boolean).join(' · ')
-  const digits = all.some(({ m }) => times.some((x) => (m?.[x] ?? 0) % 1)) ? '0.0' : '0', known = (x: number | null | undefined) => typeof x === 'number'
-  /** The last time that has something written says how it stands. (What is written there without a grade is a word, and N of a word is 0.) */
-  const formula = (r: number) => times.reduce((rest, x, i) => { const at = `${letter(i + 1)}${r}`; return `IF(${at}<>"",IF(N(${at})>=${e.pass},"${OUTCOME.pass}","${OUTCOME[x === 'a' ? 'b' : x === 'b' ? 'c' : 'fail']}"),${rest})` }, '""')
+  const about = [e.naat && naatName(v, e.naat), v.team.name, e.date && `${e.skill ? 'ההסמכה' : 'המבחן'} ב־${written(e.date)}`, e.second && `${SITTING.b} ב־${written(e.second)}`, e.third && `${SITTING.c} ב־${written(e.third)}`, `נכון ל־${date}`].filter(Boolean).join(' · ')
+  const digits = all.some(({ m }) => times.some((x) => Number(m?.[x] ?? 0) % 1)) ? '0.0' : '0', known = (x: unknown) => typeof x === 'number'
+  /** The last time that has something written says how it stands. (What is written there without a grade is a word: N of it is 0, unless it says that they passed.) */
+  const word = all.some(({ m }) => times.some((x) => m?.[x] === true))
+  const formula = (r: number) => times.reduce((rest, x, i) => { const at = `${letter(i + 1)}${r}`; return `IF(${at}<>"",IF(${word ? `OR(${at}="${OUTCOME.pass}",N(${at})>=${e.pass})` : `N(${at})>=${e.pass}`},"${OUTCOME.pass}","${OUTCOME[x === 'a' ? 'b' : x === 'b' ? 'c' : 'fail']}"),${rest})` }, `"${howIs(e, null)}"`)
   const rows = [
     ...top(e.title, about, width, room),
     line(3, 26, heads.map((text, c) => cell(c, 3, look({ ...heading, side: c ? 'center' : 'right' }), text))),
     ...all.map(({ name, m, how }, i) => {
-      const r = TOP + i, base = { fill: i % 2 ? pale(colour, 0.045) : undefined, under: LINE }, style = look({ ...base, bold: how !== null && how !== 'pass', ink: how === 'pass' ? deep : INK }), word = how ? OUTCOME[how] : ''
+      const r = TOP + i, base = { fill: i % 2 ? pale(colour, 0.045) : undefined, under: LINE }, style = look({ ...base, bold: how !== null && how !== 'pass', ink: how === 'pass' ? deep : how ? INK : SOFT }), word = howIs(e, how)
       return line(r, 22, [
         cell(0, r, look({ ...base, side: 'right' }), name),
-        ...times.map((x, i) => (m?.[x] === null ? cell(i + 1, r, look({ ...base, ink: SOFT }), 'בלי ציון') : cell(i + 1, r, look({ ...base, format: digits }), m?.[x]))),
-        times.length ? cell(state, r, style, word, formula(r)) : cell(state, r, style, word || undefined),
+        ...times.map((x, i) => { const got = m?.[x]; return typeof got === 'number' || got === undefined ? cell(i + 1, r, look({ ...base, format: digits }), got) : cell(i + 1, r, look({ ...base, ink: SOFT }), got ? OUTCOME.pass : 'בלי ציון') }),
+        times.length ? cell(state, r, style, word, formula(r)) : cell(state, r, style, word),
       ])
     }),
     line(last + 1, 26, [
-      cell(0, last + 1, look({ ...sum, side: 'right' }), times.length ? 'ממוצע, וכמה עברו' : 'עברו'),
+      cell(0, last + 1, look({ ...sum, side: 'right' }), times.length ? 'ממוצע, וכמה עברו' : e.skill ? 'ביצעו' : 'עברו'),
       ...times.map((x, i) => { const got = all.map(({ m }) => m?.[x]).filter(known) as number[], cells = `${letter(i + 1)}${TOP}:${letter(i + 1)}${last}`; return cell(i + 1, last + 1, look({ ...sum, format: '0.0' }), got.length ? mean(got) : '', `IF(COUNT(${cells})=0,"",AVERAGE(${cells}))`) }),
-      cell(state, last + 1, look({ ...sum, format: `0"/${all.length}"` }), all.filter((x) => x.how === 'pass').length, `COUNTIF(${letter(state)}${TOP}:${letter(state)}${last},"${OUTCOME.pass}")`),
+      cell(state, last + 1, look({ ...sum, format: `0"/${all.length}"` }), all.filter((x) => x.how === 'pass').length, `COUNTIF(${letter(state)}${TOP}:${letter(state)}${last},"${howIs(e, 'pass')}")`),
     ]),
     ...(times.length ? [foot(last + 3, `ציון עובר: ${e.pass}. למי שנבחן יותר מפעם אחת קובע הציון האחרון.`, width, room)] : []),
   ]

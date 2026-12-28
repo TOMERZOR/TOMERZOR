@@ -38,8 +38,8 @@ export function NewsProvider({ children }: { children: ReactNode }) {
   const { v, sure, api } = useTeam()
   // A task for the whole team is everyone's. What someone wrote is not news to them.
   const mine = useMemo(() => v.tasks.filter((t) => t.who.includes(v.me) || !t.who.length), [v])
-  // (Nor is a grade to whoever gave it to themselves.)
-  const told = useMemo(() => (v.exams ?? []).filter((e) => e.mine && e.mine.by !== v.me), [v])
+  // (Nor is a grade to whoever gave it to themselves, or to anyone that they have done what is practical.)
+  const told = useMemo(() => (v.exams ?? []).filter((e) => e.mine && !e.skill && e.mine.by !== v.me), [v])
   const [seen, setSeen] = useState<Id[]>(() => {
     if (!api.demo) try { const s = JSON.parse(localStorage.getItem(SEEN) ?? 'null'); if (s?.me === v.me && Array.isArray(s.ids)) return s.ids } catch { /* starts over */ }
     // The first time on this phone, what is already there is not new.
@@ -66,7 +66,7 @@ export function NewsProvider({ children }: { children: ReactNode }) {
   }, [api, updates, waiting.length, v.memos])
 
   useAdded(useMemo(() => updates.filter((p) => p.one && p.turn !== undefined && turnNow(p)?.id === v.me), [updates, v.me]), ([p]) => toast.info(`התור שלך: ${p!.text.split('\n')[0]!.slice(0, 60)}`))
-  useAdded(useMemo(() => grades.map((e) => ({ id: toldKey(e), e })), [grades]), ([x]) => toast.info(`${x!.e.pass === null || gradeOf(x!.e.mine) === null ? 'התוצאה שלך מוכנה' : 'הציון שלך מוכן'}: ${x!.e.title}`))
+  useAdded(useMemo(() => grades.map((e) => ({ id: toldKey(e), e })), [grades]), ([x]) => toast.info(`${x!.e.pass === null || typeof gradeOf(x!.e.mine) !== 'number' ? 'התוצאה שלך מוכנה' : 'הציון שלך מוכן'}: ${x!.e.title}`))
   const clock = useClock()
   const due = useMemo(() => dueMemos(v), [v, clock])
   useAdded(due, ([m]) => toast.info(`לא לשכוח: ${m!.text.split('\n')[0]!.slice(0, 60)}`))

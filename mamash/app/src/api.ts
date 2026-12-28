@@ -38,7 +38,7 @@ async function call(path: string, token?: string, body?: object) {
   let res: Response
   try {
     // (Which app this is: an older one is not shown what it has never heard of.)
-    res = await fetch(`${API}${path}?v=4`, {
+    res = await fetch(`${API}${path}?v=5`, {
       method: body ? 'POST' : 'GET',
       headers: { ...(body && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) },
       body: body && JSON.stringify(body),
@@ -180,6 +180,10 @@ export function demo(): Backend {
   go('exam.mark', { id: exam, member: p[4], value: 61, sitting: 'b' }, p[5])
   go('exam.give', { id: exam }, p[5])
   go('exam.add', { title: 'מבחן ניווט עיוני', naat: 'nav', date: addDays(today, 4), pass: 70 }, p[1])
+  // What is practical: most have done it, one needs מועד ב׳, and two have not been to it yet.
+  const skill = go('exam.add', { title: 'הסמכת קשר', skill: true })
+  for (const id of [me, p[0], p[1], p[3], p[5]]) go('exam.mark', { id: skill, member: id, value: true })
+  go('exam.need', { id: skill, member: p[4], need: 'b' })
   for (const id of [p[2], p[5]]) go('medic.join', { date: today }, id)
   const pt = s.spaces.pt.trackers[0]
   s.members.forEach((m, i) => pt.metrics.forEach((metric, j) => [1, 2, 3].forEach((week) => {

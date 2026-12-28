@@ -48,6 +48,12 @@ function marked(v: View, t: SeenTask, who: Id, done: boolean, now: number): Seen
   return { ...t, done: over, doneBy: over && mine ? v.me : null, doneAt: over ? (t.doneAt ?? now) : null, each: { ...t.each!, n, ...(got && { got: put(got, who, done ? (got[who] ?? now) : undefined) }), ...(missing && { missing: v.members.map((m) => m.id).filter((id) => (id === who ? !done : missing.includes(id))) }) } }
 }
 const onExam = (v: View, id: Id, change: (e: SeenExam) => SeenExam | null): View => ({ ...v, exams: (v.exams ?? []).flatMap((e) => (e.id === id ? (change(e) ?? []) : e)) })
+/** What is practical everyone sees at once, without its being given out. */
+function opened(v: View, e: SeenExam, ids: Id[], now: number): SeenExam {
+  if (!e.skill) return e
+  const told = Object.fromEntries(ids.map((id) => [id, { ...e.marks![id], at: now, by: v.me }]))
+  return { ...e, given: { ...e.given, ...told }, ...(told[v.me] && { mine: told[v.me] }) }
+}
 
 /** Null when it is not known here how it will come out: then the screen waits for the server. */
 export function guess(v: View, type: string, a: Record<string, any>): Guess | null {
@@ -65,15 +71,16 @@ export function guess(v: View, type: string, a: Record<string, any>): Guess | nu
     case 'exam.delete': return (v) => onExam(v, a.id, () => null)
     case 'exam.need':
     case 'exam.mark': {
-      const n = a.value === null || type === 'exam.need' ? undefined : Math.round(Number(a.value) * 10) / 10
-      if (n !== undefined && !(n >= 0 && n <= 100)) return null
+      const n = a.value === null || type === 'exam.need' ? undefined : a.value === true ? true : Math.round(Number(a.value) * 10) / 10
+      if (typeof n === 'number' && !(n >= 0 && n <= 100)) return null
       return (v) => onExam(v, a.id, (e) => {
-        const had = e.marks?.[a.member], mark = type === 'exam.need' ? needing(e, had, a.need) : (put<number | null>({ ...had } as Record<string, number | null>, a.sitting, n) as Mark), none = !Object.keys(mark).length
+        const had = e.marks?.[a.member], mark = type === 'exam.need' ? needing(e, had, a.need) : (put<number | true | null>({ ...had } as Record<string, number | true | null>, a.sitting, n === true && e.pass === null ? 1 : n) as Mark), none = !Object.keys(mark).length
         const next = { ...e, marks: put(e.marks ?? {}, a.member, none ? undefined : mark), ...(none && { given: put(e.given ?? {}, a.member, undefined) }) }
         if (none && a.member === v.me) delete next.mine
-        return next
+        return none ? next : opened(v, next, [a.member], now)
       })
     }
+    case 'exam.rest': return (v) => onExam(v, a.id, (e) => { const ids = (a.ids as Id[]).filter((id) => !e.marks?.[id]); return opened(v, { ...e, marks: { ...e.marks, ...Object.fromEntries(ids.map((id) => [id, { a: e.pass === null ? 1 : true }])) } }, ids, now) })
     case 'exam.give': return (v) => onExam(v, a.id, (e) => {
       const to = untold(e), told = Object.fromEntries(to.map((id) => [id, { ...e.marks![id], at: now, by: v.me }]))
       return { ...e, given: { ...e.given, ...told }, ...(told[v.me] && { mine: told[v.me] }) }

@@ -6,7 +6,8 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { GlassTabs } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { choosesPeople, clock, gradeOf, howIs, inApp, isLeft, lastOf, naatName, outcomeOf, resultsOf, runsExam, runsNaat, SITTING, SITTINGS, takes, teamTitles, untold, type Id, type Mark, type NaatKey, type Outcome, type Score, type SeenExam, type Sitting, type View } from '../../shared/core.ts'
+import { choosesPeople, clock, gradeOf, howIs, inApp, isLeft, lastOf, naatName, outcomeOf, resultsOf, runsExam, runsNaat, SITTING, SITTINGS, takes, teamTitles, untold, type Id, type Mark, type NaatKey, type Outcome, type Score, type SeenExam, type Shown, type Sitting, type View } from '../../shared/core.ts'
+import { BoardRow } from './board'
 import { allDone, doneOf, examSums, examText, hasGrades, leftFor, leftWord, NONE, takersOf, WAIT, waitsOf } from './exam-text'
 import { examFile, handOver } from './excel'
 import { ring, Swap, Tick, useTurned } from './motion'
@@ -17,12 +18,12 @@ import { useClock, useTeam } from './team'
 import { Arrow, Avatar, Chip, crewOf, dayName, Do, Group, Icon, Input, Level, More, PeoplePicker, Select, Sheet, Toggle, useColour, useConfirm, useFound } from './ui'
 
 /** The newest first. One without a day stands by the day it was written. */
-const dayOf = (e: SeenExam) => e.date ?? clock(e.at).date
-const inOrder = (a: SeenExam, b: SeenExam) => dayOf(b).localeCompare(dayOf(a)) || b.at - a.at
+const dayOf = (e: Shown) => e.date ?? clock(e.at).date
+export const inOrder = (a: Shown, b: Shown) => dayOf(b).localeCompare(dayOf(a)) || b.at - a.at
 export const examsOf = (v: View, naat?: NaatKey) => (v.exams ?? []).filter((e) => naat === undefined || e.naat === naat).sort(inOrder)
 /** Whether this person may add an exam at all: the ממ״ש, or whoever has one of the team's titles. */
 export const mayExam = (v: View) => choosesPeople(v, v.me)
-export function examWords(list: SeenExam[]) {
+export function examWords(list: Shown[]) {
   const skills = list.filter((e) => e.skill).length, exams = list.length - skills
   return [exams && (exams === 1 ? 'מבחן אחד' : `${exams} מבחנים`), skills && (skills === 1 ? 'הסמכה אחת' : `${skills} הסמכות`)].filter(Boolean).join(' · ') || 'עוד אין כאן כלום'
 }
@@ -40,7 +41,7 @@ export function leftWords(v: View, today: string) {
 let byName = false
 /** `naat`: only of this one. */
 export function Exams({ naat, focus = null, empty }: { naat?: NaatKey; focus?: string | null; empty?: ReactNode }) {
-  const { v } = useTeam()
+  const { v, manager } = useTeam()
   const list = examsOf(v, naat), runs = naat === undefined ? runBy(v) : []
   const [names, setNames] = useState(byName && !focus), named = names && runs.length > 1
   const choose = (on: boolean) => { byName = on; setNames(on) }
@@ -85,6 +86,7 @@ export function Exams({ naat, focus = null, empty }: { naat?: NaatKey; focus?: s
           )}
         </div>
       </div>
+      {manager && naat === undefined && (list.length > 0 || v.board) && <div key="board" data-row="board"><BoardRow /></div>}
     </Rows>
   )
 }
@@ -151,7 +153,7 @@ type Went = 'sat' | 'pass' | 'no'
 /** How one time went, by itself. */
 const went = (e: SeenExam, m: Mark | undefined, x: Sitting): Went | null => { const how = outcomeOf(e, m?.[x] === undefined ? undefined : { a: m[x] }); return how === 'sat' || how === 'pass' ? how : how && 'no' }
 /** How it stands with them, under the name. `before`: with the grade that was not enough, where it is not beside it. */
-function standing(e: SeenExam, m: Mark | undefined, before = false) {
+export function standing(e: Shown, m: Mark | undefined, before = false) {
   const how = outcomeOf(e, m), last = lastOf(m), grade = gradeOf(m)
   if (how === null) return 'סימון תוצאה'
   if (how === 'pass') return `${howIs(e, how)}${last === 'a' ? '' : ` ב${SITTING[last!]}`}`

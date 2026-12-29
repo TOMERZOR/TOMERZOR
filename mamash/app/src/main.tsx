@@ -6,6 +6,7 @@ import { followGlass } from '@/components/liquid-glass/glass-layer'
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
 import { addDays, ALREADY, clock, inApp, isPoll, MEDICAL, NAATS, naatName, showPhone, teamTitles, titlesOf, type NaatKey, type Title } from '../../shared/core.ts'
 import { DEMO, demo, join, joinInfo, pair, Refused, server, setup, type Backend } from './api'
+import { BoardPage, keptBoard } from './board'
 import { EmblemPicker } from './emblem'
 import { Home, type Way } from './home'
 import { holderElsewhere, Naats, NaatSpace, wideFor } from './naats'
@@ -351,6 +352,8 @@ function Root() {
   const [token, setToken] = useState<string | null>(() => (DEMO ? 'demo' : (hashOf('k') ?? stored())))
   const [setupKey, setSetupKey] = useState(() => (DEMO ? null : hashOf('setup')))
   const [joinKey, setJoinKey] = useState(() => (DEMO ? null : hashOf('join')))
+  // The link to watch the exams goes before everything: whoever has the app on this phone too may press it. (An icon on Android starts from the plain address.)
+  const [see, setSee] = useState(() => hashOf('see') ?? (!DEMO && !location.hash && !stored() && matchMedia('(display-mode: standalone)').matches ? keptBoard() : null))
   const [known, setKnown] = useState(false)
   const [message, setMessage] = useState('')
   const api = useMemo<Backend | null>(() => (token ? (DEMO ? demo() : server(token)) : null), [token])
@@ -358,7 +361,7 @@ function Root() {
   const enter = useCallback((next: string) => {
     // The link stays in the address: an icon added to an iPhone's Home Screen starts from it.
     history.replaceState(null, '', `${location.pathname}#k=${next}`)
-    setSetupKey(null); setJoinKey(null); setMessage(''); setToken(next)
+    setSetupKey(null); setJoinKey(null); setSee(null); setMessage(''); setToken(next)
   }, [])
   const leave = useCallback((why = '') => { forget(); history.replaceState(null, '', location.pathname); setMessage(why); setToken(null) }, [])
   const closed = useCallback((why: string) => { setJoinKey(null); history.replaceState(null, '', location.pathname); setMessage(why) }, [])
@@ -369,8 +372,12 @@ function Root() {
     else leave(why)
   }, [token, enter, leave])
   useEffect(() => {
-    const changed = () => { const k = hashOf('k'), s = hashOf('setup'), j = hashOf('join'); if (k) enter(k); else if (s) setSetupKey(s); else if (j) { setKnown(false); setJoinKey(j) } }
-    if (DEMO) return
+    const changed = () => {
+      const board = hashOf('see')
+      setSee(board)
+      if (board || DEMO) return
+      const k = hashOf('k'), s = hashOf('setup'), j = hashOf('join'); if (k) enter(k); else if (s) setSetupKey(s); else if (j) { setKnown(false); setJoinKey(j) }
+    }
     window.addEventListener('hashchange', changed)
     return () => window.removeEventListener('hashchange', changed)
   }, [enter])
@@ -378,6 +385,11 @@ function Root() {
   // The address becomes the personal link, so an icon added to the Home Screen opens this person's app.
   useEffect(() => { if (token && (joinKey || setupKey)) history.replaceState(null, '', `${location.pathname}#k=${token}`) }, [token, joinKey, setupKey])
 
+  if (see) return (
+    <BoardPage key={see} linkKey={see} onBack={token ? () => { history.replaceState(null, '', `${location.pathname}${location.search}${DEMO ? '' : `#k=${token}`}`); setSee(null) } : undefined}
+      closed={(why) => <Gate title="הקישור לא פעיל" body={why}>{token && <Other onClick={() => enter(token)}>לאפליקציה שלי</Other>}</Gate>}
+      waiting={(online, retry) => <Gate title="מבחנים והסמכות" body={online ? 'רגע…' : 'אין חיבור לשרת. בדקו את האינטרנט.'} soon={online}>{!online && <Again run={retry} />}</Gate>} />
+  )
   // Somebody who is already in and presses the link they came by again simply gets the app.
   if (!api && setupKey) return <Setup setupKey={setupKey} onToken={enter} />
   if (!api && joinKey && known) return <Enter message="" onToken={enter} onNew={() => setKnown(false)} />

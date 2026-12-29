@@ -140,6 +140,8 @@ export type View = Omit<State, 'medic' | 'members' | 'posts' | 'spaces' | 'tasks
   memos?: Omit<Memo, 'rang'>[]
   /** Only for whoever chooses people: a group's name may say something of them. */
   crews?: Crew[]
+  /** The link that shows how the exams stand to someone who is not in the team, while there is one. Only for the ממ״ש and the administrator. */
+  board?: { key: string; grades: boolean }
   me: Id
   today: string
   members: (Omit<Member, 'prefs' | 'at' | 'since'> & { prefs?: Prefs })[]
@@ -355,6 +357,22 @@ export const untold = (e: Pick<SeenExam, 'marks' | 'given' | 'who'>) => Object.e
 export function restOf(e: Pick<Exam, 'pass' | 'skill'>, marks: Record<Id, Mark>, ids: Id[], sat: boolean): Record<Id, Mark> {
   const those = ids.filter((id) => !marks[id] || (!sat && outcomeOf(e, marks[id]) === 'sat'))
   return Object.fromEntries(those.map((id) => [id, { ...marks[id], [lastOf(marks[id]) ?? 'a']: sat && !e.skill ? 'sat' : e.pass === null ? 1 : true }]))
+}
+
+/** An exam as whoever holds the link to watch sees it. */
+export type Shown = Pick<Exam, 'id' | 'title' | 'date' | 'second' | 'third' | 'pass' | 'skill' | 'who' | 'at'> & { marks?: Record<Id, Mark> }
+/** What that link shows: names, and how each stands in what is theirs. Nothing else of the team is in it: no phones, and not who was told what. */
+export type Board = { team: { name: string; emblem?: string }; grades: boolean; members: { id: Id; name: string }[]; exams: Shown[] }
+/** `grades`: with everyone's grade. Without them a grade leaves here only as passed or not. (What was written of someone who was taken off an exam stays unseen.) */
+export function boardOf(s: { team: { name: string; emblem?: string }; members: { id: Id; name: string }[]; exams?: Shown[] }, grades: boolean): Board {
+  const bare = (e: Shown, m: Mark): Mark => (grades || e.pass === null ? { ...m } : Object.fromEntries(SITTINGS.flatMap((x) => (m[x] === undefined ? [] : [[x, typeof m[x] === 'number' ? (m[x] >= e.pass! ? true : null) : m[x]]]))))
+  return {
+    team: { name: s.team.name, ...(s.team.emblem && { emblem: s.team.emblem }) }, grades, members: s.members.map(({ id, name }) => ({ id, name })),
+    exams: (s.exams ?? []).map((e) => ({
+      id: e.id, title: e.title, date: e.date, second: e.second, third: e.third, pass: e.pass, at: e.at, ...(e.skill && { skill: e.skill }), ...(e.who && { who: e.who }),
+      marks: Object.fromEntries(Object.entries(e.marks ?? {}).flatMap(([id, m]) => (takes(e, id) && s.members.some((p) => p.id === id) ? [[id, bare(e, m)]] : []))),
+    })),
+  }
 }
 
 // ---------- What a ממ״ש keeps in mind ----------

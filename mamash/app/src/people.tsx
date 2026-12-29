@@ -283,7 +283,7 @@ function AddPerson({ open, onClose }: { open: boolean; onClose: () => void }) {
 
 const copyLink = async (link: string) => { try { await navigator.clipboard.writeText(link) } catch { throw new Error('ההעתקה לא הצליחה. אפשר ללחוץ לחיצה ארוכה על הקישור') } }
 /** The link itself, sending it in WhatsApp and copying it. */
-function SendLink({ link, href }: { link: string; href: string }) {
+export function SendLink({ link, href }: { link: string; href: string }) {
   return (
     <div className="flex flex-col gap-3">
       <p dir="ltr" className="rounded-2xl bg-current/8 px-4 py-3 text-left text-[14px] break-all select-all">{link}</p>

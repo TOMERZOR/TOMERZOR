@@ -1,0 +1,242 @@
+// How the exams stand, for someone who is not in the team: a page that is opened by a link, shows who has passed what and
+// changes by itself. There is nothing to press on it that changes anything. And the ממ״ש's side of it: making that link,
+// sending it and closing it.
+import { ViewIcon } from '@hugeicons/core-free-icons'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { GlassTabs } from '@/components/liquid-glass'
+import { clock, gradeOf, howIs, lastOf, outcomeOf, SITTING, takes, type Board, type Id, type Shown } from '../../shared/core.ts'
+import { boardLink, DEMO, Refused, watching } from './api'
+import { allDone, doneOf, examSums, leftFor, NONE, WAIT, waitsOf } from './exam-text'
+import { examWords, inOrder, standing } from './exams'
+import { Swap, Tick, useTurned } from './motion'
+import { opened } from './opening'
+import { SendLink } from './people'
+import { Fold, Rows } from './settle'
+import { mine } from './which'
+import { useClock, useTeam } from './team'
+import { Arrow, Avatar, Back, dayName, Do, Heading, Icon, Level, Logo, Sheet, Toggle, useConfirm, useLevel } from './ui'
+
+// ---------- What is seen by the link ----------
+
+const KEPT = mine('board')
+/** The link this phone came by, for an icon: on Android it starts from the plain address. */
+export const keptBoard = () => { try { return localStorage.getItem(KEPT) } catch { return null } }
+const keep = (key: string | null) => { try { if (key) localStorage.setItem(KEPT, key); else localStorage.removeItem(KEPT) } catch { /* private mode */ } }
+
+type Seen = { board: Board; at?: number }
+/** `waiting`: until it is here. `closed`: the link is not open any more. `onBack`: for whoever has the app itself on this phone. */
+export function BoardPage({ linkKey, onBack, waiting, closed }: { linkKey: string; onBack?: () => void; waiting: (online: boolean, retry: () => Promise<void>) => ReactNode; closed: (why: string) => ReactNode }) {
+  const [seen, setSeen] = useState<Seen | null>(null)
+  const [online, setOnline] = useState(true), [over, setOver] = useState('')
+  const order = useRef({ asked: 0, shown: 0 })
+  const refresh = useCallback(async () => {
+    const ticket = ++order.current.asked
+    try {
+      const next = await watching(linkKey).load()
+      // (An older answer that arrives late never replaces a newer one.)
+      if (ticket < order.current.shown) return
+      order.current.shown = ticket
+      setSeen(next); setOnline(true); setOver('')
+      if (!DEMO) keep(linkKey)
+    } catch (e) {
+      if (e instanceof Refused && e.status === 403) { keep(null); setSeen(null); setOver(e.message) } else setOnline(false)
+    }
+  }, [linkKey])
+  useEffect(() => { void refresh(); return watching(linkKey).watch(() => void refresh()) }, [linkKey, refresh])
+  // What changes it comes by itself. Where a network lets no such line through, it is asked for now and then as well.
+  useEffect(() => {
+    if (over) return
+    const id = setInterval(() => { if (!document.hidden) void refresh() }, online ? 60_000 : 10_000)
+    return () => clearInterval(id)
+  }, [online, over, refresh])
+  if (over) return closed(over)
+  if (!seen) return waiting(online, refresh)
+  return <Page {...seen} online={online} onBack={onBack} />
+}
+
+function Page({ board, at, online, onBack }: Seen & { online: boolean; onBack?: () => void }) {
+  const { date: today } = useClock()
+  useEffect(opened, [])
+  useLevel()
+  useLayoutEffect(() => { const was = document.title; document.title = `מבחנים והסמכות · ${board.team.name}`; return () => { document.title = was } }, [board.team.name])
+  const list = [...board.exams].sort(inOrder), [names, setNames] = useState(false), named = names && list.length > 1, turned = useTurned(String(named))
+  // (Those who have nothing to do of these are not counted, and nothing is said before the first result.)
+  const people = board.members.filter((p) => list.some((e) => takes(e, p.id))), left = people.filter((p) => leftFor(list, p.id, today).length), begun = list.some((e) => Object.keys(e.marks ?? {}).length)
+  const skills = list.filter((e) => e.skill), groups = [['exams', 'מבחנים', list.filter((e) => !e.skill)], ['skills', 'הסמכות מעשיות', skills]] as const
+  return (
+    <div className="shell">
+      <div aria-hidden data-glass-skip="" className="clock" />
+      <div className="page">
+        <div className="relative flex min-h-[calc(100%+1px)] flex-col overflow-x-clip">
+          <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col px-4 pt-[calc(var(--top)+12px)] pb-[calc(env(safe-area-inset-bottom)+32px)]">
+            <header className="pb-5">
+              <div className="bar">
+                <div className="flex w-[88px] flex-col items-center gap-0.5"><Logo badge={board.team} className="h-[29px] w-[88px]" /><span className="-my-1 max-w-full truncate py-1 text-[14px] leading-none font-bold">{board.team.name}</span></div>
+                <p className="flex items-center gap-1.5 rounded-full bg-tint px-3.5 py-2 text-[14px] font-medium text-leaf"><Icon icon={ViewIcon} size={17} />לצפייה בלבד</p>
+              </div>
+              <Fold open={!online}><p role="status" className="mt-3 rounded-2xl bg-ink px-4 py-2.5 text-[15px] text-bg">אין חיבור כרגע. זה המצב האחרון שהגיע, והוא יתעדכן לבד.</p></Fold>
+            </header>
+            <main className="arrive flex flex-1 flex-col gap-5">
+              <div>
+                {onBack && <Back to="לאפליקציה שלי" onClick={onBack} />}
+                <Heading title="מבחנים והסמכות" detail={<Swap>{at ? `עודכן ${dayName(clock(at).date, today)} ב־${hour(at)}` : examWords(list)}</Swap>} />
+              </div>
+              <Rows as="div" className="flex flex-col gap-5">
+                {begun && people.length > 0 && (
+                  <section key="all" data-row="all" aria-label="בסך הכול" className="panel px-4 pt-3.5 pb-4">
+                    <p className="flex items-center gap-1.5 text-[17px] font-semibold">{!left.length && <span className="text-leaf"><Tick /></span>}<Swap>{left.length ? (left.length === 1 ? `לאחד מתוך ${people.length} נשאר מה להשלים` : `ל־${left.length} מתוך ${people.length} נשאר מה להשלים`) : allDone(board, list)}</Swap></p>
+                    <Level part={1 - left.length / people.length} className="mt-3 h-1.5" />
+                  </section>
+                )}
+                {list.length > 1 && <div key="how" data-row="how"><GlassTabs size="lg" aria-label="איך להציג" value={named ? 'names' : 'things'} onValueChange={(how) => setNames(how === 'names')} options={[{ value: 'things', label: 'לפי נושא' }, { value: 'names', label: 'לפי שם' }]} /></div>}
+                <div key="list" data-row="list">
+                  <div key={String(named)} className={turned}>
+                    {named ? (
+                      <Rows className="panel overflow-hidden">{[...people].sort((a, b) => a.name.localeCompare(b.name, 'he')).map((p) => <Person key={p.id} p={p} list={list} />)}</Rows>
+                    ) : (
+                      <Rows as="div" className="flex flex-col gap-5">
+                        {groups.map(([id, title, some]) => some.length > 0 && (
+                          <section key={id} data-row={id} aria-label={title}>
+                            {skills.length > 0 && <h3 className="px-1 pb-2 text-[20px] font-bold">{title}</h3>}
+                            <Rows className="panel overflow-hidden">{some.map((e) => <Thing key={e.id} board={board} e={e} start={list.length === 1} />)}</Rows>
+                          </section>
+                        ))}
+                        {!list.length && <p key="empty" data-row="empty" className="panel px-6 py-8 text-center text-[16px] text-soft">עוד אין כאן מבחנים. ברגע שיתווסף מבחן הוא יופיע כאן.</p>}
+                      </Rows>
+                    )}
+                  </div>
+                </div>
+              </Rows>
+              <p className="mt-auto pt-3 text-center text-[14px] text-soft">העמוד מתעדכן לבד. אין צורך לרענן.</p>
+            </main>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+const hour = (at: number) => new Intl.DateTimeFormat('he-IL', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' }).format(at)
+/** A grade, where there is one to show. */
+const shownGrade = (e: Shown, id: Id) => { const n = gradeOf(e.marks?.[id]); return e.pass !== null && typeof n === 'number' ? n : null }
+
+/** One exam: how many, and with a press who. */
+function Thing({ board, e, start }: { board: Board; e: Shown; start: boolean }) {
+  const { date: today } = useClock()
+  const [open, setOpen] = useState(start)
+  const { people, passed, b, c, fail, sat, none, sums } = examSums(board, e), ahead = !!e.date && e.date > today
+  const on = (date: string | null) => (date && date >= today ? `, ${dayName(date, today)}` : '')
+  const parts = [
+    { id: 'pass', words: e.skill ? 'ביצעו' : 'עברו', who: passed, look: 'text-leaf' }, { id: 'b', words: `צריכים ${SITTING.b}${on(e.second)}`, who: b, look: 'text-alarm' }, { id: 'c', words: `צריכים ${SITTING.c}${on(e.third)}`, who: c, look: 'text-alarm' },
+    { id: 'fail', words: 'לא עברו', who: fail, look: 'text-alarm' }, { id: 'sat', words: `נבחנו, ${WAIT(e)}`, who: sat, look: 'text-soft' }, { id: 'none', words: none.length === people.length && ahead ? 'צריכים לעשות' : NONE(e), who: none, look: 'text-soft' },
+  ].filter((x) => x.who.length)
+  const about = [e.date && dayName(e.date, today), e.who && `${people.length} מהצוות`].filter(Boolean).join(' · ')
+  return (
+    <li data-row={e.id} className="border-t border-line first:border-t-0">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press flex min-h-[72px] w-full items-center gap-3 px-4 py-3 text-start">
+        <span className="min-w-0 flex-1">
+          <span className="block text-[17px] leading-snug font-semibold break-words">{e.title}</span>
+          {about && <span className="mt-0.5 block text-[14px] text-soft">{about}</span>}
+          <span className="mt-1 block text-[14px] font-medium text-leaf tabular-nums"><Swap id={sums.join()}>{none.length === people.length ? (ahead ? 'עוד לפנינו' : 'עוד אין תוצאות') : <span className="flex flex-wrap gap-x-2.5">{sums.map((x, i) => <span key={i} className="whitespace-nowrap">{x}</span>)}</span>}</Swap></span>
+        </span>
+        <span className="text-soft"><Arrow open={open} /></span>
+      </button>
+      <Fold open={open}>
+        <Rows as="div" className="flex flex-col gap-4 px-4 pb-4">
+          {parts.map(({ id, words, who, look }) => (
+            <section key={id} data-row={id} aria-label={words}>
+              <h4 className={`flex items-center gap-1 text-[14px] font-semibold ${look}`}>{id === 'pass' && <Tick size={15} />}{words} ({who.length})</h4>
+              <Rows className="mt-2 flex flex-wrap gap-2">
+                {who.map((p) => {
+                  const grade = shownGrade(e, p.id), last = lastOf(e.marks?.[p.id])
+                  return <li key={p.id} data-row={p.id} className="flex items-center gap-1.5 rounded-full bg-current/5 px-3 py-1.5 text-[15px]">{p.name}{grade !== null && <b className="font-semibold tabular-nums">{grade}</b>}{id === 'pass' && last !== 'a' && <span className="text-[13px] text-soft">{SITTING[last!]}</span>}</li>
+                })}
+              </Rows>
+            </section>
+          ))}
+        </Rows>
+      </Fold>
+    </li>
+  )
+}
+
+/** One person: how much of theirs is behind them, and with a press what. */
+function Person({ p, list }: { p: { id: Id; name: string }; list: Shown[] }) {
+  const { date: today } = useClock()
+  const [open, setOpen] = useState(false)
+  const own = list.filter((e) => takes(e, p.id)), left = leftFor(own, p.id, today), done = doneOf(own, p.id).length, waits = waitsOf(own, p.id).length, all = done + waits + left.length
+  const words = left.length ? `נשאר: ${left.map(({ e }) => e.title).join(', ')}` : waits ? 'ממתין לתוצאות' : done ? 'הכול הושלם' : ''
+  return (
+    <li data-row={p.id} className="border-t border-line first:border-t-0">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press flex min-h-18 w-full items-center gap-3 px-4 py-3 text-start">
+        <Avatar name={p.name} size={40} />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[17px] leading-snug font-semibold break-words">{p.name}</span>
+          {words && <span className={`mt-0.5 block text-[14px] ${left.length || waits ? 'text-soft' : 'font-medium text-leaf'}`}><Swap>{words}</Swap></span>}
+        </span>
+        {all > 0 && <span className="shrink-0 text-[14px] text-soft tabular-nums"><Swap>{`${done} מתוך ${all}`}</Swap></span>}
+        <span className="text-soft"><Arrow open={open} /></span>
+      </button>
+      <Fold open={open}>
+        <Rows className="px-4 pb-2">
+          {own.map((e) => {
+            const m = e.marks?.[p.id], how = outcomeOf(e, m), grade = shownGrade(e, p.id)
+            return (
+              <li key={e.id} data-row={e.id} className="flex min-h-14 items-center gap-3 border-t border-line py-2">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[16px] leading-snug font-medium break-words">{e.title}</span>
+                  <span className={`flex items-center gap-1 text-[14px] ${how === 'pass' ? 'text-leaf' : how && how !== 'sat' ? 'font-semibold text-alarm' : 'text-soft'}`}>{how === 'pass' && <Tick size={15} />}<Swap>{how === null ? (e.date && e.date > today ? dayName(e.date, today) : howIs(e, how)) : standing(e, m)}</Swap></span>
+                </span>
+                {grade !== null && <span className="shrink-0 text-[18px] font-bold tabular-nums"><Swap>{String(grade)}</Swap></span>}
+              </li>
+            )
+          })}
+        </Rows>
+      </Fold>
+    </li>
+  )
+}
+
+// ---------- The ממ״ש's side ----------
+
+/** The line under the exams that opens it. */
+export function BoardRow() {
+  const { v } = useTeam(), [open, setOpen] = useState(false)
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className="press panel flex min-h-14 w-full items-center gap-3 px-4 py-3 text-start">
+        <Icon icon={ViewIcon} className="text-leaf" />
+        <span className="min-w-0 flex-1 text-[17px] leading-snug font-semibold">קישור לצפייה</span>
+        <span className={`shrink-0 text-[15px] ${v.board ? 'font-medium text-leaf' : 'text-soft'}`}><Swap>{v.board ? 'פעיל' : 'למפקדים'}</Swap></span>
+        <span className="-rotate-90 text-soft rtl:rotate-90"><Arrow open={false} /></span>
+      </button>
+      <BoardSheet open={open} onClose={() => setOpen(false)} />
+    </>
+  )
+}
+
+function BoardSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { v, act, tryAct } = useTeam(), ask = useConfirm()
+  const [grades, setGrades] = useState(false), on = v.board ? v.board.grades : grades
+  // (While it is being closed the pane keeps the link it showed.)
+  const last = useRef(v.board)
+  if (v.board) last.current = v.board
+  const link = last.current ? boardLink(last.current.key, last.current.grades) : ''
+  const text = `מבחנים והסמכות של ${v.team.name}, מי עבר ומי עוד לא:\n${link}\n\nהקישור לצפייה בלבד ומתעדכן לבד.`
+  return (
+    <Sheet open={open} onClose={onClose} title="קישור לצפייה" description="מי שמקבל את הקישור רואה מי עבר מה ומה נשאר לכל אחד. כל סימון שלך מופיע שם מיד. אי אפשר לשנות משם כלום, ולא רואים שום דבר אחר מהאפליקציה.">
+      <div data-row="grades"><Toggle label="עם הציונים" detail={on ? 'רואים את הציון של כל אחד' : 'רואים רק מי עבר ומי לא'} on={on} set={(next) => { setGrades(next); if (v.board) void tryAct('board.on', { grades: next }) }} /></div>
+      <div data-row="link">
+        <Fold open={!v.board}><Do run={() => act('board.on', { grades })} label="יצירת קישור" className="w-full bg-green text-on" /></Fold>
+        <Fold open={!!v.board}>{link && (
+          <div className="flex flex-col gap-3">
+            <SendLink link={link} href={`https://wa.me/?text=${encodeURIComponent(text)}`} />
+            <div className="flex flex-wrap justify-between gap-x-4 text-[15px] font-medium">
+              <a href={link} className="press flex min-h-11 items-center rounded-full px-3 text-leaf">איך זה נראה משם</a>
+              <button type="button" className="press min-h-11 rounded-full px-3 text-alarm" onClick={() => { onClose(); ask({ title: 'למחוק את הקישור?', body: 'מי שקיבל אותו לא יראה יותר כלום. אפשר ליצור קישור חדש בכל רגע.', yes: 'מחיקה', run: () => void tryAct('board.off') }) }}>מחיקת הקישור</button>
+            </div>
+          </div>
+        )}</Fold>
+      </div>
+    </Sheet>
+  )
+}

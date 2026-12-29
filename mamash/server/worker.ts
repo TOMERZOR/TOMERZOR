@@ -10,22 +10,25 @@
 //  A team's own, under /t/<1-7>. (Team 5 was here before there were others, and has them at the root.)
 //   POST /setup       { key, team, emblem, name, phone, courseStart, weeks } -> { token }   once, with the team's setup key
 //   GET  /emblem/<id>                             the picture the team put up
+//   POST /board/see   { key } -> { board, at }    how the exams stand, for whoever holds the link to watch, and when that last changed
 //   POST /pair        { code } -> { token }       the one-time code that moves a person to their Home Screen app
 //   POST /join/info   { key } -> { free, own, team }   the נע״תים still free, for someone holding the team's sign-up link
 //   POST /join        { key, name, phone, naat } -> { token }   signs up
-//   GET  /ws          WebSocket; the first message is { token }, then { t: 'changed' } on every change
+//   GET  /ws          WebSocket; the first message is { token }, then { t: 'changed' } on every change. With { board: key } only on what that link shows
 //  with Authorization: Bearer <token>, and ?v=<how much the app knows of>: 2 titles other than the first seven, 3 reports between them, 4 a third time for an exam, 5 what is practical, 6 whoever waits for a result:
 //   GET  /state       what this person may see; for the ממ״ש also who has no notifications on
 //   POST /act         { type, ... } -> { view, id }       see shared/core.ts
 //   POST /link        { id } -> { token }         a new personal link for someone (ממ״ש, administrator)
 //   POST /invite      -> { key, until }           the team's sign-up link; made if there is none (ממ״ש, administrator)
 //   POST /invite/off                              closes it
+//   POST /board       { grades } -> { view }      the link to watch: made if there is none, with everyone's grades or without (ממ״ש, administrator)
+//   POST /board/off   -> { view }                 closes it
 //   POST /people      -> { people }               in the other teams, for team 5's administrator to choose a נע״ת מסלולי from
 //   POST /emblem      { image } -> { view }       a picture for the team, or null for none (ממ״ש, administrator)
 //   POST /pair/new    -> { code }
 //   GET  /push/key    POST /push/on { subscription }    POST /push/off { endpoint }    POST /push/test
 
-import { act, AppError, clock, create, dayWas, forgetPast, freeNaats, gradeOf, hasPassing, inApp, isLead, isManager, isWide, join, managers, NAATS, nextStep, phone, resultsOf, runSteps, schedulePush, SITTINGS, upgrade, view, waiting, wants, type Action, type DayWas, type Errand, type Mark, type Push, type Report, type SeenExam, type State, type Told, type View } from '../shared/core.ts'
+import { act, AppError, boardOf, clock, create, dayWas, forgetPast, freeNaats, gradeOf, hasPassing, inApp, isLead, isManager, isWide, join, managers, NAATS, nextStep, phone, resultsOf, runSteps, schedulePush, SITTINGS, upgrade, view, waiting, wants, type Action, type DayWas, type Errand, type Mark, type Push, type Report, type SeenExam, type State, type Told, type View } from '../shared/core.ts'
 import { candidates, forTeam, hear, holding, newCourse, reportOf, runErrand, take, TEAMS, upgradeCourse, type Candidate, type Course as Shared } from '../shared/course.ts'
 import { encryptPayload, vapidHeader, newVapidKeys, cleanSubscription, type Subscription, type VapidKeys } from './push.ts'
 
@@ -34,6 +37,8 @@ type Env = { TEAM: DurableObjectNamespace; COURSE: DurableObjectNamespace; SETUP
 type Jobs = { flushAt?: number; dates?: string[]; by?: string[]; before?: Record<string, DayWas>; purgeAt?: number }
 /** The sign-up link's key is kept as it is, so the same link can be shown and sent again until it closes. */
 type Invite = { key: string; until: number }
+/** The link to watch. Its key is kept as it is, as the sign-up link's. `at`: when what it shows last changed. */
+type Watch = { key: string; grades: boolean; at?: number }
 /** What a team says to the course, and how much of the course it knew then. */
 type Said = { report: Report; rev: number }
 type SavedSub = { m: string; sub: Subscription }
@@ -91,10 +96,27 @@ export class Team {
   }
 
   async save(next: State) {
-    const changed = parts('s:', this.state, next)
+    const before = this.state, changed = parts('s:', before, next)
     // First here, then on the disk: many answers may arrive together, and each must start from the one before it.
     this.state = next
     if (Object.keys(changed).length) await this.storage.put(changed)
+    // Whoever watches is told only of what they can see: most changes are not theirs to know of.
+    if (!before || !['s:exams', 's:members', 's:team'].some((part) => part in changed)) return
+    const watch = await this.storage.get<Watch>('board')
+    if (!watch || JSON.stringify(boardOf(before, watch.grades)) === JSON.stringify(boardOf(next, watch.grades))) return
+    await this.storage.put('board', { ...watch, at: Date.now() } satisfies Watch)
+    this.watched()
+  }
+  /** Says to whoever watches that there is something new, or with `over` that the link is closed. */
+  watched(over = false) {
+    for (const ws of this.ctx.getWebSockets()) {
+      if (!(ws.deserializeAttachment() as { board?: true } | null)?.board) continue
+      try { if (over) ws.close(4001, 'closed'); else ws.send('{"t":"changed"}') } catch { /* a closing socket */ }
+    }
+  }
+  async watch(key: unknown) {
+    const watch = await this.storage.get<Watch>('board')
+    return this.state && watch && typeof key === 'string' && key.length < 100 && (await hash(key)) === (await hash(watch.key)) ? watch : null
   }
   /** The team as one person sees it. An older app falls over what it has never heard of: a task of another title, being asked for a report, or a grade that is not known. (Whoever passed without one is for it as if nothing was written yet, and a practical certification is not there.) */
   async see(me: string, now: number, app: number): Promise<View> {
@@ -106,7 +128,8 @@ export class Team {
     if (app < 4) v.exams = v.exams?.map(twoSittings)
     if (!isManager(this.state!, me)) return v
     const on = new Set([...(await this.storage.list<SavedSub>({ prefix: 'sub:' })).values()].map((s) => s.m))
-    return { ...v, quiet: v.members.filter((m) => inApp(m) && !on.has(m.id)).map((m) => m.id) }
+    const board = await this.storage.get<Watch>('board')
+    return { ...v, quiet: v.members.filter((m) => inApp(m) && !on.has(m.id)).map((m) => m.id), ...(board && { board: { key: board.key, grades: board.grades } }) }
   }
 
   /** The team's picture is kept apart from the rest, which goes to every phone on every change. */
@@ -231,6 +254,11 @@ export class Team {
       this.ctx.waitUntil(this.tell(team))
       return json({ token: await this.issue(r.id!) })
     }
+    if (path === '/board/see' && request.method === 'POST') {
+      const watch = await this.watch(body.key)
+      if (!watch) throw new AppError('הקישור הזה נמחק או הוחלף. בקשו קישור חדש ממי ששלח אותו', 403)
+      return json({ board: boardOf(this.state!, watch.grades), at: watch.at })
+    }
     if (path === '/pair' && request.method === 'POST') return this.pair(String(body.code ?? ''), now)
 
     const me = await this.who(request.headers.get('Authorization')?.replace(/^Bearer /, ''))
@@ -280,6 +308,21 @@ export class Team {
         if (!isManager(this.state, me)) throw new AppError('אין לך הרשאה לפעולה הזאת', 403)
         await this.storage.delete('invite')
         return json({ ok: true })
+      }
+      case '/board': {
+        if (!isManager(this.state, me)) throw new AppError('אין לך הרשאה לפעולה הזאת', 403)
+        const had = await this.storage.get<Watch>('board')
+        await this.storage.put('board', { ...(had ?? { key: random(18) }), grades: body.grades === true } satisfies Watch)
+        this.watched()
+        this.changed(managers(this.state))
+        return json({ view: await this.see(me, now, app) })
+      }
+      case '/board/off': {
+        if (!isManager(this.state, me)) throw new AppError('אין לך הרשאה לפעולה הזאת', 403)
+        await this.storage.delete('board')
+        this.watched(true)
+        this.changed(managers(this.state))
+        return json({ view: await this.see(me, now, app) })
       }
       case '/emblem': {
         if (!isManager(this.state, me)) throw new AppError('אין לך הרשאה לפעולה הזאת', 403)
@@ -342,8 +385,14 @@ export class Team {
   }
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
     if (message === 'ping') return ws.send('pong')
-    let token: unknown
-    try { token = JSON.parse(String(message)).token } catch { /* closed below */ }
+    let token: unknown, board: unknown
+    try { ({ token, board } = JSON.parse(String(message))) } catch { /* closed below */ }
+    if (board !== undefined) {
+      if (!(await this.watch(board))) return ws.close(4001, 'closed')
+      ws.serializeAttachment({ board: true })
+      ws.send('{"t":"ready"}')
+      return
+    }
     const me = await this.who(typeof token === 'string' ? token : null)
     if (!me) return ws.close(4001, 'unknown')
     ws.serializeAttachment({ me })

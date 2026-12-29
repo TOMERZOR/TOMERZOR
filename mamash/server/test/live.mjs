@@ -217,6 +217,47 @@ assert.equal((await call('/act', { token: b, body: [1] })).status, 400)
 const again = await reminded
 assert.deepEqual([again.status, /כבר נשלחה/.test(again.error)], [400, true])
 
+// the link to watch the exams: made and closed by the ממ״ש, shows only names and how they stand, and changes by itself
+{
+  // (By now בית is the ממ״ש.)
+  const plain = joiner.token
+  const see = (key) => call('/board/see', { body: { key } })
+  assert.deepEqual([(await see('nope')).status, (await see()).status, (await call('/board', { token: plain, body: {} })).status], [403, 403, 403])
+  const quiz = (await act(admin, 'exam.add', { title: 'מבחן לצפייה', pass: 80 })).id
+  await act(admin, 'exam.mark', { id: quiz, member: bId, value: 93 })
+  const { board: { key, grades } } = (await call('/board', { token: admin, body: {} })).view
+  assert.equal(grades, false)
+  assert.equal((await call('/state', { token: plain })).view.board, undefined)
+  const shown = async () => { const r = await see(key); return { ...r, mark: r.board?.exams.find((e) => e.id === quiz)?.marks[bId] } }
+  const first = await shown()
+  assert.deepEqual([first.status, first.mark, first.at, Object.keys(first.board).sort()], [200, { a: true }, undefined, ['exams', 'grades', 'members', 'team']])
+  assert.ok(!/9725|phone|given/.test(JSON.stringify(first)))
+  // It opens nothing else, and nothing can be done with it.
+  assert.deepEqual([(await call('/state', { token: key })).status, (await act(key, 'exam.delete', { id: quiz })).status], [401, 401])
+  const told = [], eye = new WebSocket(B.replace('http', 'ws') + '/ws'), shut = new Promise((r) => { eye.onclose = (e) => r(e.code) })
+  await new Promise((r) => { eye.onopen = r })
+  eye.onmessage = (e) => told.push(e.data)
+  eye.send(JSON.stringify({ board: key }))
+  await until(() => told.includes('{"t":"ready"}'))
+  // (What is not theirs to see does not reach them: not even that something has changed.)
+  await act(admin, 'event.add', { date: today, start: '12:00', end: '13:00', title: 'סוד' })
+  await act(admin, 'exam.give', { id: quiz })
+  await act(admin, 'exam.mark', { id: quiz, member: bId, value: 95 })
+  assert.equal(told.length, 1)
+  await act(admin, 'exam.mark', { id: quiz, member: bId, value: 70 })
+  await until(() => told.length === 2)
+  const next = await shown()
+  assert.deepEqual([next.mark, Math.abs(next.at - Date.now()) < 5000], [{ a: null }, true])
+  assert.equal((await call('/board', { token: admin, body: { grades: true } })).view.board.key, key)
+  await until(() => told.length === 3)
+  assert.deepEqual((await shown()).mark, { a: 70 })
+  assert.equal((await call('/board/off', { token: plain, body: {} })).status, 403)
+  assert.equal((await call('/board/off', { token: admin, body: {} })).view.board, undefined)
+  assert.deepEqual([await shut, (await shown()).status], [4001, 403])
+  assert.notEqual((await call('/board', { token: admin, body: {} })).view.board.key, key)
+  await act(admin, 'exam.delete', { id: quiz })
+}
+
 // taking access away closes everything
 await act(b, 'mamash.give', { id: (await call('/state', { token: admin })).view.me })
 await act(admin, 'member.revoke', { id: bId })

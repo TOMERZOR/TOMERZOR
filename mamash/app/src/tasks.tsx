@@ -1,11 +1,11 @@
-import { Add01Icon, Cancel01Icon, Certificate01Icon, Notification01Icon, NoteIcon, StethoscopeIcon } from '@hugeicons/core-free-icons'
+import { Add01Icon, Cancel01Icon, Notification01Icon, StethoscopeIcon } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState } from 'react'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { addDays, canEditTask, canTick, inApp, isWide, MEDICAL, naatName, underOf, type Id, type NaatKey, type SeenTask, type View } from '../../shared/core.ts'
-import { dueMemos, mayMemo, Memos, MEMOS, memoWords, openMemos } from './memos'
-import { ExamForm, Exams, examsOf, examWords, leftWords, mayExam } from './exams'
+import { Memos, MEMOS, memoWords, openMemos } from './memos'
+import { ExamForm, Exams, examsOf, examWords, mayExam } from './exams'
 import { InGlass, ring, Swap, Tick, useTurned, wait } from './motion'
 import { Dot, useNews } from './news'
 import { Reach } from './people'
@@ -22,9 +22,8 @@ export const closed = (t: SeenTask) => (t.each?.got ? t.each.n >= t.each.of : t.
 const order = (a: SeenTask, b: SeenTask) => (a.due ?? '9').localeCompare(b.due ?? '9') || a.at - b.at
 
 export function Tasks({ filter, setFilter, focus, onBack }: { filter: string; setFilter: (filter: string) => void; focus: string | null; onBack: () => void }) {
-  const { v, manager, mamash, tryAct } = useTeam()
-  const { date: today } = useClock()
-  const { fresh, grades } = useNews()
+  const { v, manager, tryAct } = useTeam()
+  const { fresh } = useNews()
   const [form, setForm] = useState<{ task: SeenTask | null; key: number } | null>(null)
   const [open, setOpen] = useState<'task' | 'area' | 'exam' | null>(null)
   const [exams, setExams] = useState(0)
@@ -34,17 +33,15 @@ export function Tasks({ filter, setFilter, focus, onBack }: { filter: string; se
   const shown = v.tasks.filter((t) => (filter === 'mine' ? mine(t) : area ? t.area === area.id : true))
   const edit = (task: SeenTask | null) => { setForm({ task, key: Date.now() }); setOpen('task') }
   const all = examsOf(v), may = mayExam(v), onExams = filter === EXAMS
-  // What the ממ״ש keeps for themselves. (`useClock` above: the hour of one of them may have come.)
-  const memos = mayMemo(v), kept = openMemos(v).length, due = dueMemos(v).length
+  const kept = openMemos(v).length
   const newExam = () => { setExams((n) => n + 1); setOpen('exam') }
-  const medic = v.medic[today]?.count ?? 0
   const turned = useTurned(filter)
 
   const plus = (face: string, onClick: () => void) => <GlassButton size="lg" material="tinted" className="bg-green text-on" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={onClick}>{face}</GlassButton>
   if (inside(filter)) return (
     <div className="flex flex-col gap-5">
       <div>
-        <Back to="כל המשימות" onClick={onBack} />
+        <Back to="בית" onClick={onBack} />
         <Heading title={onExams ? 'מבחנים והסמכות' : 'לא לשכוח'} detail={<Swap>{onExams ? examWords(all) : memoWords(kept)}</Swap>}>{onExams && may && plus('הוספה', newExam)}</Heading>
       </div>
       {onExams ? <Exams key={focus} focus={focus} empty={<Empty bare title="עוד אין כאן כלום" body={may ? 'מוסיפים מבחן או הסמכה מעשית פעם אחת, ורואים מי עבר, מי צריך מועד ב׳ או ג׳ ומי טרם ביצע.' : 'כשיהיה מבחן או תהיה הסמכה, מה שלך יופיע כאן.'} />} /> : <Memos focus={focus} />}
@@ -65,29 +62,6 @@ export function Tasks({ filter, setFilter, focus, onBack }: { filter: string; se
 
       <div key={filter} className={`${turned} flex flex-col gap-5`}>
         {filter === MEDICAL && <Medic />}
-        {filter === 'all' && (
-          <div className="panel overflow-hidden">
-          {memos && (
-            <button type="button" onClick={() => setFilter(MEMOS)} className="press flex min-h-14 w-full items-center gap-3 border-b border-line px-4 py-3 text-start">
-              <Icon icon={NoteIcon} className="text-leaf" />
-              <span className="flex-1 font-semibold">לא לשכוח</span>
-              <span className={`text-[15px] ${due ? 'font-semibold text-alarm' : 'text-soft'}`}><Swap>{due ? 'הגיע הזמן' : kept ? memoWords(kept) : 'רשימה רק שלך'}</Swap></span>
-            </button>
-          )}
-          <button type="button" onClick={() => setFilter(MEDICAL)} className="press flex min-h-14 w-full items-center gap-3 px-4 py-3 text-start">
-            <Icon icon={StethoscopeIcon} className="text-leaf" />
-            <span className="flex-1 font-semibold">מסדר חובש</span>
-            <span className="text-[15px] text-soft"><Swap>{v.medic[today]?.mine ? 'נרשמת להיום' : mamash && medic ? (medic === 1 ? 'נרשם אחד להיום' : `${medic} נרשמו להיום`) : 'הרשמה'}</Swap></span>
-          </button>
-          {(all.length > 0 || may) && (
-            <button type="button" onClick={() => setFilter(EXAMS)} className="press flex min-h-14 w-full items-center gap-3 border-t border-line px-4 py-3 text-start">
-              <Icon icon={Certificate01Icon} className="text-leaf" />
-              <span className="flex-1 font-semibold">מבחנים והסמכות</span>
-              <span className={`text-[15px] ${grades.length ? 'font-semibold text-news' : 'text-soft'}`}><Swap>{grades.length ? 'ציון חדש' : leftWords(v, today) ?? examWords(all)}</Swap></span>
-            </button>
-          )}
-          </div>
-        )}
         <TaskList tasks={shown} onOpen={edit} focus={focus} glance={!area && filter !== 'mine'}
           empty={<Empty bare title="אין משימות פתוחות" body={manager ? 'משימה חדשה תגיע כהתראה למי שתבחרו.' : 'כשתעלה משימה חדשה תגיע אליך התראה.'} />} />
         {area && manager && area.id !== MEDICAL && (

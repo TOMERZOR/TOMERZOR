@@ -1,6 +1,6 @@
 // The updates: what the ממ״ש and the נע״תים tell the team, and the team's answer in one press. One card
 // serves all of them, on the updates screen and in a נע״ת's own place. The first screen only says how many wait.
-import { Add01Icon, ArrowLeft01Icon, Cancel01Icon, Home01Icon, Megaphone01Icon, Notification01Icon, Tick02Icon, UserAdd01Icon, WhatsappIcon } from '@hugeicons/core-free-icons'
+import { Add01Icon, ArrowLeft01Icon, Cancel01Icon, Home01Icon, Notification01Icon, Tick02Icon, UserAdd01Icon, WhatsappIcon } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { GlassButton } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
@@ -14,7 +14,7 @@ import { Invite, Reach, whatsapp } from './people'
 import { Replies, ReportForm, saidHere } from './reports'
 import { Fold, Rows } from './settle'
 import { useClock, useTeam } from './team'
-import { ago, Avatar, Body, Chip, dayName, Do, Empty, firstLine, Group, Heading, Icon, Input, Level, naatIcon, nearTop, Sheet, TextArea, Toggle, useConfirm, useFound } from './ui'
+import { ago, Avatar, Back, Body, Chip, dayName, Do, Empty, firstLine, Group, Heading, Icon, Input, Level, naatIcon, Sheet, TextArea, Toggle, useConfirm, useFound, type BackTo } from './ui'
 import { FIRST } from './which'
 
 
@@ -385,7 +385,7 @@ export function UpdateList({ items, first = 0, focus = null, empty }: { items: I
   )
 }
 
-export function Updates({ focus }: { focus: string | null }) {
+export function Updates({ focus, back }: { focus: string | null; back: BackTo }) {
   const { v, manager, naatsOf } = useTeam()
   const { updates, waiting } = useNews()
   const [open, setOpen] = useState(false)
@@ -397,50 +397,15 @@ export function Updates({ focus }: { focus: string | null }) {
   const isFirst = (p: Item) => first.includes(p.id), apart = updates.filter(isFirst)
   return (
     <div className="flex flex-col gap-5">
+      <div>
+      <Back to={back.to} onClick={back.run} />
       <Heading title="עדכונים" detail={<Swap>{waiting.length ? (waiting.length === 1 ? 'עדכון אחד מחכה לך' : `${waiting.length} עדכונים מחכים לך`) : 'מהממ״ש ומהנע״תים'}</Swap>}>
         {from !== undefined && <GlassButton size="lg" material="tinted" className="bg-green text-on" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={() => setOpen(true)}>עדכון</GlassButton>}
       </Heading>
+      </div>
       <UpdateList items={[...apart, ...updates.filter((p) => !isFirst(p))]} first={apart.length} focus={focus} empty={<Empty title="אין עדיין עדכונים" body={from === undefined ? 'מה שהממ״ש והנע״תים יכתבו יופיע כאן.' : 'כותבים פעם אחת, כולם מקבלים התראה ועונים בלחיצה.'} />} />
       {from !== undefined && <Compose open={open} onClose={() => setOpen(false)} naat={from} wide={wide} />}
     </div>
-  )
-}
-
-/** Near the top of the page. A card that came above what is being read would push it down. */
-function useAtTop() {
-  const [top, setTop] = useState(nearTop)
-  useEffect(() => {
-    const look = () => setTop(nearTop())
-    look()
-    // (A box's own scroll is only heard on the way in.)
-    window.addEventListener('scroll', look, { passive: true, capture: true })
-    return () => window.removeEventListener('scroll', look, { capture: true })
-  }, [])
-  return top
-}
-
-/** On the first screen: how many updates wait for this person, and what the newest is about. */
-export function WaitingRow({ onOpen }: { onOpen: () => void }) {
-  const { v } = useTeam()
-  const { waiting } = useNews(), top = useAtTop(), p = waiting[0]
-  // (It does not push down what is being read.)
-  const [on, setOn] = useState(false)
-  if (on !== (!!p && (on || top))) setOn(!on)
-  return (
-    <Rows aria-label="מחכה לך">
-      {on && p && (
-        <li data-row="waiting" className="pt-3">
-          <button type="button" onClick={onOpen} className="press panel flex min-h-15 w-full items-center gap-3 py-2.5 ps-4 pe-4 text-start">
-            <span className="relative grid size-9 shrink-0 place-items-center rounded-xl bg-tint text-leaf"><Icon icon={Megaphone01Icon} size={20} /><Dot on what="" silent className="-end-0.5 -top-0.5" /></span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[16px] font-semibold"><Swap>{waiting.length === 1 ? 'עדכון אחד מחכה לך' : `${waiting.length} עדכונים מחכים לך`}</Swap></span>
-              <span className="block truncate text-[14px] text-soft">{p.key ? naatName(v, p.key) : 'הממ״ש'}: {firstLine(p.text)}</span>
-            </span>
-            <Icon icon={ArrowLeft01Icon} size={18} className="text-soft" />
-          </button>
-        </li>
-      )}
-    </Rows>
   )
 }
 

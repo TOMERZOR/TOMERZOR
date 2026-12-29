@@ -1,16 +1,16 @@
-import { Calendar03Icon, Certificate01Icon, Cancel01Icon, CheckListIcon, Megaphone01Icon, Settings02Icon, StarAward01Icon, UserGroupIcon } from '@hugeicons/core-free-icons'
+import { Calendar03Icon, CheckListIcon, Home01Icon, Notification01Icon, StarAward01Icon } from '@hugeicons/core-free-icons'
 import { StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type SyntheticEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { GlassButton, GlassTabs, setGlassTempo } from '@/components/liquid-glass'
-import { GlassSearch, type GlassSearchLayer } from '@/components/liquid-glass/glass-search'
 import { followGlass } from '@/components/liquid-glass/glass-layer'
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
 import { addDays, ALREADY, clock, inApp, isPoll, MEDICAL, NAATS, naatName, showPhone, teamTitles, titlesOf, type NaatKey, type Title } from '../../shared/core.ts'
 import { DEMO, demo, join, joinInfo, pair, Refused, server, setup, type Backend } from './api'
 import { EmblemPicker } from './emblem'
+import { Home, type Way } from './home'
 import { holderElsewhere, Naats, NaatSpace, wideFor } from './naats'
 import { Dot, NewsProvider, useAdded, useNews, withNews } from './news'
-import { People } from './people'
+import { People, Reach } from './people'
 import { renew } from './push'
 import { Schedule } from './schedule'
 import { CourseFields, Settings } from './settings'
@@ -20,6 +20,7 @@ import { examsOf } from './exams'
 import { MEMOS } from './memos'
 import { InGlass, Swap } from './motion'
 import { opened } from './opening'
+import { useSearch, type Layer } from './search'
 import { EXAMS, inside, Tasks } from './tasks'
 import { forget, messageOf, TeamProvider, TOKEN, useClock, useTeam } from './team'
 import { ago, Chip, Confirms, dayName, firstLine, Doings, Group, Icon, Input, Logo, nearTop, toTop, useDoing, useLevel, Wrong, type Badge } from './ui'
@@ -62,9 +63,15 @@ function Rays() {
 
 // ---------- Where the person is ----------
 
-const TABS = [['schedule', 'לוז', Calendar03Icon], ['updates', 'עדכונים', Megaphone01Icon], ['tasks', 'משימות', CheckListIcon], ['team', 'צוות', UserGroupIcon], ['naats', 'נע״תים', StarAward01Icon]] as const
+const TABS = [['home', 'בית', Home01Icon], ['schedule', 'לוז', Calendar03Icon], ['tasks', 'משימות', CheckListIcon], ['naats', 'נע״תים', StarAward01Icon]] as const
 type Tab = (typeof TABS)[number][0]
-type Place = { tab: Tab | 'settings'; naat: NaatKey | null; day: string; filter: string; focus: string | null; n: number; top?: number }
+/** What has no tab: the updates are behind the bell, the team and the settings are in the home screen's list. */
+const ASIDE = { updates: 'עדכונים', team: 'הצוות', settings: 'הגדרות' } as const
+type Aside = keyof typeof ASIDE
+/** `from`: the tab that one of those was opened over, and the way back leads to. */
+type Place = { tab: Tab | Aside; from?: Tab; naat: NaatKey | null; day: string; filter: string; focus: string | null; n: number; top?: number }
+const aside = (p: Pick<Place, 'tab'>): p is { tab: Aside } => p.tab in ASIDE
+const tabName = (tab: Tab) => TABS.find(([value]) => value === tab)![1]
 
 /** Notifications name a place: `post-<id>`, `tasks`, `exams`, `memos`, `medic`, `team`, `naat-pt`, `schedule-2026-01-31`. */
 function placeOf(go: string | null, today: string): Partial<Place> {
@@ -80,18 +87,19 @@ function placeOf(go: string | null, today: string): Partial<Place> {
 }
 /** What is inside another place: the way back leads there. */
 const within = (p: Place) => p.tab === 'tasks' && inside(p.filter)
-const outOf = (p: Place): Partial<Place> => (p.tab === 'settings' ? { tab: 'schedule', naat: null } : within(p) ? { tab: 'tasks', filter: 'all' } : { naat: null })
+const outOf = (p: Place): Partial<Place> => (aside(p) ? { tab: p.from ?? 'home' } : within(p) ? { tab: 'home', filter: 'all' } : { naat: null })
+/** The screen that is open stands inside this tab. */
+const under = (p: Place): Tab | '' => (p.tab === 'updates' ? '' : aside(p) || within(p) ? 'home' : (p.tab as Tab))
 
 function App({ onLeave }: { onLeave: () => void }) {
   const { v, online, api } = useTeam()
   const { fresh, updates, waiting, grades, due } = useNews()
   const news: Partial<Record<Tab, string>> = {
-    ...(waiting.length > 0 && { updates: 'מחכים לתשובה שלך' }),
     ...(due.length > 0 ? { tasks: 'הגיע הזמן של תזכורת' } : fresh.some((t) => !t.naat) ? { tasks: 'יש משימה חדשה' } : grades.length > 0 && { tasks: 'יש ציון חדש' }),
     ...(fresh.some((t) => t.naat) && { naats: 'יש משימה חדשה' }),
   }
   const { date: today } = useClock()
-  const [place, setPlace] = useState<Place>(() => ({ tab: 'schedule', naat: null, day: clock(Date.now()).date, filter: 'all', focus: null, n: 0, ...placeOf(new URLSearchParams(location.search).get('go'), clock(Date.now()).date), ...lastPlace<Place>() }))
+  const [place, setPlace] = useState<Place>(() => ({ tab: 'home', naat: null, day: clock(Date.now()).date, filter: 'all', focus: null, n: 0, ...placeOf(new URLSearchParams(location.search).get('go'), clock(Date.now()).date), ...lastPlace<Place>() }))
   useEffect(() => keepPlace(place), [place])
   useEffect(opened, [])
   useLevel()
@@ -111,7 +119,8 @@ function App({ onLeave }: { onLeave: () => void }) {
   const go = useCallback((next: Partial<Place>) => {
     setPlace((old) => {
       const to = { ...old, focus: null, ...next, n: old.n + 1 }
-      const deep = (p: Place) => p.tab === 'settings' || p.naat !== null || within(p)
+      if (aside(to) && !aside(old)) to.from = old.tab as Tab
+      const deep = (p: Place) => aside(p) || p.naat !== null || within(p)
       setSide(deep(to) && !deep(old) ? 'deep' : deep(old) && !deep(to) ? 'back' : undefined)
       return to
     })
@@ -119,13 +128,13 @@ function App({ onLeave }: { onLeave: () => void }) {
   }, [])
   useAdded(waiting, (now) => {
     // At the top of these two it shows itself.
-    if ((place.tab === 'schedule' || place.tab === 'updates') && nearTop()) return
+    if ((place.tab === 'home' || place.tab === 'updates') && nearTop()) return
     toast.info(now.length > 1 ? `${now.length} עדכונים חדשים` : now[0].ask === 'count' ? 'מצבה' : now[0].ask === 'report' ? 'מחכים לדיווח שלך' : now[0].one ? 'נפתחה הרשמה לתורים' : `${isPoll(now[0]) ? 'סקר' : 'עדכון'} חדש ${now[0].key ? `מ${naatName(v, now[0].key)}` : 'לצוות'}`)
   })
 
   // (One that has been deleted meanwhile, here or by someone else: back to all of them.)
   const naat = place.naat !== null && titlesOf(v).some((n) => n.key === place.naat) ? place.naat : null
-  const isDeep = place.tab === 'settings' || naat !== null || within(place)
+  const isDeep = aside(place) || naat !== null || within(place)
   useEffect(() => {
     if (isDeep && !history.state?.deep) history.pushState({ deep: true }, '')
     const back = () => { if (isDeep) go(outOf(place)) }
@@ -144,20 +153,19 @@ function App({ onLeave }: { onLeave: () => void }) {
     return () => navigator.serviceWorker?.removeEventListener('message', heard)
   }, [api, go])
 
-  const layers = useMemo<GlassSearchLayer[]>(() => [
-    { value: 'people', label: 'אנשים', icon: <Icon icon={UserGroupIcon} />, items: v.members.map((m) => ({ value: m.id, label: m.name, description: v.mamash.id === m.id ? 'ממ״ש' : titlesOf(v).filter((n) => v.naats[n.key] === m.id).map((n) => naatName(v, n.key)).join(', ') || (inApp(m) ? showPhone(m.phone) : 'לא באפליקציה'), keywords: [...(inApp(m) ? [showPhone(m.phone), showPhone(m.phone).replace(/-/g, '')] : []), ...(v.mamash.id === m.id ? ['ממש', 'ממ״ש'] : [])] })) },
-    { value: 'events', label: 'לוז', icon: <Icon icon={Calendar03Icon} />, items: v.events.filter((e) => e.date >= addDays(today, -7)).sort((a, b) => Number(a.date < today) - Number(b.date < today) || a.date.localeCompare(b.date) || a.start.localeCompare(b.start)).map((e) => ({ value: e.id, label: e.title, description: `${dayName(e.date, today)} ${e.start}${e.place ? ` · ${e.place}` : ''}`, keywords: [e.place, e.note].filter(Boolean) })).concat(Object.entries(v.notes ?? {}).filter(([d]) => d >= addDays(today, -7)).sort().map(([d, note]) => ({ value: d, label: note.split('\n')[0]!.slice(0, 80), description: `דגשים · ${dayName(d, today)}`, keywords: [note, 'דגשים'] }))) },
-    { value: 'updates', label: 'עדכונים', icon: <Icon icon={Megaphone01Icon} />, items: updates.map((p) => ({ value: p.id, label: p.text.split('\n')[0]!.slice(0, 80), description: `${p.key ? naatName(v, p.key) : v.members.find((m) => m.id === p.by)?.name ?? v.team.name} · ${ago(p.at)}`, keywords: [p.text] })) },
-    { value: 'tasks', label: 'משימות', icon: <Icon icon={CheckListIcon} />, items: v.tasks.map((t) => ({ value: t.id, label: t.title, description: t.done ? 'בוצע' : t.due ? `עד ${dayName(t.due, today)}` : 'פתוחה', keywords: [t.note, ...t.who.map((id) => v.members.find((m) => m.id === id)?.name ?? '')].filter(Boolean) })).concat((v.memos ?? []).map((m) => ({ value: m.id, label: firstLine(m.text), description: `לא לשכוח${m.done ? ' · סומן' : ''}`, keywords: [m.text] }))) },
-    { value: 'exams', label: 'מבחנים והסמכות', icon: <Icon icon={Certificate01Icon} />, items: examsOf(v).map((e) => ({ value: e.id, label: e.title, description: [e.naat ? naatName(v, e.naat) : e.skill ? 'הסמכה מעשית' : 'מבחן', e.date && dayName(e.date, today)].filter(Boolean).join(' · '), keywords: [...(e.skill ? ['הסמכה', 'הסמכות', 'מעשית'] : ['מבחן']), 'ציון', 'ציונים', 'מועד ב', 'מועד ג'] })) },
-    { value: 'places', label: 'נע״תים ועוד', icon: <Icon icon={StarAward01Icon} />, items: [
+  const layers = useMemo<Layer[]>(() => [
+    { value: 'people', label: 'אנשים', items: v.members.map((m) => ({ value: m.id, label: m.name, extra: m.id !== v.me && <Reach person={m} />, description: v.mamash.id === m.id ? 'ממ״ש' : titlesOf(v).filter((n) => v.naats[n.key] === m.id).map((n) => naatName(v, n.key)).join(', ') || (inApp(m) ? showPhone(m.phone) : 'לא באפליקציה'), keywords: [...(inApp(m) ? [showPhone(m.phone), showPhone(m.phone).replace(/-/g, '')] : []), ...(v.mamash.id === m.id ? ['ממש', 'ממ״ש'] : [])] })) },
+    { value: 'events', label: 'לוז', items: v.events.filter((e) => e.date >= addDays(today, -7)).sort((a, b) => Number(a.date < today) - Number(b.date < today) || a.date.localeCompare(b.date) || a.start.localeCompare(b.start)).map((e) => ({ value: e.id, label: e.title, description: `${dayName(e.date, today)} ${e.start}${e.place ? ` · ${e.place}` : ''}`, keywords: [e.place, e.note].filter(Boolean) })).concat(Object.entries(v.notes ?? {}).filter(([d]) => d >= addDays(today, -7)).sort().map(([d, note]) => ({ value: d, label: note.split('\n')[0]!.slice(0, 80), description: `דגשים · ${dayName(d, today)}`, keywords: [note, 'דגשים'] }))) },
+    { value: 'updates', label: 'עדכונים', items: updates.map((p) => ({ value: p.id, label: p.text.split('\n')[0]!.slice(0, 80), description: `${p.key ? naatName(v, p.key) : v.members.find((m) => m.id === p.by)?.name ?? v.team.name} · ${ago(p.at)}`, keywords: [p.text] })) },
+    { value: 'tasks', label: 'משימות', items: v.tasks.map((t) => ({ value: t.id, label: t.title, description: t.done ? 'בוצע' : t.due ? `עד ${dayName(t.due, today)}` : 'פתוחה', keywords: [t.note, ...t.who.map((id) => v.members.find((m) => m.id === id)?.name ?? '')].filter(Boolean) })).concat((v.memos ?? []).map((m) => ({ value: m.id, label: firstLine(m.text), description: `לא לשכוח${m.done ? ' · סומן' : ''}`, keywords: [m.text] }))) },
+    { value: 'exams', label: 'מבחנים והסמכות', items: examsOf(v).map((e) => ({ value: e.id, label: e.title, description: [e.naat ? naatName(v, e.naat) : e.skill ? 'הסמכה מעשית' : 'מבחן', e.date && dayName(e.date, today)].filter(Boolean).join(' · '), keywords: [...(e.skill ? ['הסמכה', 'הסמכות', 'מעשית'] : ['מבחן']), 'ציון', 'ציונים', 'מועד ב', 'מועד ג'] })) },
+    { value: 'places', label: 'נע״תים ועוד', items: [
       { value: 'medic', label: 'מסדר חובש', description: 'הרשמה', keywords: ['רפואה', 'חובש', 'מרפאה', 'רופא'] },
       ...[...teamTitles(v), ...wideFor(v)].map((n) => ({ value: `naat-${n.key}`, label: naatName(v, n.key), description: v.members.find((m) => m.id === v.naats[n.key])?.name ?? holderElsewhere(v, n.key) ?? 'עוד לא חולק', keywords: [n.name, 'נעת', n.name.replace(/״/g, ''), ...v.spaces[n.key].trackers.flatMap((t) => [t.title, ...t.metrics.map((m) => m.name)])] })),
       { value: 'settings', label: 'הגדרות', description: 'התראות, פרטים אישיים', keywords: ['התראות', 'פוש'] },
     ] },
   ], [v, updates, today])
-  const found = (item: { value: string }, layer: { value: string }) => {
-    ;(document.activeElement as HTMLElement | null)?.blur()
+  const search = useSearch(layers, (item, layer) => {
     if (layer.value === 'people') go({ tab: 'team', naat: null, focus: item.value })
     else if (layer.value === 'events') { const e = v.events.find((x) => x.id === item.value); go({ tab: 'schedule', naat: null, day: e?.date ?? item.value, focus: e?.id ?? 'note' }) }
     else if (layer.value === 'updates') go({ tab: 'updates', naat: null, focus: item.value })
@@ -165,7 +173,10 @@ function App({ onLeave }: { onLeave: () => void }) {
     else if (layer.value === 'exams') go({ tab: 'tasks', naat: null, filter: EXAMS, focus: item.value })
     else if (item.value === 'settings') go({ tab: 'settings', naat: null })
     else go({ naat: null, ...placeOf(item.value, today) })
-  }
+  })
+  const onUpdates = place.tab === 'updates', bell = waiting.length
+  // (Back to a screen that is itself inside another: its tab's name would say too little.)
+  const back = { to: place.from && place.from !== 'home' && (within({ ...place, tab: place.from }) || (place.from === 'naats' && naat)) ? 'חזרה' : tabName(place.from ?? 'home'), run: leaveDeep }
 
   return (
     <div className="shell">
@@ -179,32 +190,36 @@ function App({ onLeave }: { onLeave: () => void }) {
         <div className="bar" onFocus={follow} onBlur={follow} onTransitionRun={follow}>
           {/* (A long name is written smaller, and in the end cut.) */}
           <div className="flex w-[88px] flex-col items-center gap-0.5">{FIRST ? <Logo className="h-[27px] w-full" /> : <Swap id={v.team.emblem ?? ''}><Logo className="h-[31px] w-[88px]" /></Swap>}<span key={v.team.name} className={`${FIRST ? '' : 'fade'} -my-1 max-w-full truncate py-1 leading-none font-bold ${v.team.name.length > 13 ? 'text-[11px]' : v.team.name.length > 9 ? 'text-[12px]' : 'text-[14px]'}`}>{v.team.name}</span></div>
-          <div className="bar-search"><GlassSearch label="חיפוש" placeholder="חיפוש" layers={layers} limit={6} empty="לא נמצא כלום" className="w-full" onAction={found} /></div>
-          <InGlass id={place.tab === 'settings' ? 'close' : 'open'} shows={<Icon icon={place.tab === 'settings' ? Cancel01Icon : Settings02Icon} />}>
-            {(face) => <GlassButton size="lg" className="w-12 !px-0" aria-label={place.tab === 'settings' ? 'סגירת ההגדרות' : 'הגדרות'} icon={face} onClick={() => (place.tab === 'settings' ? leaveDeep() : go({ tab: 'settings', naat: null }))} />}
-          </InGlass>
+          {search.field}
+          {/* The updates: one press from every screen, and the same press back. */}
+          <span className="relative">
+            <GlassButton size="lg" className={`w-12 !px-0 ${onUpdates ? 'text-leaf' : ''}`} aria-pressed={onUpdates} aria-label={bell ? (bell === 1 ? 'עדכונים, אחד מחכה לך' : `עדכונים, ${bell} מחכים לך`) : 'עדכונים'} icon={<Icon icon={Notification01Icon} />} onClick={() => (onUpdates ? leaveDeep() : go({ tab: 'updates' }))} />
+            <Dot silent on={bell > 0 && !onUpdates} className="end-2.5 top-2.5 ring-2 ring-panel" />
+          </span>
         </div>
         <Fold open={!online}><p role="status" className="mt-3 rounded-2xl bg-ink px-4 py-2.5 text-[15px] text-bg">אין חיבור. מוצג המצב האחרון שנשמר בטלפון.</p></Fold>
       </header>
 
       <main key={`${place.tab}-${naat ?? (within(place) ? place.filter : '')}`} data-from={side} className="arrive flex-1">
-        {place.tab === 'schedule' && <Schedule day={place.day} setDay={(day) => go({ day })} focus={place.focus} onUpdates={(focus) => go({ tab: 'updates', focus: focus ?? null })} onMemo={(focus) => go({ tab: 'tasks', naat: null, filter: MEMOS, focus })} onSettings={() => go({ tab: 'settings' })} />}
-        {place.tab === 'updates' && <Updates focus={place.focus} />}
+        {place.tab === 'home' && <Home go={(to: Way) => go({ naat: null, ...to })} />}
+        {place.tab === 'schedule' && <Schedule day={place.day} setDay={(day) => go({ day })} focus={place.focus} onUpdates={(focus) => go({ tab: 'updates', focus: focus ?? null })} />}
+        {place.tab === 'updates' && <Updates focus={place.focus} back={back} />}
         {place.tab === 'tasks' && <Tasks filter={place.filter} setFilter={(filter) => go({ filter, ...(inside(filter) && { tab: 'tasks' }) })} focus={place.focus} onBack={leaveDeep} />}
-        {place.tab === 'team' && <People focus={place.focus} />}
+        {place.tab === 'team' && <People focus={place.focus} back={back} />}
         {place.tab === 'naats' && (naat ? <NaatSpace naat={naat} onBack={leaveDeep} /> : <Naats onOpen={(naat) => go({ naat })} />)}
-        {place.tab === 'settings' && <Settings onLeave={onLeave} />}
+        {place.tab === 'settings' && <Settings onLeave={onLeave} back={back} />}
       </main>
       </div>
       </div>
       </div>
+      {search.found}
 
       {/* The open screen's own name goes back up to its top, or out of what is open inside it. (Asked on the way in, before a press changes which one is open.) */}
       <nav aria-label="ראשי" onClickCapture={(e) => { if ((e.target as Element).closest('[aria-checked=true]')) { if (isDeep) leaveDeep(); else toTop(true) } }} className="absolute inset-x-0 bottom-0 z-20 flex touch-none justify-center px-4 pb-[max(env(safe-area-inset-bottom),14px)]">
-        <GlassTabs size="lg" aria-label="מסך" value={(place.tab === 'settings' ? '' : place.tab) as Tab} onValueChange={(tab) => go({ tab, naat: null, ...(tab === 'schedule' && { day: today }), ...(tab === 'tasks' && inside(place.filter) && { filter: 'all' }) })}
+        <GlassTabs size="lg" aria-label="מסך" value={under(place) as Tab} onValueChange={(tab) => go({ tab, naat: null, ...(tab === 'schedule' && { day: today }), ...(tab === 'tasks' && inside(place.filter) && { filter: 'all' }) })}
           className="h-16 w-full max-w-md !bg-panel p-1.5! shadow-[0_8px_30px_rgb(0_0_0/0.18)] ring-1 ring-line [&>[role=radio]]:h-full [&>[role=radio]]:flex-1 [&>[role=radio]]:flex-col [&>[role=radio]]:gap-1 [&>[role=radio]]:px-0 [&>[role=radio]]:text-[clamp(11.5px,3.3vw,13px)] [&>[role=radio]]:leading-none [&>[role=radio]_svg]:size-5"
           highlightClassName="bg-tint" options={TABS.map(([value, name, icon]) => {
-            const on = value !== place.tab && value in news // on the open screen the marks are inside it
+            const on = value !== under(place) && value in news // on the open screen the marks are inside it
             return { value, 'aria-label': withNews(name, on, news[value]), label: name, icon: <><Icon icon={icon} /><Dot silent on={on} className="size-2! -end-1 -top-0.5" /></> }
           })} />
       </nav>

@@ -1,4 +1,4 @@
-import { Add01Icon, ArrowLeft01Icon, Call02Icon, MergeIcon, NotificationOff01Icon, UserAdd01Icon, UserMultiple02Icon, WhatsappIcon } from '@hugeicons/core-free-icons'
+import { Add01Icon, ArrowDataTransferHorizontalIcon, ArrowLeft01Icon, Call02Icon, MergeIcon, NotificationOff01Icon, UserAdd01Icon, UserMultiple02Icon, WhatsappIcon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 import { useEffect, useState } from 'react'
 import { GlassButton, GlassSlideToConfirm } from '@/components/liquid-glass'
@@ -8,7 +8,7 @@ import { CrewForm, Crews } from './crews'
 import { Swap } from './motion'
 import { messageOf, useTeam } from './team'
 import { Fold, Rows } from './settle'
-import { Avatar, Chip, Do, Group, Heading, Icon, Input, More, Sheet, TextArea, Titles, useConfirm, useFound } from './ui'
+import { Avatar, Back, Chip, Do, Group, Heading, Icon, Input, More, Sheet, TextArea, Titles, useConfirm, useFound, type BackTo } from './ui'
 
 type Person = View['members'][number]
 export const whatsapp = (phone: string, text = '') => `https://wa.me/${phone}${text ? `?text=${encodeURIComponent(text)}` : ''}`
@@ -24,7 +24,7 @@ export function Reach({ person, text }: { person: Person; text?: string }) {
   )
 }
 
-export function People({ focus }: { focus: string | null }) {
+export function People({ focus, back }: { focus: string | null; back: BackTo }) {
   const { v, manager, person, tryAct } = useTeam()
   const ask = useConfirm()
   const [look, setLook] = useState<string | null>(null)
@@ -40,18 +40,20 @@ export function People({ focus }: { focus: string | null }) {
   const since = new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'long' }).format(v.mamash.since)
   return (
     <Rows as="div" className="flex flex-col gap-5">
+      <div data-row="head">
+      <Back to={back.to} onClick={back.run} />
       <Heading title={v.team.name} detail={<Swap>{v.members.length === 1 ? 'אדם אחד' : `${v.members.length} אנשים`}</Swap>}>
         {manager && <GlassButton size="lg" material="tinted" className="bg-green text-on" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={() => setOpen('add')}>אדם</GlassButton>}
       </Heading>
+      </div>
       {choosesPeople(v, v.me) && (
-        <div>
-          {manager && <div className="pb-3"><Tool icon={UserAdd01Icon} title="הזמנת הצוות בקישור" detail="שולחים קישור אחד לכולם, וכל אחד נרשם לבד" onClick={() => setOpen('invite')} /></div>}
-          <Tool icon={UserMultiple02Icon} title="קבוצות" detail={v.crews?.length ? v.crews.map((c) => c.name).join(', ') : 'לבחור את אותם אנשים בלחיצה אחת'} onClick={() => setOpen('crews')} />
-          <Fold open={quiet.length > 0}><div className="pt-3"><Tool icon={NotificationOff01Icon} title={quiet.length === 1 ? 'לאדם אחד אין התראות' : `ל־${quiet.length} אנשים אין התראות`} detail="עדכון חדש לא קופץ אצלם בטלפון" onClick={() => setOpen('quiet')} /></div></Fold>
-          <Rows as="div">
-            {twins.map(({ was, now }) => <div key={was.id} data-row={was.id} className="pt-3"><Tool icon={MergeIcon} title={same(was.name, now.name) ? `${now.name} פעמיים ברשימה` : `${was.name} ו${now.name}: אותו אדם?`} detail="מאחדים לאדם אחד, עם כל מה שנרשם" onClick={() => ask(oneOf(was, now, () => void tryAct('member.merge', { id: was.id, into: now.id })))} /></div>)}
-          </Rows>
-        </div>
+        <Rows as="div" data-row="tools" className="panel overflow-hidden">
+          {manager && <Tool row="invite" icon={UserAdd01Icon} title="הזמנה בקישור" detail="לכל הצוות" onClick={() => setOpen('invite')} />}
+          <Tool row="crews" icon={UserMultiple02Icon} title="קבוצות" detail={v.crews?.length ? v.crews.map((c) => c.name).join(', ') : 'בחירה בלחיצה אחת'} onClick={() => setOpen('crews')} />
+          {manager && rest.length > 0 && <Tool row="give" icon={ArrowDataTransferHorizontalIcon} title="העברת התפקיד" detail="לממ״ש הבא" onClick={() => setOpen('give')} />}
+          {quiet.length > 0 && <Tool row="quiet" icon={NotificationOff01Icon} title={quiet.length === 1 ? 'לאדם אחד אין התראות' : `ל־${quiet.length} אנשים אין התראות`} detail="לראות מי" onClick={() => setOpen('quiet')} />}
+          {twins.map(({ was, now }) => <Tool key={was.id} row={was.id} icon={MergeIcon} title={same(was.name, now.name) ? `${now.name} פעמיים ברשימה` : `${was.name} ו${now.name}: אותו אדם?`} detail="איחוד" onClick={() => ask(oneOf(was, now, () => void tryAct('member.merge', { id: was.id, into: now.id })))} />)}
+        </Rows>
       )}
 
       <section key={boss.id} data-row={boss.id} aria-label="הממ״ש הנוכחי" className="panel p-5">
@@ -66,7 +68,6 @@ export function People({ focus }: { focus: string | null }) {
           </button>
           {boss.id !== v.me && <Reach person={boss} />}
         </div>
-        {manager && <GlassButton size="lg" material="tinted" className="mt-4 w-full bg-tint text-leaf" disabled={!rest.length} onClick={() => setOpen('give')}>העברת התפקיד לממ״ש הבא</GlassButton>}
       </section>
 
       <Fold open={rest.length > 0}>
@@ -114,13 +115,16 @@ const oneOf = (was: Person, now: Person, run: () => void) => ({
   calm: true as const, title: 'לאחד לאדם אחד?', yes: 'איחוד', run,
   body: `כל מה שנרשם בשם "${was.name}" יעבור ל${now.name} שבאפליקציה. במקום ששניהם מולאו, יישאר מה שרשום אצל מי שבאפליקציה.`,
 })
-/** A row that opens one of the ממ״ש's tools. */
-const Tool = ({ icon, title, detail, onClick }: { icon: IconSvgElement; title: string; detail: string; onClick: () => void }) => (
-  <button type="button" onClick={onClick} className="press panel flex min-h-16 w-full items-center gap-4 px-4 py-3 text-start">
-    <span className="grid size-11 shrink-0 place-items-center rounded-full brand"><Icon icon={icon} size={22} /></span>
-    <span className="min-w-0 flex-1"><span className="block text-[17px] font-semibold"><Swap>{title}</Swap></span><span className="block text-[14px] text-soft">{detail}</span></span>
-    <Icon icon={ArrowLeft01Icon} className="text-soft" />
-  </button>
+/** A row that opens one of the tools of whoever runs the team. */
+const Tool = ({ row, icon, title, detail, onClick }: { row: string; icon: IconSvgElement; title: string; detail: string; onClick: () => void }) => (
+  <div data-row={row} className="border-t border-line first:border-t-0">
+    <button type="button" onClick={onClick} className="press flex min-h-14 w-full items-center gap-3 px-4 py-3 text-start">
+      <Icon icon={icon} className="text-leaf" />
+      <span className="min-w-0 flex-1 text-[17px] leading-snug font-semibold"><Swap>{title}</Swap></span>
+      <span className="max-w-[40%] shrink-0 truncate text-[15px] text-soft">{detail}</span>
+      <Icon icon={ArrowLeft01Icon} size={18} className="text-soft" />
+    </button>
+  </div>
 )
 
 /** Who gets no notifications: the app takes the group's place only once everyone does. */

@@ -1,9 +1,9 @@
 // What the ממ״ש keeps in mind for themselves: whom to tell what, and what to check. Nobody else sees it. It is written in
 // one line and ticked with one press, and whatever has an hour comes back by itself, as a notification.
-import { AlarmClockIcon, ArrowLeft01Icon, ArrowUp02Icon, Notification01Icon } from '@hugeicons/core-free-icons'
+import { AlarmClockIcon, ArrowUp02Icon, Notification01Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
-import { addDays, clock, isManager, timeOf, type Id, type View } from '../../shared/core.ts'
+import { addDays, clock, isManager, timeOf, type View } from '../../shared/core.ts'
 import { unsaved } from './fresh'
 import { ring, Swap } from './motion'
 import { Fold, Rows } from './settle'
@@ -147,28 +147,3 @@ function MemoPane({ open, onClose, memo: m }: { open: boolean; onClose: () => vo
   )
 }
 
-/** On the first screen: the one that comes first, to be ticked there and then. `onOpen`: to all of them. */
-export function NextMemo({ onOpen }: { onOpen: (id: Id) => void }) {
-  const { date: today } = useClock()
-  const { open, tick } = useMemos()
-  const m = open[0], more = open.length - 1
-  return (
-    <Rows aria-label="לא לשכוח">
-      {m && (
-        <li key={m.id} data-row={m.id} className="pt-3">
-          <div className="panel flex items-stretch overflow-hidden">
-            <Tickable m={m} onTick={tick} />
-            <button type="button" onClick={() => onOpen(m.id)} className="press flex min-h-15 min-w-0 flex-1 items-center gap-2 py-2.5 pe-4 text-start">
-              <span className="min-w-0 flex-1">
-                <span className={`block text-[14px] ${isDue(m) ? 'font-semibold text-alarm' : 'text-soft'}`}><Swap>{`לא לשכוח${m.remind ? ` · ${whenOf(m.remind, today)}` : ''}`}</Swap></span>
-                <span className="block truncate text-[16px] font-semibold"><span className="strike" data-on={!!m.done}>{m.text}</span></span>
-              </span>
-              {more > 0 && <span className="shrink-0 text-[14px] text-soft tabular-nums">{more === 1 ? 'ועוד אחד' : `ועוד ${more}`}</span>}
-              <Icon icon={ArrowLeft01Icon} size={18} className="text-soft" />
-            </button>
-          </div>
-        </li>
-      )}
-    </Rows>
-  )
-}

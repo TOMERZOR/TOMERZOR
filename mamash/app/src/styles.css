@@ -156,8 +156,14 @@ img.emblem { filter: drop-shadow(0 0 0.6px rgb(0 0 0 / 0.55)); }
 /* The top row: the team's emblem, the search and the settings. While it is used the search takes the whole row, and the others step aside for it. */
 .bar { position: relative; display: flex; height: 48px; align-items: center; justify-content: space-between; }
 .bar > * { transition: opacity 0.2s, scale 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.bar-search { position: absolute; inset-block: 0; inset-inline: 102px 60px; transition: inset-inline 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.bar:has(.bar-search :is(input:focus, [data-glass-host][data-state='open'])) {
+.bar-search { position: absolute; display: flex; align-items: center; inset-block: 0; inset-inline: 102px 60px; transition: inset-inline 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* The way out of a search comes in beside its field, and what was found takes the screen under the top row. */
+.search-cancel { flex: none; overflow: hidden; max-width: 0; min-height: 44px; opacity: 0; white-space: nowrap; font-size: 16px; font-weight: 500; color: var(--leaf); transition: max-width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), padding 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s; }
+.bar-search[data-open] .search-cancel { max-width: 84px; padding-inline-start: 14px; opacity: 1; }
+.search-pane { position: absolute; z-index: 25; inset: calc(var(--top) + 64px) 0 0; overflow: hidden auto; overscroll-behavior: contain; background: var(--bg); opacity: 0; translate: 0 10px; visibility: hidden; transition: opacity 0.2s, translate 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s 0.3s; }
+.search-pane[data-open] { opacity: 1; translate: 0; visibility: visible; transition-delay: 0s; }
+:root:has(.search-pane[data-open]) .page { overflow: hidden; }
+.bar:has(.bar-search[data-open]) {
   & > .bar-search { inset-inline: 0; }
   & > :not(.bar-search) { opacity: 0; scale: 0.9; pointer-events: none; }
 }
@@ -202,8 +208,8 @@ img.emblem { filter: drop-shadow(0 0 0.6px rgb(0 0 0 / 0.55)); }
 main { position: relative; }
 main::after { content: ''; position: absolute; z-index: 10; inset: -20px -16px -112px; background: var(--bg); opacity: 0; pointer-events: none; transition: opacity 0.25s; }
 .bar { transition: opacity 0.25s; }
-:root:has([data-glass-popup][data-open], .bar-search :is(input:focus, [data-glass-host][data-state='open'])) main::after { opacity: 0.55; }
-:root:has([data-glass-popup][data-open]) .bar:not(:has(.bar-search :is(input:focus, [data-glass-host][data-state='open']))) { opacity: 0.45; }
+:root:has([data-glass-popup][data-open]) main::after { opacity: 0.55; }
+:root:has([data-glass-popup][data-open]) .bar { opacity: 0.45; }
 
 /* How a dialog comes out of what was pressed, and goes back into it (motion.tsx). A layer over everything: */
 .above { position: fixed; inset: 0; z-index: 2147483647; display: block; width: auto; height: auto; margin: 0; padding: 0; border: 0; overflow: visible; background: none; color: inherit; pointer-events: none; }
@@ -280,7 +286,7 @@ main::after { content: ''; position: absolute; z-index: 10; inset: -20px -16px -
 
 @media (prefers-reduced-motion: reduce) {
   .arrive, .found, .fade, .bell { animation: none; }
-  .bar, .bar > *, .strike, .page, main::after { transition: none; }
+  .bar, .bar > *, .strike, .page, main::after, .search-pane, .search-cancel { transition: none; }
   .sheet, [data-glass-toast][data-arriving] { transition-property: opacity !important; }
   :root:has(.sheet[data-open]) .page { scale: none; }
 }

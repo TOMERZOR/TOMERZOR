@@ -405,6 +405,7 @@ export function Heading({ title, detail, children }: { title: string; detail?: R
   )
 }
 /** Out of a place that is inside another. */
+export type BackTo = { to: string; run: () => void }
 export const Back = ({ to, onClick }: { to: string; onClick: () => void }) => <button type="button" onClick={onClick} className="press -ms-2 flex min-h-11 items-center gap-1 rounded-full pe-3 ps-1 text-[16px] font-medium text-leaf"><Icon icon={ArrowRight01Icon} />{to}</button>
 /** `bare` when it stands inside a list that is already a panel. */
 export function Empty({ title, body, bare, children }: { title: string; body?: string; bare?: boolean; children?: ReactNode }) {

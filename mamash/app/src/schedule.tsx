@@ -6,19 +6,17 @@ import { toast } from '@/components/liquid-glass/glass-toast'
 import { addDays, dayEvents, endOf, minutesOf, noEnd, nowAndNext, optionsOf, overAt, timeOf, type Event, type Id } from '../../shared/core.ts'
 import { dayFor, meets, readDay, settle, type Draft } from '../../shared/read-day.ts'
 import { unsaved } from './fresh'
-import { NextMemo } from './memos'
 import { calm, Swap, useTurned } from './motion'
 import { useNews } from './news'
 import { Fold, Rows } from './settle'
 import { useClock, useTeam } from './team'
 import { Arrow, Body, Chip, dayLetter, dayName, Empty, firstLine, Group, Heading, Icon, Input, longDay, Mark, Sheet, span, TextArea, useConfirm, useFound } from './ui'
-import { First, WaitingRow } from './updates'
 
 /** Its hours in words, or the one hour of what has no end. */
 const hours = (e: Pick<Event, 'start' | 'end'>, to = ' עד ') => (noEnd(e) ? e.start : `${e.start}${to}${e.end}`)
 
 /** `onUpdates`: to the updates, or to one of them. `onMemo`: to what the ממ״ש keeps for themselves. */
-export function Schedule({ day, setDay, focus, onUpdates, onMemo, onSettings }: { onMemo: (id: Id) => void; day: string; setDay: (day: string) => void; focus: string | null; onUpdates: (id?: Id) => void; onSettings: () => void }) {
+export function Schedule({ day, setDay, focus, onUpdates }: { day: string; setDay: (day: string) => void; focus: string | null; onUpdates: (id?: Id) => void }) {
   const { v, manager, tryAct } = useTeam()
   const { updates } = useNews()
   const ask = useConfirm()
@@ -73,9 +71,7 @@ export function Schedule({ day, setDay, focus, onUpdates, onMemo, onSettings }: 
 
   return (
     <>
-    <First onSettings={onSettings} />
     <div className="flex flex-col gap-5">
-      <div><Now current={current} minutes={clock.minutes} today={today} /><WaitingRow onOpen={() => onUpdates()} /><NextMemo onOpen={onMemo} /></div>
       <Days day={day} today={today} setDay={setDay} />
       <Heading title={dayName(day, today)} detail={longDay(day)}>
         {manager ? (
@@ -175,7 +171,8 @@ export function Schedule({ day, setDay, focus, onUpdates, onMemo, onSettings }: 
   )
 }
 
-function Now({ current: { now, next, left, until }, minutes, today }: { current: ReturnType<typeof nowAndNext>; minutes: number; today: string }) {
+/** What is on now and what comes next, on the first screen. `hint`: a press on it leads to the whole day. */
+export function Now({ current: { now, next, left, until }, minutes, today, hint }: { current: ReturnType<typeof nowAndNext>; minutes: number; today: string; hint?: boolean }) {
   const { v } = useTeam()
   const later = now || next ? undefined : [...v.events].filter((e) => e.date > today).sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start))[0] as Event | undefined
   const empty = !v.events.some((e) => e.date === today)
@@ -185,6 +182,7 @@ function Now({ current: { now, next, left, until }, minutes, today }: { current:
   return (
     <section aria-label="עכשיו בלוז" className="relative overflow-hidden rounded-[28px] brand p-5">
       <Mark />
+      {hint && <Icon icon={ArrowLeft01Icon} size={20} className="absolute end-4 top-5 text-on-brand/70" />}
       <Rows as="div" aria-live="polite">
         <p className="text-[15px] text-on-brand/80">{now ? 'עכשיו' : next ? 'עכשיו פנוי' : empty ? 'אין לוז להיום' : 'הלוז של היום הסתיים'}</p>
         <p className="mt-0.5 text-[28px] leading-tight font-bold tracking-tight break-words">

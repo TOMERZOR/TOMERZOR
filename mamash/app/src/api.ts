@@ -1,10 +1,12 @@
-import { act as run, addDays, AppError, boardOf, clock, create, isManager, HOME, isWide, KNOWLEDGE, NAATS, timeOf, view as viewOf, type Action, type Board, type Id, type NaatKey, type Post, type Report, type State, type Title, type View, type Wish } from '../../shared/core.ts'
+import { act as run, addDays, AppError, boardOf, clock, GUEST, create, isManager, HOME, isWide, KNOWLEDGE, NAATS, timeOf, view as viewOf, type Action, type Board, type Id, type NaatKey, type Post, type Report, type State, type Title, type View, type Wish } from '../../shared/core.ts'
 import { forTeam, hear, newCourse, reportOf, runErrand, take, TEAMS, type Candidate } from '../../shared/course.ts'
 import { FIRST, NAME, NUMBER } from './which'
 
 export type Reply = { view: View | null; id?: Id }
 export type Backend = {
   demo: boolean
+  /** By a link to the exams alone: whoever holds it is not one of the team, and nothing of it is kept on the phone. `first`: what it shows until it has asked by itself. */
+  guest?: { first: View }
   /** Names whose view this is, for the copy kept on the phone. */
   key: string
   load(): Promise<View>
@@ -102,7 +104,7 @@ export function server(token: string): Backend {
     key: token,
     load: async () => (await call('/state', token)).view,
     // (A picture is too large for the others' road, and is not the rules' business.)
-    act: (a) => (a.type === 'team.emblem' ? call('/emblem', token, { image: a.image }) : a.type === 'board.on' ? call('/board', token, { grades: a.grades }) : a.type === 'board.off' ? call('/board/off', token, {}) : call('/act', token, a)),
+    act: (a) => (a.type === 'team.emblem' ? call('/emblem', token, { image: a.image }) : a.type === 'board.on' ? call('/board', token, { grades: a.grades, edit: a.edit }) : a.type === 'board.off' ? call('/board/off', token, {}) : call('/act', token, a)),
     link: async (id) => personalLink((await call('/link', token, { id })).token),
     invite: async () => { const { key, until } = await call('/invite', token, {}); return { link: joinLink(key), until } },
     inviteOff: async () => { await call('/invite/off', token, {}) },
@@ -114,21 +116,47 @@ export function server(token: string): Backend {
   }
 }
 
-/** What the link to watch shows, and when it last changed. */
-export const watching = (key: string): { load(): Promise<{ board: Board; at?: number }>; watch(changed: () => void): () => void } => (DEMO
-  ? { load: async () => ({ board: boardOf(await (shownDemo ??= demo()).load(), key === DEMO_GRADES) }), watch: () => () => {} }
-  : { load: () => call('/board/see', undefined, { key }), watch: (changed) => follow({ board: key }, changed) })
-/** (The demo's own says by its name whether it is with the grades: there is no server that knows.) */
-const DEMO_GRADES = 'demo-grades'
-let shownDemo: Backend | undefined
-export const boardLink = (key: string, grades: boolean) => `${location.origin}${location.pathname}${DEMO ? '?demo' : ''}#see=${DEMO && grades ? DEMO_GRADES : key}`
+/** What the link to the exams shows, and when it last changed. */
+export type Seen = { board: Board; at?: number }
+/** (The demo's own says by its name what it may: there is no server that knows.) */
+const DEMO_GRADES = 'demo-grades', DEMO_EDIT = 'demo-edit'
+export const watching = (key: string): { load(): Promise<Seen>; act(a: Action): Promise<Seen & { id?: Id }>; watch(changed: () => void): () => void } => {
+  if (!DEMO) return { load: () => call('/board/see', undefined, { key }), act: (action) => call('/board/act', undefined, { key, action }), watch: (changed) => follow({ board: key }, changed) }
+  const load = async () => ({ board: boardOf(await demo().load(), { grades: key === DEMO_GRADES, edit: key === DEMO_EDIT }) })
+  return { load, act: async (a) => { const id = await demoGuest(a); return { ...(await load()), id } }, watch: () => () => {} }
+}
+export const boardLink = (key: string, { grades, edit }: { grades: boolean; edit?: boolean }) => `${location.origin}${location.pathname}${DEMO ? '?demo' : ''}#see=${DEMO ? (edit ? DEMO_EDIT : grades ? DEMO_GRADES : key) : key}`
+
+/** The team as far as a link that writes knows it: names and exams. Whoever holds it runs them all, and is not among the names. */
+const guestView = (b: Board): View => ({
+  v: 1, me: GUEST, today: clock(Date.now()).date, leads: false, team: { ...b.team, courseStart: '', weeks: 0 }, mamash: { id: GUEST, since: 0 }, history: [], naats: {}, own: [], wide: [], dispatches: [],
+  areas: [], events: [], notes: {}, tasks: [], medic: {}, posts: [], spaces: {},
+  // (Only that there is a number is known, not the number.)
+  members: b.members.map(({ id, name, app }) => ({ id, name, phone: app ? '-' : '' })),
+  exams: b.exams.map((e) => ({ ...e, naat: null, by: '' })),
+})
+/** Writing by a link, through the same screens as the team's. `seen`: hears of everything that comes, `over` when the link is closed. */
+export function byLink(key: string, start: Board, seen: (s: Seen) => void): Backend {
+  const link = watching(key), show = (s: Seen) => { seen(s); return guestView(s.board) }, nope = () => { throw new Refused('זה לא פתוח בקישור הזה', 403) }
+  return {
+    demo: DEMO, key: '', guest: { first: guestView(start) },
+    // (For the screens, a key that opens nothing is one thing, whatever it was a key to.)
+    load: async () => { try { return show(await link.load()) } catch (e) { throw e instanceof Refused && e.status === 403 ? new Refused(e.message, 401) : e } },
+    act: async (a) => { const r = await link.act(a); return { view: show(r), id: r.id } },
+    link: async () => nope(), invite: async () => nope(), inviteOff: async () => nope(), people: async () => nope(), pairCode: async () => nope(), pushKey: async () => nope(), push: async () => nope(),
+    watch: (changed) => { const stop = link.watch(changed), id = setInterval(() => { if (!document.hidden) changed() }, 60_000); return () => { stop(); clearInterval(id) } },
+  }
+}
 
 // ---------- The demo: the same rules, in the browser, with made-up people ----------
 
 const FIRST_NAMES = ['יואב', 'נדב', 'אלון', 'שחר', 'עמית', 'ליאור', 'טל', 'רז', 'ניר', 'אסף', 'עדי', 'גל', 'תום', 'ירדן']
 const LAST_NAMES = ['גבע', 'שקד', 'ארז', 'נבו', 'דרור', 'שגיא', 'הראל', 'סלע', 'אורן', 'ברוש', 'כרמל', 'רותם', 'גולן', 'לביא', 'שדה']
 const SAID = ['הכול בוצע אצלנו.', 'בוצע. שניים ישלימו עד יום חמישי.', 'כולם חוץ מאחד עם פטור.', 'חצי מהצוות סיים, השאר מחר בבוקר.', 'בוצע. חסר לנו ציוד לשלושה.']
-export function demo(): Backend {
+/** One for as long as the page is open: what is written by the link is there when one goes back to the app. */
+let played: Backend | undefined, demoGuest: (a: Action) => Promise<Id>
+export const demo = (): Backend => (played ??= play())
+function play(): Backend {
   let n = 0
   const now = () => Date.now()
   const ctx = () => ({ now: now(), id: () => `d${++n}` })
@@ -240,6 +268,7 @@ export function demo(): Backend {
     relay(); heard()
   }, 1200 + i * 700 + step * 3000)))
   const see = () => { const v = viewOf(s, me, now()); return { ...v, ...(isManager(s, me) && { ...(board && { board }), quiet: [p[3], p[7]].filter((id) => s.members.some((m) => m.id === id)) }) } }
+  demoGuest = async ({ type, ...a }) => { await wait(); try { return go(type, a, GUEST) } catch (e) { throw e instanceof AppError ? new Refused(e.message, e.status) : e } }
   const nope = () => { throw new Refused('בהדגמה אין שרת, ולכן זה לא פעיל כאן', 400) }
   return {
     demo: true,
@@ -248,7 +277,7 @@ export function demo(): Backend {
     act: async (a) => {
       await wait()
       if (a.type === 'team.emblem') { s = { ...s, team: { ...s.team, emblem: (a.image as string | null) ?? undefined } }; return { view: see() } }
-      if (a.type === 'board.on') { board = { key: 'demo', grades: a.grades === true }; return { view: see() } }
+      if (a.type === 'board.on') { board = { key: 'demo', grades: a.grades === true, edit: a.edit === true }; return { view: see() } }
       if (a.type === 'board.off') { board = undefined; return { view: see() } }
       try { const id = go(a.type, a); if (a.type === 'post.add' && a.ask) read(id, a as Pick<Post, 'one' | 'many' | 'options'>); if (a.type.endsWith('.add') && isWide(String(a.key ?? a.naat))) elsewhere(id); return { view: see(), id } } catch (e) { throw e instanceof AppError ? new Refused(e.message, e.status) : e }
     },

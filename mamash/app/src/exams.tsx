@@ -6,12 +6,12 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { GlassTabs } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { choosesPeople, clock, gradeOf, howIs, inApp, isLeft, lastOf, naatName, outcomeOf, resultsOf, runsExam, runsNaat, SITTING, SITTINGS, takes, teamTitles, untold, type Id, type Mark, type NaatKey, type Outcome, type Score, type SeenExam, type Shown, type Sitting, type View } from '../../shared/core.ts'
+import { choosesPeople, clock, gradeOf, howIs, inApp, isLeft, lastOf, naatName, outcomeOf, resultsOf, runsExam, runsNaat, SITTING, SITTINGS, takes, teamTitles, toldOf, untold, type Id, type Mark, type NaatKey, type Outcome, type Score, type SeenExam, type Shown, type Sitting, type View } from '../../shared/core.ts'
 import { BoardRow } from './board'
 import { allDone, doneOf, examSums, examText, hasGrades, leftFor, leftWord, NONE, takersOf, WAIT, waitsOf } from './exam-text'
 import { examFile, handOver } from './excel'
 import { ring, Swap, Tick, useTurned } from './motion'
-import { toldKey, useNews } from './news'
+import { gaveKey, toldKey, useNews } from './news'
 import { whatsapp } from './people'
 import { Fold, Rows } from './settle'
 import { useClock, useTeam } from './team'
@@ -39,10 +39,14 @@ export function leftWords(v: View, today: string) {
 
 /** By what it is, or by whose. It stays as it was chosen for as long as the app is open. */
 let byName = false
-/** `naat`: only of this one. */
-export function Exams({ naat, focus = null, empty }: { naat?: NaatKey; focus?: string | null; empty?: ReactNode }) {
-  const { v, manager } = useTeam()
+/** What was given out opens on the message for the team's group. */
+export const giveTo = (id: Id) => `give-${id}`
+/** `naat`: only of this one. `focus`: the exam to go to, or by `giveTo` its message. */
+export function Exams({ naat, focus: to = null, empty }: { naat?: NaatKey; focus?: string | null; empty?: ReactNode }) {
+  const { v, manager, guest } = useTeam()
   const list = examsOf(v, naat), runs = naat === undefined ? runBy(v) : []
+  const focus = to?.replace(/^give-/, '') ?? null, asked = list.find((e) => e.marks && giveTo(e.id) === to)
+  const [message, setMessage] = useState(true)
   const [names, setNames] = useState(byName && !focus), named = names && runs.length > 1
   const choose = (on: boolean) => { byName = on; setNames(on) }
   // Whoever had something left when it was chosen stays while it is being written.
@@ -52,7 +56,8 @@ export function Exams({ naat, focus = null, empty }: { naat?: NaatKey; focus?: s
   const turned = useTurned(String(named))
   useFound(focus)
   // As with a new task: showing it is seeing it, and it stays marked for as long as this list is open.
-  const { grades, see } = useNews()
+  const { grades, see } = useNews(), sent = asked && gaveKey(asked, v.me)
+  useEffect(() => { if (sent) see([sent]) }, [sent, see])
   const news = grades.filter((e) => list.some((x) => x.id === e.id)).map(toldKey), key = news.join()
   const [kept, setKept] = useState<string[]>([])
   useEffect(() => { if (!key || named) return; const ids = key.split(','); setKept((old) => [...old, ...ids]); see(ids) }, [key, see, named])
@@ -72,6 +77,7 @@ export function Exams({ naat, focus = null, empty }: { naat?: NaatKey; focus?: s
         </div>
       )}
       <div key="list" data-row="list">
+        {asked && <Send open={message} onClose={() => setMessage(false)} list={[asked]} given />}
         <div key={String(named)} className={turned}>
           {named ? <Names list={runs} only={only && [...only, ...left]} /> : (
             <Rows as="div" className="flex flex-col gap-5">
@@ -86,7 +92,7 @@ export function Exams({ naat, focus = null, empty }: { naat?: NaatKey; focus?: s
           )}
         </div>
       </div>
-      {manager && naat === undefined && (list.length > 0 || v.board) && <div key="board" data-row="board"><BoardRow /></div>}
+      {manager && !guest && naat === undefined && (list.length > 0 || v.board) && <div key="board" data-row="board"><BoardRow /></div>}
     </Rows>
   )
 }
@@ -265,14 +271,20 @@ function Thing({ e, p }: { e: SeenExam; p: { id: Id; name: string } }) {
 
 /** Who has done what, as a message: the list as it is on the screen, by what it is or by whose. */
 function Send({ open, onClose, ...list }: { open: boolean; onClose: () => void } & Listed) {
-  return <Sheet open={open} onClose={onClose} title="שליחה בווצאפ"><Message {...list} /></Sheet>
+  return (
+    <Sheet open={open} onClose={onClose} title={list.given ? `חולקו ${list.list[0]!.pass === null ? 'תוצאות' : 'ציונים'}` : 'שליחה בווצאפ'} description={list.given ? 'מי שבאפליקציה כבר קיבל התראה ורואה את שלו. זו הודעה מוכנה לשליחה בקבוצה.' : undefined}>
+      <Message {...list} />
+    </Sheet>
+  )
 }
-type Listed = { list: SeenExam[]; names?: boolean; left?: boolean }
-function Message({ list, names, left }: Listed) {
+/** `given`: only what was given out, and that it was. */
+type Listed = { list: SeenExam[]; names?: boolean; left?: boolean; given?: boolean }
+function Message({ list: all, names, left, given }: Listed) {
+  const list = given ? all.map(toldOf) : all
   const { v } = useTeam()
   const { date: today } = useClock()
-  const [grades, setGrades] = useState(false)
-  const text = examText(v, list, { names, left, grades, today }), turned = useTurned(String(grades))
+  const [grades, setGrades] = useState(!!given)
+  const text = examText(v, list, { names, left, grades, given, today }), turned = useTurned(String(grades))
   const copy = async () => { try { await navigator.clipboard.writeText(text) } catch { throw new Error('ההעתקה לא הצליחה. אפשר ללחוץ לחיצה ארוכה על הרשימה') } }
   return (
     <>
@@ -291,17 +303,17 @@ function Message({ list, names, left }: Listed) {
 
 /** What was written and not yet said to those whose it is. `named`: it is not in the exam's own list. */
 function Give({ e, named }: { e: SeenExam; named?: boolean }) {
-  const { v, act } = useTeam()
-  // (Whoever is not in the app has nowhere to see it.)
-  const ready = untold(e).filter((id) => v.members.some((m) => m.id === id && inApp(m)))
+  const { v, act, guest } = useTeam()
+  // (Whoever is not in the app has nowhere to see it. But whoever writes by the link also says so to the ממ״ש, who tells the group.)
+  const away = (id: Id) => !v.members.some((m) => m.id === id && inApp(m)), fresh = untold(e).filter((id) => v.members.some((m) => m.id === id)), ready = guest ? fresh : fresh.filter((id) => !away(id))
   // The button says that it worked, with what it was pressed with, before it goes.
-  const [held, setHeld] = useState<{ n: number; grades: boolean } | null>(null)
+  const [held, setHeld] = useState<{ n: number; grades: boolean; some: boolean } | null>(null)
   const [times, setTimes] = useState(0)
-  const { n, grades } = held ?? { n: ready.length, grades: e.pass !== null && ready.some((id) => typeof gradeOf(resultsOf(e.marks![id])) === 'number') }
+  const { n, grades, some } = held ?? { n: ready.length, some: ready.some(away), grades: e.pass !== null && ready.some((id) => typeof gradeOf(resultsOf(e.marks![id])) === 'number') }
   const give = async () => {
     // A grade that is still being written goes along: on an iPhone a press on a button does not leave the field.
     ;(document.activeElement as HTMLElement | null)?.blur()
-    setHeld({ n, grades })
+    setHeld({ n, grades, some })
     try { await act('exam.give', { id: e.id }) } catch (err) { setHeld(null); throw err }
   }
   const label = grades ? (n === 1 ? 'חלוקת ציון אחד' : `חלוקת ${n} ציונים`) : n === 1 ? 'שליחת תוצאה אחת' : `שליחת ${n} תוצאות`
@@ -309,7 +321,7 @@ function Give({ e, named }: { e: SeenExam; named?: boolean }) {
     <Fold open={n > 0}>
       <div className={named ? 'pt-4' : 'pt-3 pb-1'}>
         <Do key={times} run={give} onDone={() => { setHeld(null); setTimes(times + 1) }} label={named ? `${e.title}: ${label}` : label} done={grades ? (n === 1 ? 'הציון חולק' : 'הציונים חולקו') : n === 1 ? 'התוצאה נשלחה' : 'התוצאות נשלחו'} className="w-full bg-green text-on" />
-        <p className="mt-1.5 text-center text-[14px] text-soft">כל אחד מקבל התראה ורואה רק את {grades ? 'הציון' : 'התוצאה'} שלו.</p>
+        <p className="mt-1.5 text-center text-[14px] text-soft">{some ? 'מי שבאפליקציה' : 'כל אחד'} מקבל התראה ורואה רק את {grades ? 'הציון' : 'התוצאה'} שלו.{guest && ' הממ״ש מקבל הודעה מוכנה לקבוצה.'}</p>
       </div>
     </Fold>
   )
@@ -474,21 +486,21 @@ export function ExamFields({ exam, children }: { exam?: SeenExam; children?: Rea
 export const examOf = (f: FormData) => ({ title: f.get('title'), who: String(f.get('who') ?? '').split(',').filter(Boolean), date: f.get('date') || null, second: f.get('second') || null, ...(f.has('third') && { third: f.get('third') || null }), ...(f.get('kind') === 'skill' ? { skill: true, pass: null } : { pass: f.get('kind') === 'grade' ? f.get('pass') || PASS : null }) })
 
 export function ExamForm({ open, onClose, exam, onSaved }: { open: boolean; onClose: () => void; exam?: SeenExam; onSaved?: (id?: Id) => void }) {
-  const { v, manager, act, tryAct } = useTeam()
+  const { v, manager, act, tryAct, guest } = useTeam()
   const ask = useConfirm()
   const mine = teamTitles(v).filter((n) => runsNaat(v, v.me, n.key))
   return (
     <Sheet open={open} onClose={onClose} title={exam ? (exam.skill ? 'עריכת ההסמכה' : 'עריכת המבחן') : 'מבחן או הסמכה'} saveLabel={exam ? 'שמירה' : 'הוספה'} done={exam ? 'נשמר' : 'נוסף'} onSaved={onSaved}
       save={(f) => act(exam ? 'exam.update' : 'exam.add', { id: exam?.id, ...examOf(f), naat: manager ? f.get('naat') || null : (exam?.naat ?? mine[0]?.key) })}>
       <ExamFields exam={exam}>
-        {manager && (
+        {manager && !guest && (
           <Select label="מי רושם את הציונים" name="naat" defaultValue={exam ? (exam.naat ?? '') : (mine.find((n) => v.naats[n.key] === v.me)?.key ?? '')}>
             <option value="">הממ״ש</option>
             {mine.map((n) => <option key={n.key} value={n.key}>{naatName(v, n.key)}</option>)}
           </Select>
         )}
       </ExamFields>
-      {exam && <button type="button" className="press min-h-11 self-start rounded-full px-3 text-[15px] font-medium text-alarm" onClick={() => { onClose(); ask({ title: `למחוק את "${exam.title}"?`, body: exam.skill ? 'כל מה שסומן בה יימחק.' : 'כל התוצאות שלו יימחקו, גם אצל מי שכבר קיבל ציון.', yes: 'מחיקה', run: () => void tryAct('exam.delete', { id: exam.id }) }) }}>{exam.skill ? 'מחיקת ההסמכה' : 'מחיקת המבחן'}</button>}
+      {exam && !guest && <button type="button" className="press min-h-11 self-start rounded-full px-3 text-[15px] font-medium text-alarm" onClick={() => { onClose(); ask({ title: `למחוק את "${exam.title}"?`, body: exam.skill ? 'כל מה שסומן בה יימחק.' : 'כל התוצאות שלו יימחקו, גם אצל מי שכבר קיבל ציון.', yes: 'מחיקה', run: () => void tryAct('exam.delete', { id: exam.id }) }) }}>{exam.skill ? 'מחיקת ההסמכה' : 'מחיקת המבחן'}</button>}
     </Sheet>
   )
 }

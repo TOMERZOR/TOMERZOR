@@ -135,7 +135,7 @@ export function guess(v: View, type: string, a: Record<string, any>): Guess | nu
       return { ...v, naats, wide: v.wide.map((t) => (t.key === a.key ? { ...t, holder: a.id ? { team, id: a.id, name: name ?? '' } : null } : same(t.holder) ? { ...t, holder: null } : t)) }
     }
 
-    case 'board.on': return (v) => (v.board ? { ...v, board: { ...v.board, grades: a.grades } } : v)
+    case 'board.on': return (v) => (v.board ? { ...v, board: { ...v.board, grades: a.grades, edit: a.edit } } : v)
     case 'board.off': return ({ board: _, ...v }) => v
 
     case 'tracker.delete': return (v) => onTracker(v, a.key, a.id, () => null)

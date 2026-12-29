@@ -15,6 +15,8 @@ type Team = {
   online: boolean
   manager: boolean
   mamash: boolean
+  /** Holds a link to the exams, and is not one of the team. */
+  guest: boolean
   person(id: Id | null): View['members'][number] | undefined
   naatsOf(id: Id): NaatKey[]
   /** Runs an action. Throws with a message to show. */
@@ -38,7 +40,7 @@ const cached = (key: string): View | null => { try { const c = JSON.parse(localS
 export const messageOf = (e: unknown) => (e instanceof Error && e.message ? e.message : 'משהו השתבש. נסו שוב')
 
 export function TeamProvider({ api, onRefused, waiting, children }: { api: Backend; onRefused: (message: string) => void; waiting: (online: boolean, retry: () => Promise<void>) => ReactNode; children: ReactNode }) {
-  const [sure, setSure] = useState<View | null>(() => (api.demo ? null : cached(api.key)))
+  const [sure, setSure] = useState<View | null>(() => api.guest?.first ?? (api.demo ? null : cached(api.key)))
   const [guesses, setGuesses] = useState<Guess[]>([])
   const v = useMemo(() => sure && guesses.reduce((now, run) => run(now), sure), [sure, guesses])
   const [online, setOnline] = useState(true)
@@ -53,7 +55,7 @@ export function TeamProvider({ api, onRefused, waiting, children }: { api: Backe
     if (ticket < order.current.shown) return
     order.current.shown = ticket
     setSure(next); setOnline(true)
-    if (!api.demo) try { localStorage.setItem(TOKEN, api.key); localStorage.setItem(BADGE, JSON.stringify({ name: next.team.name, emblem: next.team.emblem && emblemUrl(next.team.emblem) })); localStorage.setItem(CACHE, JSON.stringify({ key: api.key, view: next })) } catch { /* full or private */ }
+    if (!api.demo && !api.guest) try { localStorage.setItem(TOKEN, api.key); localStorage.setItem(BADGE, JSON.stringify({ name: next.team.name, emblem: next.team.emblem && emblemUrl(next.team.emblem) })); localStorage.setItem(CACHE, JSON.stringify({ key: api.key, view: next })) } catch { /* full or private */ }
   }, [api])
 
   const refresh = useCallback(async () => {
@@ -114,7 +116,7 @@ export function TeamProvider({ api, onRefused, waiting, children }: { api: Backe
 
   const value = useMemo<Team | null>(() => v && sure && {
     v, sure, api, online, act, tryAct,
-    manager: isManager(v, v.me), mamash: isMamash(v, v.me),
+    manager: isManager(v, v.me), mamash: isMamash(v, v.me), guest: !!api.guest,
     person: (id) => v.members.find((m) => m.id === id),
     naatsOf: (id) => titlesOf(v).filter((n) => v.naats[n.key] === id).map((n) => n.key),
   }, [v, sure, api, online, act, tryAct])

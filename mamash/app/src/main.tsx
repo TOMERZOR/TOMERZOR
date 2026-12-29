@@ -74,10 +74,11 @@ type Place = { tab: Tab | Aside; from?: Tab; naat: NaatKey | null; day: string; 
 const aside = (p: Pick<Place, 'tab'>): p is { tab: Aside } => p.tab in ASIDE
 const tabName = (tab: Tab) => TABS.find(([value]) => value === tab)![1]
 
-/** Notifications name a place: `post-<id>`, `tasks`, `exams`, `memos`, `medic`, `team`, `naat-pt`, `schedule-2026-01-31`. */
+/** Notifications name a place: `post-<id>`, `tasks`, `exams`, `give-<id>` (the message for the group), `memos`, `medic`, `team`, `naat-pt`, `schedule-2026-01-31`. */
 function placeOf(go: string | null, today: string): Partial<Place> {
   if (!go) return {}
   if (go === EXAMS) return { tab: 'tasks', naat: null, filter: EXAMS }
+  if (go.startsWith('give-')) return { tab: 'tasks', naat: null, filter: EXAMS, focus: go }
   if (go === MEMOS) return { tab: 'tasks', naat: null, filter: MEMOS }
   if (go === 'medic') return { tab: 'tasks', naat: null, filter: MEDICAL }
   if (go.startsWith('post-')) return { tab: 'updates', naat: null, focus: go.slice(5) }

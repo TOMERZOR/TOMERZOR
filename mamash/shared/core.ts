@@ -141,7 +141,7 @@ export type View = Omit<State, 'medic' | 'members' | 'posts' | 'spaces' | 'tasks
   /** Only for whoever chooses people: a group's name may say something of them. */
   crews?: Crew[]
   /** The link that shows how the exams stand to someone who is not in the team, while there is one. Only for the ממ״ש and the administrator. */
-  board?: { key: string; grades: boolean }
+  board?: { key: string; grades: boolean; edit?: boolean }
   me: Id
   today: string
   members: (Omit<Member, 'prefs' | 'at' | 'since'> & { prefs?: Prefs })[]
@@ -351,6 +351,8 @@ export function needing(e: Pick<Exam, 'pass'>, had: Mark | undefined, need: 'b' 
 export const resultsOf = (m: Mark | undefined): Mark => Object.fromEntries(SITTINGS.flatMap((x) => (m?.[x] === undefined || m[x] === 'sat' ? [] : [[x, m[x]]])))
 /** What someone was told, and that they have been to the next one since: otherwise it would still say that they need it. */
 const withSat = (told: Told, m: Mark | undefined): Told => { const at = lastOf(m); return at && m![at] === 'sat' ? { ...told, [at]: 'sat' } : told }
+/** An exam as it was given out: only what each was told. */
+export const toldOf = <E extends Shown>(e: E): E => ({ ...e, marks: Object.fromEntries(Object.entries({ ...e.marks, ...e.given }).flatMap(([id]) => { const g = e.given?.[id], { at: _, by: __, ...m } = withSat(g ?? { at: 0, by: '' }, e.marks?.[id]); return Object.keys(m).length ? [[id, m]] : [] })) })
 /** Who has something written that they were not told yet. */
 export const untold = (e: Pick<SeenExam, 'marks' | 'given' | 'who'>) => Object.entries(e.marks ?? {}).filter(([id, m]) => { const g = e.given?.[id], now = resultsOf(m); return takes(e, id) && SITTINGS.some((x) => g?.[x] !== now[x]) }).map(([id]) => id)
 /** Many at once. `sat`: that they have been to it, for whoever has nothing written. Otherwise that they have passed, and then also whoever waits for the result. */
@@ -360,17 +362,22 @@ export function restOf(e: Pick<Exam, 'pass' | 'skill'>, marks: Record<Id, Mark>,
 }
 
 /** An exam as whoever holds the link to watch sees it. */
-export type Shown = Pick<Exam, 'id' | 'title' | 'date' | 'second' | 'third' | 'pass' | 'skill' | 'who' | 'at'> & { marks?: Record<Id, Mark> }
-/** What that link shows: names, and how each stands in what is theirs. Nothing else of the team is in it: no phones, and not who was told what. */
-export type Board = { team: { name: string; emblem?: string }; grades: boolean; members: { id: Id; name: string }[]; exams: Shown[] }
+export type Shown = Pick<Exam, 'id' | 'title' | 'date' | 'second' | 'third' | 'pass' | 'skill' | 'who' | 'at'> & { marks?: Record<Id, Mark>; given?: Record<Id, Told> }
+/**
+ * What that link shows: names, and how each stands in what is theirs. Nothing else of the team is in it, and no phones.
+ * `edit`: whoever holds it also writes there. Then it says too who is in the app (`app`), and what each was told already (`given`).
+ */
+export type Board = { team: { name: string; emblem?: string }; grades: boolean; edit?: true; members: { id: Id; name: string; app?: true }[]; exams: Shown[] }
 /** `grades`: with everyone's grade. Without them a grade leaves here only as passed or not. (What was written of someone who was taken off an exam stays unseen.) */
-export function boardOf(s: { team: { name: string; emblem?: string }; members: { id: Id; name: string }[]; exams?: Shown[] }, grades: boolean): Board {
-  const bare = (e: Shown, m: Mark): Mark => (grades || e.pass === null ? { ...m } : Object.fromEntries(SITTINGS.flatMap((x) => (m[x] === undefined ? [] : [[x, typeof m[x] === 'number' ? (m[x] >= e.pass! ? true : null) : m[x]]]))))
+export function boardOf(s: { team: { name: string; emblem?: string }; members: { id: Id; name: string; phone: string }[]; exams?: Shown[] }, { grades = false, edit = false }: { grades?: boolean; edit?: boolean }): Board {
+  const theirs = <T, R>(e: Shown, all: Record<Id, T> | undefined, one: (x: T) => R) => Object.fromEntries(Object.entries(all ?? {}).flatMap(([id, x]) => (takes(e, id) && s.members.some((p) => p.id === id) ? [[id, one(x)]] : [])))
+  // (Nobody writes grades without seeing them.)
+  const bare = (e: Shown, m: Mark): Mark => (grades || edit || e.pass === null ? { ...m } : Object.fromEntries(SITTINGS.flatMap((x) => (m[x] === undefined ? [] : [[x, typeof m[x] === 'number' ? (m[x] >= e.pass! ? true : null) : m[x]]]))))
   return {
-    team: { name: s.team.name, ...(s.team.emblem && { emblem: s.team.emblem }) }, grades, members: s.members.map(({ id, name }) => ({ id, name })),
+    team: { name: s.team.name, ...(s.team.emblem && { emblem: s.team.emblem }) }, grades: grades || edit, ...(edit && { edit }), members: s.members.map((m) => ({ id: m.id, name: m.name, ...(edit && inApp(m) && { app: true as const }) })),
     exams: (s.exams ?? []).map((e) => ({
       id: e.id, title: e.title, date: e.date, second: e.second, third: e.third, pass: e.pass, at: e.at, ...(e.skill && { skill: e.skill }), ...(e.who && { who: e.who }),
-      marks: Object.fromEntries(Object.entries(e.marks ?? {}).flatMap(([id, m]) => (takes(e, id) && s.members.some((p) => p.id === id) ? [[id, bare(e, m)]] : []))),
+      marks: theirs(e, e.marks, (m) => bare(e, m)), ...(edit && { given: theirs(e, e.given, (told) => ({ ...told, by: '' })) }),
     })),
   }
 }
@@ -644,11 +651,17 @@ export const TURNS = 40
 const REMIND_MS = 10 * 60_000
 const AWAY = 'מי שנשאר לא באפליקציה, ואי אפשר לשלוח לו תזכורת. אפשר לסמן אותו כאן'
 
+/** Whoever holds a link to the exams that may also be written by. Not one of the team: they have no name here, and nothing but the exams is theirs. */
+export const GUEST = 'guest'
+/** (What is there is not theirs to delete.) */
+const GUEST_MAY = ['exam.add', 'exam.update', 'exam.mark', 'exam.need', 'exam.rest', 'exam.give']
 /** Runs one action for one person. Returns a new state; the one passed in is never changed. */
 export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
   const s: State = structuredClone(before)
   const out: Result = { state: s, push: [], schedule: [], revoke: [] }
-  const actor = s.members.find((m) => m.id === me) ?? no('הגישה שלך בוטלה', 401)
+  const guest = me === GUEST
+  if (guest && !GUEST_MAY.includes(a.type)) denied()
+  const actor: Member = guest ? { id: GUEST, name: '', phone: '', prefs: { ...PREFS } } : (s.members.find((m) => m.id === me) ?? no('הגישה שלך בוטלה', 401))
   const { date: today } = clock(ctx.now)
   forgetPast(s, ctx.now)
 
@@ -676,7 +689,8 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
   const tracker = (key: unknown, id: unknown) => space(key).trackers.find((t) => t.id === id) ?? no('הטבלה לא נמצאה', 404)
   const task = (id: unknown) => s.tasks.find((t) => t.id === id) ?? no('המשימה כבר לא קיימת', 404)
   /** One that this person runs. */
-  const exam = (id: unknown) => { const e = s.exams.find((x) => x.id === id) ?? no('המבחן כבר לא קיים', 404); return runsExam(s, me, e) ? e : denied() }
+  const runs = (e: { naat: NaatKey | null }) => guest || runsExam(s, me, e)
+  const exam = (id: unknown) => { const e = s.exams.find((x) => x.id === id) ?? no('המבחן כבר לא קיים', 404); return runs(e) ? e : denied() }
   /** One's own. Of anyone else's nobody hears, not even that it is there. */
   const memo = (id: unknown) => s.memos.find((m) => m.id === id && m.by === me) ?? no('זה כבר נמחק מהרשימה', 404)
   const remindFields = () => {
@@ -723,7 +737,7 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
   /** Each thing is followed in one place. */
   const once = (e: Pick<Exam, 'title' | 'skill'>, id?: Id) => {
     const same = sameExam(s.exams, e, id)
-    if (same) no(`${same.skill ? 'ההסמכה' : 'המבחן'} "${same.title}" כבר ברשימה, ${runsExam(s, me, same) ? `ואפשר לרשום ${same.skill ? 'בה' : 'בו'}` : `באחריות ${same.naat ? naatName(s, same.naat) : 'הממ״ש'}`}`)
+    if (same) no(`${same.skill ? 'ההסמכה' : 'המבחן'} "${same.title}" כבר ברשימה, ${runs(same) ? `ואפשר לרשום ${same.skill ? 'בה' : 'בו'}` : `באחריות ${same.naat ? naatName(s, same.naat) : 'הממ״ש'}`}`)
   }
   /** Whether someone has done what is practical is no secret from them, and there is nothing to give out. */
   const open = (e: Exam, who: Id) => { if (e.skill && e.marks[who]) e.given[who] = { ...e.marks[who], at: ctx.now, by: me } }
@@ -905,7 +919,8 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
     case 'exam.add': {
       full(s.exams, 'exams')
       const who = takers(), e: Exam = { id: ctx.id(), ...examFields(), ...(who && { who }), second: null, third: null, by: me, at: ctx.now, marks: {}, given: {} }
-      if (!runsExam(s, me, e)) denied()
+      if (guest) e.naat = null
+      if (!runs(e)) denied()
       once(e)
       s.exams.push(e); out.id = e.id
       // One that is still ahead is news. One that has been is only being written down.
@@ -914,7 +929,9 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
     }
     case 'exam.update': {
       const e = exam(a.id), next = examFields()
-      if (!runsExam(s, me, next)) denied()
+      // (Who runs it is the team's own business: whoever only holds the link neither sees it nor changes it.)
+      if (guest) next.naat = e.naat
+      if (!runs(next)) denied()
       if ((next.pass === null) !== (e.pass === null) && Object.keys(e.marks).length) no('כבר נרשמו תוצאות. אפשר לשנות את זה רק במבחן ריק')
       // (What was twice before this was refused can still be put right.)
       if (next.title !== e.title || !next.skill !== !e.skill) once(next, e.id)
@@ -976,6 +993,8 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
         const others = list.filter((id) => id !== me)
         if (others.length) out.push.push({ to: others, kind: 'always', title, body: e.title, go: 'exams', tag: `exam-${e.id}` })
       }
+      // The ממ״ש hears of what somebody else gave out, and it opens on the message for the team's group.
+      if (!isManager(s, me)) out.push.push({ to: managers(s), kind: 'always', title: e.pass === null ? 'חולקו תוצאות' : 'חולקו ציונים', body: `${e.title} · ההודעה לקבוצה מוכנה`, go: `give-${e.id}`, tag: `give-${e.id}` })
       break
     }
     case 'exam.delete': {

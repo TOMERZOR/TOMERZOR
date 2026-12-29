@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { dayFor, meets, readDay, settle } from '../../shared/read-day.ts'
-import { act, ALREADY, boardOf, inApp, isLeft, howIs, changes, clock, create, dayWas, freeNaats, hasPassing, isTime, KNOWLEDGE, mamashAt, momentOf, join, NAATS, naatName, nextAt, nextStep, needing, nowAndNext, NO_TURN, outcomeOf, overOf, phone, runSteps, schedulePush, showPhone, showSeconds, teamTitles, toSeconds, underOf, untold, upgrade, view, waiting, weekOf, addDays, type Action, type Event, type State } from '../../shared/core.ts'
+import { act, ALREADY, boardOf, GUEST, inApp, toldOf, isLeft, howIs, changes, clock, create, dayWas, freeNaats, hasPassing, isTime, KNOWLEDGE, mamashAt, momentOf, join, NAATS, naatName, nextAt, nextStep, needing, nowAndNext, NO_TURN, outcomeOf, overOf, phone, runSteps, schedulePush, showPhone, showSeconds, teamTitles, toSeconds, underOf, untold, upgrade, view, waiting, weekOf, addDays, type Action, type Event, type State } from '../../shared/core.ts'
 import { candidates, forTeam, hear, newCourse, reportOf, runErrand, take, upgradeCourse, type Course } from '../../shared/course.ts'
 import { examText } from '../../app/src/exam-text.ts'
 
@@ -1469,7 +1469,7 @@ test('the link to watch shows names and how they stand, and nothing else of the 
   const [one, two, skill] = s.exams.map((e) => e.id)
   const mark = (id: string | undefined, member: string, value: unknown, sitting = 'a') => { s = run(s, a, 'exam.mark', { id, member, sitting, value }).state }
   mark(one, a, 91); mark(one, b, 64); mark(one, b, 83, 'b'); mark(one, c, 55); mark(one, admin, 'sat'); mark(two, b, 'no'); mark(skill, c, true)
-  const bare = boardOf(s, false), full = boardOf(s, true), words = JSON.stringify([bare, full])
+  const bare = boardOf(s, {}), full = boardOf(s, { grades: true }), words = JSON.stringify([bare, full])
   for (const hidden of ['9725', 'phone', 'given', 'prefs', 'admin', 'by']) assert.equal(words.includes(`"${hidden}`), false, hidden)
   assert.deepEqual(Object.keys(bare).sort(), ['exams', 'grades', 'members', 'team'])
   assert.deepEqual(full.exams[0]!.marks, { [a]: { a: 91 }, [b]: { a: 64, b: 83 }, [c]: { a: 55 }, [admin]: { a: 'sat' } })
@@ -1479,6 +1479,32 @@ test('the link to watch shows names and how they stand, and nothing else of the 
   assert.deepEqual([bare.exams[1]!.who, bare.exams[1]!.marks, bare.exams[2]!.skill], [[b], { [b]: { a: 0 } }, true])
   // Whoever was taken off an exam is not in it, although what was written of them is kept.
   s = run(s, a, 'exam.update', { id: one, title: 'מבחן 12', naat: null, date: null, pass: 80, who: [a, b] }).state
-  assert.deepEqual([Object.keys(boardOf(s, true).exams[0]!.marks!).sort(), !!s.exams[0]!.marks[c]], [[a, b].sort(), true])
+  assert.deepEqual([Object.keys(boardOf(s, { grades: true }).exams[0]!.marks!).sort(), !!s.exams[0]!.marks[c]], [[a, b].sort(), true])
   assert.equal(view(s, a, NOW).board, undefined)
+})
+
+test('whoever holds a link that writes: only the exams, never deleting, and giving out is heard of', () => {
+  const t = team(), { a, b, c } = t
+  let s = run(t.s, a, 'exam.add', { title: 'מבחן 12', naat: 'nav', date: null, pass: 80 }).state
+  const one = s.exams[0]!.id
+  const by = (type: string, rest: object = {}) => { const r = run(s, GUEST, type, rest); s = r.state; return r }
+  for (const [type, rest] of [['exam.delete', { id: one }], ['task.add', { title: 'משהו' }], ['member.remove', { id: b }], ['post.add', { text: 'שלום' }], ['mamash.pass', { id: b }], ['medic.join', { date: '2026-12-22' }]] as const) assert.throws(() => by(type, rest), /אין לך הרשאה/, type)
+  by('exam.mark', { id: one, member: b, value: 91 }); by('exam.mark', { id: one, member: c, value: 60 })
+  // (It stays with the נע״ת that has it, whatever is sent.)
+  by('exam.update', { id: one, title: 'מבחן 12א', naat: null, date: null, pass: 80, second: null })
+  assert.deepEqual([s.exams[0]!.title, s.exams[0]!.naat], ['מבחן 12א', 'nav'])
+  const made = by('exam.add', { title: 'מבחן 13', naat: 'nav', date: null, pass: 80 }).id
+  assert.equal(s.exams.find((e) => e.id === made)!.naat, null)
+  const board = boardOf(s, { edit: true })
+  assert.ok(board.edit && board.grades && board.members.some((m) => m.app) && !JSON.stringify(board).includes('9725'))
+  assert.deepEqual(board.exams[0]!.given, {})
+  const { push } = by('exam.give', { id: one })
+  assert.deepEqual(push.find((p) => p.title === 'הציון שלך מוכן')!.to.sort(), [b, c].sort())
+  const heads = push.find((p) => p.title === 'חולקו ציונים')!
+  assert.ok(heads.to.includes(a) && heads.go === `give-${one}` && !/91|60/.test(heads.body))
+  // What was written since is not in what was given out.
+  by('exam.mark', { id: one, member: b, value: 95 }); by('exam.mark', { id: one, member: a, value: 88 })
+  assert.deepEqual(toldOf(view(s, a, NOW).exams!.find((e) => e.id === one)!).marks, { [b]: { a: 91 }, [c]: { a: 60 } })
+  // The ממ״ש who gives out by themselves is not told of it.
+  assert.ok(!run(s, a, 'exam.give', { id: one }).push.some((p) => p.title === 'חולקו ציונים'))
 })

@@ -32,9 +32,9 @@ export const hasGrades = (v: People, list: Shown[]) => list.some((e) => e.pass !
 
 /**
  * The message itself. By what it is, or (`names`) by whose; `left`: only what is still ahead of each. `grades`: with
- * everyone's grade, which otherwise only they see. The days are written as dates: it is not known when it will be read.
+ * everyone's grade, which otherwise only they see. `given`: it says that they were just given out. The days are written as dates: it is not known when it will be read.
  */
-export function examText(v: People & Pick<View, 'team'>, list: Shown[], { names, left, grades, today }: { names?: boolean; left?: boolean; grades?: boolean; today: string }) {
+export function examText(v: People & Pick<View, 'team'>, list: Shown[], { names, left, grades, given, today }: { names?: boolean; left?: boolean; grades?: boolean; given?: boolean; today: string }) {
   const day = (date: string) => `ב־${Number(date.slice(8))}.${Number(date.slice(5, 7))}`
   /** When whoever needs another מועד has it, if that is known and still ahead. */
   const when = (e: Shown, how: Outcome | null) => { const date = how === 'b' ? e.second : how === 'c' ? e.third : null; return date && date >= today ? ` ${day(date)}` : '' }
@@ -44,7 +44,7 @@ export function examText(v: People & Pick<View, 'team'>, list: Shown[], { names,
   const at = (e: Shown, id: Id) => { const last = lastOf(e.marks?.[id]); return grade(e, id) && last && last !== 'a' ? `\u00a0(${SITTING[last]})` : '' }
   const one = list.length === 1 ? list[0]! : null
   const about = left ? 'מה נשאר להשלים' : one ? one.title : list.every((e) => e.skill) ? 'הסמכות מעשיות' : list.some((e) => e.skill) ? 'מבחנים והסמכות' : 'מבחנים'
-  const head = `*${about} · ${v.team.name}*\nנכון ל־${day(today).slice(2)}`
+  const head = given && one ? `*חולקו ${one.pass === null ? 'תוצאות' : 'ציונים'}: ${one.title}*\n${v.team.name}` : `*${about} · ${v.team.name}*\nנכון ל־${day(today).slice(2)}`
 
   if (!names) return [head, ...list.map((e) => {
     const { people, passed, b, c, fail, sat, none } = examSums(v, e), ahead = !!e.date && e.date > today

@@ -4,7 +4,7 @@ import type { IconSvgElement } from '@hugeicons/react'
 import { useState } from 'react'
 import { GlassButton } from '@/components/liquid-glass'
 import { addDays, isWide, MEDICAL, naatName, nowAndNext, outcomeOf, runsExam, takes, untold, type SeenTask } from '../../shared/core.ts'
-import { examsOf, examWords, leftWords, mayExam } from './exams'
+import { examsOf, examWords, giveTo, leftWords, mayExam } from './exams'
 import { dueMemos, mayMemo, memoWords, MEMOS, openMemos } from './memos'
 import { Swap, Tick } from './motion'
 import { useNews } from './news'
@@ -25,7 +25,7 @@ const DAY = 864e5, FEW = 4
 function useTodos(): Todo[] {
   const { v, manager, mamash } = useTeam()
   const clock = useClock(), today = clock.date, tomorrow = addDays(today, 1)
-  const { waiting, updates, grades, fresh } = useNews()
+  const { waiting, updates, grades, gave, fresh } = useNews()
   const list: Todo[] = []
   const one = (t: SeenTask): Way => ({ tab: 'tasks', filter: 'all', focus: t.id })
 
@@ -34,6 +34,9 @@ function useTodos(): Todo[] {
 
   const due = dueMemos(v)
   if (due[0]) list.push({ id: 'memo', hot: true, verb: 'פתיחה', title: firstLine(due[0].text, 60), detail: due.length > 1 ? `לא לשכוח · ועוד ${due.length - 1}` : 'לא לשכוח · הגיע הזמן', to: { tab: 'tasks', filter: MEMOS, focus: due[0].id } })
+
+  // What somebody else gave out: the group can be told.
+  for (const e of gave) list.push({ id: `gave-${e.id}`, verb: 'להודעה', title: `חולקו ${e.pass === null ? 'תוצאות' : 'ציונים'}: ${e.title}`, detail: 'הודעה מוכנה לקבוצה', to: { tab: 'tasks', filter: EXAMS, focus: giveTo(e.id) } })
 
   if (manager) {
     const has = (day: string) => v.events.some((e) => e.date === day)

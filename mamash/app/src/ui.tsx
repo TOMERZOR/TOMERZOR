@@ -206,7 +206,7 @@ const holds = (value: Id[], c: Crew) => c.who.every((id) => value.includes(id))
 export const crewOf = (v: View, who: Id[]) => v.crews?.find((c) => c.who.length === who.length && holds(who, c))
 /** Most things are for everyone, so the names wait until they are asked for. The groups stand beside it: one press for all who are in one. */
 export function PeoplePicker({ label, value, onChange }: { label: string; value: Id[]; onChange: (ids: Id[]) => void }) {
-  const { v } = useTeam()
+  const { v, guest } = useTeam()
   const crews = v.crews ?? [], alone = value.filter((id) => !crews.some((c) => c.who.includes(id) && holds(value, c)))
   const [names, setNames] = useState(alone.length > 0)
   return (
@@ -225,7 +225,7 @@ export function PeoplePicker({ label, value, onChange }: { label: string; value:
         </div>
       </Fold>
       <Fold open={names && v.members.some((m) => !inApp(m) && value.includes(m.id))}><p className="px-1 pt-2 text-[14px] opacity-70">מי שלא באפליקציה לא מקבל התראה.</p></Fold>
-      <Fold open={names && alone.length > 0 && value.length > 1 && !crewOf(v, value)}><SaveCrew who={value} /></Fold>
+      <Fold open={!guest && names && alone.length > 0 && value.length > 1 && !crewOf(v, value)}><SaveCrew who={value} /></Fold>
     </Group>
   )
 }

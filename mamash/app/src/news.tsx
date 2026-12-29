@@ -18,9 +18,14 @@ const everyUpdate = (v: View): Item[] => [
 
 /** A grade given again, after it was put right or in מועד ב׳, is new again. */
 export const toldKey = (e: SeenExam) => `${e.id}@${e.mine?.at}`
-/** `grades`: exams with a result this person was told and has not seen yet. `due`: what they asked to be reminded of, once its hour has come. */
-type News = { fresh: SeenTask[]; see: (ids: Id[]) => void; updates: Item[]; waiting: Item[]; grades: SeenExam[]; due: NonNullable<View['memos']> }
-const Context = createContext<News>({ fresh: [], see: () => {}, updates: [], waiting: [], grades: [], due: [] })
+/** What somebody else gave out in the last two days, for the ממ״ש who may want to say so in the team's group. Given out again it is new again. */
+export function gaveKey(e: SeenExam, me: Id) {
+  const at = Math.max(0, ...Object.values(e.given ?? {}).flatMap((g) => (g.by !== me ? [g.at] : [])))
+  return !e.skill && at > Date.now() - 2 * 864e5 ? `gave-${e.id}@${at}` : null
+}
+/** `gave`: exams with such a message that was not opened yet. `grades`: exams with a result this person was told and has not seen yet. `due`: what they asked to be reminded of, once its hour has come. */
+type News = { fresh: SeenTask[]; see: (ids: Id[]) => void; updates: Item[]; waiting: Item[]; grades: SeenExam[]; gave: SeenExam[]; due: NonNullable<View['memos']> }
+const Context = createContext<News>({ fresh: [], see: () => {}, updates: [], waiting: [], grades: [], gave: [], due: [] })
 export const useNews = () => useContext(Context)
 
 /** Runs with what has just been added to a list, not with what was there from the start. */
@@ -35,7 +40,7 @@ export function useAdded<T extends { id: Id }>(list: T[], run: (added: T[]) => v
 }
 
 export function NewsProvider({ children }: { children: ReactNode }) {
-  const { v, sure, api } = useTeam()
+  const { v, sure, api, manager } = useTeam()
   // A task for the whole team is everyone's. What someone wrote is not news to them.
   const mine = useMemo(() => v.tasks.filter((t) => t.who.includes(v.me) || !t.who.length), [v])
   // (Nor is a grade to whoever gave it to themselves, or to anyone that they have done what is practical.)
@@ -47,10 +52,11 @@ export function NewsProvider({ children }: { children: ReactNode }) {
   })
   const fresh = useMemo(() => mine.filter((t) => !t.done && t.by !== v.me && !seen.includes(t.id)), [mine, seen, v.me])
   const grades = useMemo(() => told.filter((e) => !seen.includes(toldKey(e))), [told, seen])
+  const gave = useMemo(() => (manager ? (v.exams ?? []).filter((e) => { const key = gaveKey(e, v.me); return key && !seen.includes(key) }) : []), [v, manager, seen])
   const see = useCallback((ids: Id[]) => setSeen((old) => (ids.every((id) => old.includes(id)) ? old : [...new Set([...old, ...ids])])), [])
 
   // Only tasks still theirs are kept, so one that is taken away and given again is new again.
-  useEffect(() => setSeen((old) => { const kept = old.filter((id) => sure.tasks.some((t) => t.id === id && (t.who.includes(sure.me) || !t.who.length)) || sure.exams?.some((e) => toldKey(e) === id)); return kept.length === old.length ? old : kept }), [sure])
+  useEffect(() => setSeen((old) => { const kept = old.filter((id) => sure.tasks.some((t) => t.id === id && (t.who.includes(sure.me) || !t.who.length)) || sure.exams?.some((e) => toldKey(e) === id || gaveKey(e, sure.me) === id)); return kept.length === old.length ? old : kept }), [sure])
   useEffect(() => {
     if (!api.demo) try { localStorage.setItem(SEEN, JSON.stringify({ me: v.me, ids: seen })) } catch { /* full or private */ }
   }, [api, v.me, seen])
@@ -67,12 +73,13 @@ export function NewsProvider({ children }: { children: ReactNode }) {
 
   useAdded(useMemo(() => updates.filter((p) => p.one && p.turn !== undefined && turnNow(p)?.id === v.me), [updates, v.me]), ([p]) => toast.info(`התור שלך: ${p!.text.split('\n')[0]!.slice(0, 60)}`))
   useAdded(useMemo(() => grades.map((e) => ({ id: toldKey(e), e })), [grades]), ([x]) => toast.info(`${x!.e.pass === null || typeof gradeOf(x!.e.mine) !== 'number' ? 'התוצאה שלך מוכנה' : 'הציון שלך מוכן'}: ${x!.e.title}`))
+  useAdded(useMemo(() => gave.map((e) => ({ id: gaveKey(e, v.me)!, e })), [gave, v.me]), ([x]) => toast.info(`חולקו ${x!.e.pass === null ? 'תוצאות' : 'ציונים'}: ${x!.e.title}`))
   const clock = useClock()
   const due = useMemo(() => dueMemos(v), [v, clock])
   useAdded(due, ([m]) => toast.info(`לא לשכוח: ${m!.text.split('\n')[0]!.slice(0, 60)}`))
   useAdded(fresh, (now) => toast.info(now.length === 1 ? `משימה חדשה: ${now[0].title}` : `${now.length} משימות חדשות`))
 
-  const value = useMemo(() => ({ fresh, see, updates, waiting, grades, due }), [fresh, see, updates, waiting, grades, due])
+  const value = useMemo(() => ({ fresh, see, updates, waiting, grades, gave, due }), [fresh, see, updates, waiting, grades, gave, due])
   return <Context.Provider value={value}>{children}</Context.Provider>
 }
 

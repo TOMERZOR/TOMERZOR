@@ -11,6 +11,7 @@
 //   POST /setup       { key, team, emblem, name, phone, courseStart, weeks } -> { token }   once, with the team's setup key
 //   GET  /emblem/<id>                             the picture the team put up
 //   POST /board/see   { key } -> { board, at }    how the exams stand, for whoever holds the link to watch, and when that last changed
+//   POST /board/act   { key, action } -> { board, at, id }   writes in the exams, where the link may
 //   POST /pair        { code } -> { token }       the one-time code that moves a person to their Home Screen app
 //   POST /join/info   { key } -> { free, own, team }   the נע״תים still free, for someone holding the team's sign-up link
 //   POST /join        { key, name, phone, naat } -> { token }   signs up
@@ -21,14 +22,14 @@
 //   POST /link        { id } -> { token }         a new personal link for someone (ממ״ש, administrator)
 //   POST /invite      -> { key, until }           the team's sign-up link; made if there is none (ממ״ש, administrator)
 //   POST /invite/off                              closes it
-//   POST /board       { grades } -> { view }      the link to watch: made if there is none, with everyone's grades or without (ממ״ש, administrator)
+//   POST /board       { grades, edit } -> { view }   the link to watch: made if there is none, with everyone's grades or without, and whether it also writes (ממ״ש, administrator)
 //   POST /board/off   -> { view }                 closes it
 //   POST /people      -> { people }               in the other teams, for team 5's administrator to choose a נע״ת מסלולי from
 //   POST /emblem      { image } -> { view }       a picture for the team, or null for none (ממ״ש, administrator)
 //   POST /pair/new    -> { code }
 //   GET  /push/key    POST /push/on { subscription }    POST /push/off { endpoint }    POST /push/test
 
-import { act, AppError, boardOf, clock, create, dayWas, forgetPast, freeNaats, gradeOf, hasPassing, inApp, isLead, isManager, isWide, join, managers, NAATS, nextStep, phone, resultsOf, runSteps, schedulePush, SITTINGS, upgrade, view, waiting, wants, type Action, type DayWas, type Errand, type Mark, type Push, type Report, type SeenExam, type State, type Told, type View } from '../shared/core.ts'
+import { act, AppError, boardOf, clock, GUEST, create, dayWas, forgetPast, freeNaats, gradeOf, hasPassing, inApp, isLead, isManager, isWide, join, managers, NAATS, nextStep, phone, resultsOf, runSteps, schedulePush, SITTINGS, upgrade, view, waiting, wants, type Action, type DayWas, type Errand, type Mark, type Push, type Report, type SeenExam, type State, type Told, type View } from '../shared/core.ts'
 import { candidates, forTeam, hear, holding, newCourse, reportOf, runErrand, take, TEAMS, upgradeCourse, type Candidate, type Course as Shared } from '../shared/course.ts'
 import { encryptPayload, vapidHeader, newVapidKeys, cleanSubscription, type Subscription, type VapidKeys } from './push.ts'
 
@@ -37,8 +38,9 @@ type Env = { TEAM: DurableObjectNamespace; COURSE: DurableObjectNamespace; SETUP
 type Jobs = { flushAt?: number; dates?: string[]; by?: string[]; before?: Record<string, DayWas>; purgeAt?: number }
 /** The sign-up link's key is kept as it is, so the same link can be shown and sent again until it closes. */
 type Invite = { key: string; until: number }
-/** The link to watch. Its key is kept as it is, as the sign-up link's. `at`: when what it shows last changed. */
-type Watch = { key: string; grades: boolean; at?: number }
+const CLOSED = 'הקישור הזה נמחק או הוחלף. בקשו קישור חדש ממי ששלח אותו'
+/** The link to watch, and with `edit` to write by as well. Its key is kept as it is, as the sign-up link's. `at`: when what it shows last changed. */
+type Watch = { key: string; grades: boolean; edit?: boolean; at?: number }
 /** What a team says to the course, and how much of the course it knew then. */
 type Said = { report: Report; rev: number }
 type SavedSub = { m: string; sub: Subscription }
@@ -103,7 +105,7 @@ export class Team {
     // Whoever watches is told only of what they can see: most changes are not theirs to know of.
     if (!before || !['s:exams', 's:members', 's:team'].some((part) => part in changed)) return
     const watch = await this.storage.get<Watch>('board')
-    if (!watch || JSON.stringify(boardOf(before, watch.grades)) === JSON.stringify(boardOf(next, watch.grades))) return
+    if (!watch || JSON.stringify(boardOf(before, watch)) === JSON.stringify(boardOf(next, watch))) return
     await this.storage.put('board', { ...watch, at: Date.now() } satisfies Watch)
     this.watched()
   }
@@ -129,7 +131,7 @@ export class Team {
     if (!isManager(this.state!, me)) return v
     const on = new Set([...(await this.storage.list<SavedSub>({ prefix: 'sub:' })).values()].map((s) => s.m))
     const board = await this.storage.get<Watch>('board')
-    return { ...v, quiet: v.members.filter((m) => inApp(m) && !on.has(m.id)).map((m) => m.id), ...(board && { board: { key: board.key, grades: board.grades } }) }
+    return { ...v, quiet: v.members.filter((m) => inApp(m) && !on.has(m.id)).map((m) => m.id), ...(board && { board: { key: board.key, grades: board.grades, edit: !!board.edit } }) }
   }
 
   /** The team's picture is kept apart from the rest, which goes to every phone on every change. */
@@ -199,6 +201,23 @@ export class Team {
     }
   }
 
+  /** One action, with all that follows from it. */
+  async done(me: string, action: Action, now: number, team: string) {
+    const was = this.state!, r = act(was, me, action, { now, id: newId })
+    if (r.errand) {
+      await this.course('errand', team, { errand: r.errand }, me)
+      this.ctx.waitUntil(this.tell(team))
+      return r.id
+    }
+    await this.save(r.state)
+    for (const id of r.revoke) await this.revoke(id)
+    if (r.schedule.length || hasPassing(r.state) || nextStep(r.state) < Infinity) await this.plan(r.schedule, me, now, was)
+    this.changed(r.tell)
+    if (r.push.length) this.ctx.waitUntil(this.send(r.push))
+    this.ctx.waitUntil(this.tell(team))
+    return r.id
+  }
+
   async route(request: Request): Promise<Response> {
     const { pathname, searchParams } = new URL(request.url), team = teamOf(pathname), path = pathname.replace(TEAM, ''), app = Number(searchParams.get('v') ?? 1)
     if (path === '/ws') return this.connect(request)
@@ -256,8 +275,16 @@ export class Team {
     }
     if (path === '/board/see' && request.method === 'POST') {
       const watch = await this.watch(body.key)
-      if (!watch) throw new AppError('הקישור הזה נמחק או הוחלף. בקשו קישור חדש ממי ששלח אותו', 403)
-      return json({ board: boardOf(this.state!, watch.grades), at: watch.at })
+      if (!watch) throw new AppError(CLOSED, 403)
+      return json({ board: boardOf(this.state!, watch), at: watch.at })
+    }
+    if (path === '/board/act' && request.method === 'POST') {
+      const watch = await this.watch(body.key)
+      if (!watch) throw new AppError(CLOSED, 401)
+      if (!watch.edit) throw new AppError('הקישור הזה עכשיו לצפייה בלבד', 403)
+      if (!body.action || typeof body.action !== 'object') throw new AppError('בקשה לא תקינה')
+      const id = await this.done(GUEST, body.action as Action, now, team)
+      return json({ board: boardOf(this.state!, watch), at: (await this.storage.get<Watch>('board'))?.at, id })
     }
     if (path === '/pair' && request.method === 'POST') return this.pair(String(body.code ?? ''), now)
 
@@ -271,20 +298,9 @@ export class Team {
     }
     switch (path) {
       case '/act': {
-        const was = this.state, r = act(was, me, body as Action, { now, id: newId })
-        if (r.errand) {
-          await this.course('errand', team, { errand: r.errand }, me)
-          this.ctx.waitUntil(this.tell(team))
-          return json({ view: await this.see(me, now, app), id: r.id })
-        }
-        await this.save(r.state)
-        for (const id of r.revoke) await this.revoke(id)
-        if (r.schedule.length || hasPassing(r.state) || nextStep(r.state) < Infinity) await this.plan(r.schedule, me, now, was)
-        this.changed(r.tell)
-        if (r.push.length) this.ctx.waitUntil(this.send(r.push))
-        this.ctx.waitUntil(this.tell(team))
+        const id = await this.done(me, body as Action, now, team)
         // Someone can take away their own access.
-        return json({ view: this.state.members.some((m) => m.id === me) ? await this.see(me, now, app) : null, id: r.id })
+        return json({ view: this.state.members.some((m) => m.id === me) ? await this.see(me, now, app) : null, id })
       }
       case '/people': {
         if (!isLead(this.state, me)) throw new AppError('אין לך הרשאה לפעולה הזאת', 403)
@@ -312,7 +328,7 @@ export class Team {
       case '/board': {
         if (!isManager(this.state, me)) throw new AppError('אין לך הרשאה לפעולה הזאת', 403)
         const had = await this.storage.get<Watch>('board')
-        await this.storage.put('board', { ...(had ?? { key: random(18) }), grades: body.grades === true } satisfies Watch)
+        await this.storage.put('board', { ...(had ?? { key: random(18) }), grades: body.grades === true, edit: body.edit === undefined ? !!had?.edit : body.edit === true } satisfies Watch)
         this.watched()
         this.changed(managers(this.state))
         return json({ view: await this.see(me, now, app) })

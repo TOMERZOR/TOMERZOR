@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffe
 import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { addDays, inApp, isWide, KNOWLEDGE, naatName, type Id, type NaatKey, type Standing } from '../../shared/core.ts'
+import { addDays, inApp, isWide, KNOWLEDGE, naatName, type Crew, type Id, type NaatKey, type Standing, type View } from '../../shared/core.ts'
 import { emblemUrl } from './api'
 import { busy } from './fresh'
 import { calm, Grows, landOn, Leaves, ring, Swap, Tick, wait } from './motion'
@@ -201,23 +201,56 @@ export function Group({ label, children, ...rest }: { label: string } & HTMLAttr
   const id = useId()
   return <div role="group" aria-labelledby={id} {...rest}><p id={id} className="mb-1.5 px-1 text-[14px] font-medium">{label}</p>{children}</div>
 }
-/** Most things are for everyone, so the names wait until they are asked for. */
+const holds = (value: Id[], c: Crew) => c.who.every((id) => value.includes(id))
+/** The group that is exactly these people. */
+export const crewOf = (v: View, who: Id[]) => v.crews?.find((c) => c.who.length === who.length && holds(who, c))
+/** Most things are for everyone, so the names wait until they are asked for. The groups stand beside it: one press for all who are in one. */
 export function PeoplePicker({ label, value, onChange }: { label: string; value: Id[]; onChange: (ids: Id[]) => void }) {
   const { v } = useTeam()
-  const [names, setNames] = useState(value.length > 0)
+  const crews = v.crews ?? [], alone = value.filter((id) => !crews.some((c) => c.who.includes(id) && holds(value, c)))
+  const [names, setNames] = useState(alone.length > 0)
   return (
     <Group label={label}>
-      <div className="flex flex-wrap gap-2">
-        <Chip on={!value.length} onClick={() => { onChange([]); setNames(false) }}>כל הצוות</Chip>
-        <Chip on={value.length > 0} aria-expanded={names} onClick={() => setNames(!names)}>אנשים מסוימים<Arrow open={names} /></Chip>
-      </div>
+      <Rows as="div" className="flex flex-wrap gap-2">
+        <Chip key="all" data-row="all" on={!value.length} onClick={() => { onChange([]); setNames(false) }}>כל הצוות</Chip>
+        {crews.map((c) => {
+          const on = holds(value, c)
+          return <Chip key={c.id} data-row={c.id} on={on} aria-label={`${c.name}, ${c.who.length === 1 ? 'אדם אחד' : `${c.who.length} אנשים`}`} onClick={() => onChange(on ? value.filter((id) => !c.who.includes(id)) : [...new Set([...value, ...c.who])])}>{c.name}<span className="tabular-nums opacity-70">{c.who.length}</span></Chip>
+        })}
+        <Chip key="some" data-row="some" on={alone.length > 0} aria-expanded={names} onClick={() => setNames(!names)}>אנשים מסוימים<Arrow open={names} /></Chip>
+      </Rows>
       <Fold open={names}>
         <div className="flex flex-wrap gap-2 px-0.5 pt-3 pb-0.5">
           {v.members.map((m) => <Chip key={m.id} on={value.includes(m.id)} onClick={() => onChange(value.includes(m.id) ? value.filter((x) => x !== m.id) : [...value, m.id])}>{m.name}</Chip>)}
         </div>
       </Fold>
       <Fold open={names && v.members.some((m) => !inApp(m) && value.includes(m.id))}><p className="px-1 pt-2 text-[14px] opacity-70">מי שלא באפליקציה לא מקבל התראה.</p></Fold>
+      <Fold open={names && alone.length > 0 && value.length > 1 && !crewOf(v, value)}><SaveCrew who={value} /></Fold>
     </Group>
+  )
+}
+/** Whoever was just chosen one by one becomes a group, without leaving the form. (It is inside another form, so it is not one itself.) */
+function SaveCrew({ who }: { who: Id[] }) {
+  const { act } = useTeam()
+  const [open, setOpen] = useState(false), [name, setName] = useState(''), [error, setError] = useState('')
+  const { doing, start, reset } = useDoing()
+  const save = async () => {
+    if (!name.trim()) return setError('חסר שם לקבוצה')
+    try { if (!(await start(() => act('crew.add', { name, who })))) return } catch (e) { return setError(messageOf(e)) }
+    toast.success(`הקבוצה "${name.trim()}" נשמרה`)
+    setError(''); setOpen(false); setName(''); reset()
+  }
+  return (
+    <div className="pt-1">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press flex min-h-11 items-center gap-1.5 rounded-full px-1 text-[15px] font-medium text-leaf">שמירה כקבוצה, לפעם הבאה<Arrow open={open} /></button>
+      <Fold open={open}>
+        <div className="flex items-end gap-2 px-0.5 pt-1 pb-0.5">
+          <Input label="שם הקבוצה" value={name} maxLength={30} placeholder="למשל: נהגים" onChange={(e) => { setName(e.target.value); setError('') }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void save() } }} />
+          <button type="button" onClick={() => void save()} className="press min-h-12 shrink-0 rounded-full bg-green px-5 text-[15px] font-semibold text-on"><Doings doing={doing} label="שמירה" done="נשמרה" /></button>
+        </div>
+        <Wrong error={error} doing={doing} className="[&_p]:px-1 [&_p]:pt-2" />
+      </Fold>
+    </div>
   )
 }
 export const Arrow = ({ open }: { open: boolean }) => <Icon icon={ArrowDown01Icon} size={18} className={`transition-transform duration-300 ${open ? 'rotate-180' : ''}`} />

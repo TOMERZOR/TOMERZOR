@@ -6,7 +6,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { GlassTabs } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { clock, gradeOf, howIs, inApp, isLeft, isManager, lastOf, naatName, outcomeOf, resultsOf, runsExam, runsNaat, SITTING, SITTINGS, takes, teamTitles, untold, type Id, type Mark, type NaatKey, type Outcome, type Score, type SeenExam, type Sitting, type View } from '../../shared/core.ts'
+import { choosesPeople, clock, gradeOf, howIs, inApp, isLeft, lastOf, naatName, outcomeOf, resultsOf, runsExam, runsNaat, SITTING, SITTINGS, takes, teamTitles, untold, type Id, type Mark, type NaatKey, type Outcome, type Score, type SeenExam, type Sitting, type View } from '../../shared/core.ts'
 import { allDone, doneOf, examSums, examText, hasGrades, leftFor, leftWord, NONE, takersOf, WAIT, waitsOf } from './exam-text'
 import { examFile, handOver } from './excel'
 import { ring, Swap, Tick, useTurned } from './motion'
@@ -14,14 +14,14 @@ import { toldKey, useNews } from './news'
 import { whatsapp } from './people'
 import { Fold, Rows } from './settle'
 import { useClock, useTeam } from './team'
-import { Arrow, Avatar, Chip, dayName, Do, Group, Icon, Input, Level, More, PeoplePicker, Select, Sheet, Toggle, useColour, useConfirm, useFound } from './ui'
+import { Arrow, Avatar, Chip, crewOf, dayName, Do, Group, Icon, Input, Level, More, PeoplePicker, Select, Sheet, Toggle, useColour, useConfirm, useFound } from './ui'
 
 /** The newest first. One without a day stands by the day it was written. */
 const dayOf = (e: SeenExam) => e.date ?? clock(e.at).date
 const inOrder = (a: SeenExam, b: SeenExam) => dayOf(b).localeCompare(dayOf(a)) || b.at - a.at
 export const examsOf = (v: View, naat?: NaatKey) => (v.exams ?? []).filter((e) => naat === undefined || e.naat === naat).sort(inOrder)
 /** Whether this person may add an exam at all: the ממ״ש, or whoever has one of the team's titles. */
-export const mayExam = (v: View) => isManager(v, v.me) || teamTitles(v).some((n) => v.naats[n.key] === v.me)
+export const mayExam = (v: View) => choosesPeople(v, v.me)
 export function examWords(list: SeenExam[]) {
   const skills = list.filter((e) => e.skill).length, exams = list.length - skills
   return [exams && (exams === 1 ? 'מבחן אחד' : `${exams} מבחנים`), skills && (skills === 1 ? 'הסמכה אחת' : `${skills} הסמכות`)].filter(Boolean).join(' · ') || 'עוד אין כאן כלום'
@@ -96,7 +96,7 @@ function Row({ e, inNaat, isNew }: { e: SeenExam; inNaat: boolean; isNew: boolea
   const [open, setOpen] = useState<boolean | null>(null)
   const runs = runsExam(v, v.me, e) && !!e.marks, mine = outcomeOf(e, e.mine)
   const few = runs && e.who ? takersOf(v, e) : null
-  const about = [!inNaat && e.naat && naatName(v, e.naat), e.date && dayName(e.date, today), few && (few.length && few.length < 3 ? few.map((p) => p.name).join(', ') : `${few.length} מהצוות`)].filter(Boolean).join(' · ')
+  const about = [!inNaat && e.naat && naatName(v, e.naat), e.date && dayName(e.date, today), few && (crewOf(v, few.map((p) => p.id))?.name ?? (few.length && few.length < 3 ? few.map((p) => p.name).join(', ') : `${few.length} מהצוות`))].filter(Boolean).join(' · ')
   const { none, people, sums } = examSums(v, e), day = 'font-semibold text-ink'
   const inside = (
     <>

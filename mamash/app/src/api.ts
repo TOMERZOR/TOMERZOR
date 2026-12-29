@@ -163,6 +163,7 @@ export function demo(): Backend {
   for (const d of [-1, 0, 1, 2]) for (const [start, end, title, place, note] of d === 2 ? days.slice(0, 7) : days) go('event.add', { date: addDays(today, d), start, end, title, place, note })
   go('day.note', { date: today, text: 'לשיעור באים עם עט ומחברת.\nהחדרים נבדקים אחרי ארוחת הבוקר.' })
   go('day.note', { date: addDays(today, 1), text: 'מסדר הבוקר על מדי א׳.\nמי שחסר לו ציוד פונה עוד היום לנע״ת לוגיסטיקה.' })
+  go('crew.add', { name: 'נהגים', who: [p[1], p[4], p[6]] })
   go('task.add', { title: 'להזמין אוטובוס לניווט', area: 'logistics', who: [p[6]], due: today })
   go('task.add', { title: 'לאסוף טפסים למרפאה', area: 'medical', who: [me], due: addDays(today, 1) })
   go('task.add', { title: 'להכין מצגת על ערכי צה״ל', area: 'education', who: [p[4], p[7]], due: addDays(today, 3), note: 'עד 10 דקות, כולל דיון' })

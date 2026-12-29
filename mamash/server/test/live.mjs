@@ -180,6 +180,14 @@ assert.ok((await formOf(admin)).each.missing.includes(me))
 assert.equal((await formOf(b)).each.got, undefined)
 await act(admin, 'task.delete', { id: form })
 
+// groups: kept, only for whoever chooses people, and an exam for one of them
+const crew = (await act(admin, 'crew.add', { name: 'נהגים', who: [bId] })).id
+assert.deepEqual((await call('/state', { token: admin })).view.crews.map((x) => [x.id, x.name, x.who]), [[crew, 'נהגים', [bId]]])
+assert.equal((await call('/state', { token: b })).view.crews, undefined)
+assert.equal((await act(b, 'crew.add', { name: 'שלי', who: [bId] })).status, 403)
+await act(admin, 'crew.delete', { id: crew })
+assert.deepEqual((await call('/state', { token: admin })).view.crews, [])
+
 // medic privacy through the real API
 await act(b, 'medic.join', { date: today })
 assert.deepEqual((await call('/state', { token: admin })).view.medic[today].who, [bId])

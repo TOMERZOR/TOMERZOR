@@ -1,9 +1,10 @@
-import { Add01Icon, ArrowLeft01Icon, Call02Icon, MergeIcon, NotificationOff01Icon, UserAdd01Icon, WhatsappIcon } from '@hugeicons/core-free-icons'
+import { Add01Icon, ArrowLeft01Icon, Call02Icon, MergeIcon, NotificationOff01Icon, UserAdd01Icon, UserMultiple02Icon, WhatsappIcon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 import { useEffect, useState } from 'react'
 import { GlassButton, GlassSlideToConfirm } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { inApp, same, showPhone, teamTitles, type Title, type View } from '../../shared/core.ts'
+import { choosesPeople, inApp, same, showPhone, teamTitles, type Crew, type Title, type View } from '../../shared/core.ts'
+import { CrewForm, Crews } from './crews'
 import { Swap } from './motion'
 import { messageOf, useTeam } from './team'
 import { Fold, Rows } from './settle'
@@ -27,7 +28,9 @@ export function People({ focus }: { focus: string | null }) {
   const { v, manager, person, tryAct } = useTeam()
   const ask = useConfirm()
   const [look, setLook] = useState<string | null>(null)
-  const [open, setOpen] = useState<'person' | 'add' | 'give' | 'invite' | 'quiet' | null>(null)
+  const [open, setOpen] = useState<'person' | 'add' | 'give' | 'invite' | 'quiet' | 'crews' | 'crew' | null>(null)
+  const [crew, setCrew] = useState<{ is: Crew | null; key: number }>({ is: null, key: 0 })
+  const edit = (is: Crew | null) => { setCrew({ is, key: crew.key + 1 }); setOpen('crew') }
   const boss = person(v.mamash.id)!
   const quiet = (v.quiet ?? []).filter((id) => id !== v.me)
   const others = v.members.filter((m) => m.id !== boss.id).sort((a, b) => a.name.localeCompare(b.name, 'he')), rest = others.filter(inApp), names = others.filter((m) => !inApp(m))
@@ -40,9 +43,10 @@ export function People({ focus }: { focus: string | null }) {
       <Heading title={v.team.name} detail={<Swap>{v.members.length === 1 ? 'אדם אחד' : `${v.members.length} אנשים`}</Swap>}>
         {manager && <GlassButton size="lg" material="tinted" className="bg-green text-on" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={() => setOpen('add')}>אדם</GlassButton>}
       </Heading>
-      {manager && (
+      {choosesPeople(v, v.me) && (
         <div>
-          <Tool icon={UserAdd01Icon} title="הזמנת הצוות בקישור" detail="שולחים קישור אחד לכולם, וכל אחד נרשם לבד" onClick={() => setOpen('invite')} />
+          {manager && <div className="pb-3"><Tool icon={UserAdd01Icon} title="הזמנת הצוות בקישור" detail="שולחים קישור אחד לכולם, וכל אחד נרשם לבד" onClick={() => setOpen('invite')} /></div>}
+          <Tool icon={UserMultiple02Icon} title="קבוצות" detail={v.crews?.length ? v.crews.map((c) => c.name).join(', ') : 'לבחור את אותם אנשים בלחיצה אחת'} onClick={() => setOpen('crews')} />
           <Fold open={quiet.length > 0}><div className="pt-3"><Tool icon={NotificationOff01Icon} title={quiet.length === 1 ? 'לאדם אחד אין התראות' : `ל־${quiet.length} אנשים אין התראות`} detail="עדכון חדש לא קופץ אצלם בטלפון" onClick={() => setOpen('quiet')} /></div></Fold>
           <Rows as="div">
             {twins.map(({ was, now }) => <div key={was.id} data-row={was.id} className="pt-3"><Tool icon={MergeIcon} title={same(was.name, now.name) ? `${now.name} פעמיים ברשימה` : `${was.name} ו${now.name}: אותו אדם?`} detail="מאחדים לאדם אחד, עם כל מה שנרשם" onClick={() => ask(oneOf(was, now, () => void tryAct('member.merge', { id: was.id, into: now.id })))} /></div>)}
@@ -100,6 +104,8 @@ export function People({ focus }: { focus: string | null }) {
       <Invite open={open === 'invite'} onClose={() => setOpen(null)} />
       <Give open={open === 'give'} onClose={() => setOpen(null)} />
       <Quiet ids={quiet} open={open === 'quiet'} onClose={() => setOpen(null)} />
+      <Crews open={open === 'crews'} onClose={() => setOpen(null)} onEdit={edit} />
+      <CrewForm key={crew.key} crew={crew.is} open={open === 'crew'} onClose={() => setOpen(null)} onSaved={() => setOpen('crews')} />
     </Rows>
   )
 }

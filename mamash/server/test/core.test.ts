@@ -157,6 +157,34 @@ test('medic list: the ממ״ש writes whoever asked, also a name that is not in 
   assert.deepEqual(run(now.state, a, 'member.merge', { id: d, into: now.id! }).state.medic[day]!.who, [b, c, now.id!])
 })
 
+test('groups: made once, chosen with one press, and only for whoever chooses people', () => {
+  const { s: start, admin, a, b, c } = team()
+  let s = run(run(start, a, 'member.add', { names: ['דנה'] }).state, a, 'naat.assign', { key: 'pt', id: b }).state
+  const d = s.members.at(-1)!.id, made = run(s, a, 'crew.add', { name: ' נהגים ', who: [b, d, b] })
+  assert.deepEqual(made.push, [], 'nobody is told'); s = made.state
+  assert.deepEqual(s.crews, [{ id: made.id, name: 'נהגים', who: [b, d], by: a }])
+  for (const who of [admin, a, b]) assert.equal(view(s, who, NOW).crews!.length, 1)
+  assert.ok(!('crews' in view(s, c, NOW)), 'not for whoever chooses nobody')
+  fails(() => run(s, c, 'crew.add', { name: 'שלי', who: [c] }), 403)
+  fails(() => run(s, a, 'crew.add', { name: 'נהגים', who: [c] }), 400); fails(() => run(s, a, 'crew.add', { name: 'ריקה', who: [] }), 400); fails(() => run(s, a, 'crew.add', { name: 'זרים', who: ['nobody'] }), 404)
+  // Whoever has a title makes their own, and leaves the others as they are.
+  fails(() => run(s, b, 'crew.update', { id: made.id, name: 'אחר', who: [b] }), 403); fails(() => run(s, b, 'crew.delete', { id: made.id }), 403)
+  const own = run(s, b, 'crew.add', { name: 'רצים', who: [b, c] }); s = run(own.state, b, 'crew.update', { id: own.id, name: 'רצים', who: [c] }).state
+  // An exam keeps whoever was chosen for it.
+  s = run(s, a, 'exam.add', { title: 'מבחן נהיגה', pass: 80, who: [b, d] }).state
+  s = run(s, a, 'crew.update', { id: made.id, name: 'נהגים', who: [b, c, d] }).state
+  assert.deepEqual(s.exams[0]!.who, [b, d])
+  // Whoever leaves the team leaves the groups, and a group of nobody goes too. A name that signed up stays in them.
+  const now = run(s, a, 'member.add', { name: 'דנה כהן', phone: '0500000077' })
+  assert.deepEqual(run(now.state, a, 'member.merge', { id: d, into: now.id! }).state.crews[0]!.who, [b, c, now.id!])
+  const left = run(s, a, 'member.remove', { id: c }).state
+  assert.deepEqual(left.crews.map((x) => x.name), ['נהגים']); assert.deepEqual(left.crews[0]!.who, [b, d])
+  assert.deepEqual(run(s, a, 'crew.delete', { id: made.id }).state.crews.map((x) => x.name), ['רצים'])
+  // What was saved before there were any.
+  const { crews: _, ...older } = s
+  assert.deepEqual(upgrade(older as typeof s).crews, [])
+})
+
 test('tasks: who hears, who ticks, who edits', () => {
   const { s, a, b, c, admin } = team()
   const base = { title: 'לספור ציוד', area: 'logistics', who: [b], due: '2026-12-23' }

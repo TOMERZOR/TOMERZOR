@@ -78,6 +78,8 @@ export type Post = {
 export type Dispatch = { id: Id; key: NaatKey; team: string; by: { id: Id; name: string }; at: number; text: string; to?: Id }
 export type Space = { trackers: Tracker[]; posts: Post[] }
 export type MedicDay = { who: Id[] }
+/** People who are chosen together again and again, under one name. Choosing it chooses whoever is in it then: what was made for them earlier does not change with it. */
+export type Crew = { id: Id; name: string; who: Id[]; by: Id }
 /**
  * What a team tells the course: numbers, and the names of those here who hold a title of its. Who read and who did not stays in the team.
  * `under`: by the course's titles, the name of the team's own נע״ת of that subject.
@@ -101,6 +103,7 @@ export type State = {
   tasks: Task[]
   exams: Exam[]
   memos: Memo[]
+  crews: Crew[]
   medic: Record<string, MedicDay>
   /** The ממ״ש's updates. Those of a נע״ת are in its space. */
   posts: Post[]
@@ -129,12 +132,14 @@ export type SeenTask = Omit<Task, 'each' | 'reminded'> & { teams?: Standing[]; e
 /** An exam as one person sees it: `mine` is what they were told. What everyone got reaches only whoever runs it. */
 export type SeenExam = Omit<Exam, 'marks' | 'given'> & { mine?: Told; marks?: Record<Id, Mark>; given?: Record<Id, Told> }
 /** What one person sees. Names in the medic list reach only the ממ״ש. */
-export type View = Omit<State, 'medic' | 'members' | 'posts' | 'spaces' | 'tasks' | 'exams' | 'memos' | 'course'> & {
+export type View = Omit<State, 'medic' | 'members' | 'posts' | 'spaces' | 'tasks' | 'exams' | 'memos' | 'crews' | 'course'> & {
   tasks: SeenTask[]
   /** (A view kept on a phone by an older version has none.) */
   exams?: SeenExam[]
   /** Only what this person wrote. */
   memos?: Omit<Memo, 'rang'>[]
+  /** Only for whoever chooses people: a group's name may say something of them. */
+  crews?: Crew[]
   me: Id
   today: string
   members: (Omit<Member, 'prefs' | 'at' | 'since'> & { prefs?: Prefs })[]
@@ -286,6 +291,9 @@ export const isMamash = (s: Reads, id: Id) => s.mamash.id === id
 /** The ממ״ש, and the permanent administrator who can fix things. */
 export const isManager = (s: Reads, id: Id) => isMamash(s, id) || !!s.members.find((m) => m.id === id)?.admin
 export const managers = (s: Reads) => s.members.map((m) => m.id).filter((id) => isManager(s, id))
+/** Makes tasks and exams for people: the ממ״ש, or whoever has one of the team's titles. */
+export const choosesPeople = (s: Reads & Titled, id: Id) => isManager(s, id) || teamTitles(s).some((n) => s.naats[n.key] === id)
+export const runsCrew = (s: Reads & Titled, id: Id, c: Pick<Crew, 'by'>) => isManager(s, id) || (c.by === id && choosesPeople(s, id))
 /** What is said to the whole course only its holder says. */
 export const runsNaat = (s: Reads, id: Id, key: NaatKey) => s.naats[key] === id || (!isWide(key) && isManager(s, id))
 /** Its writer, and whoever runs the place it was written from: a נע״ת, or with no key the ממ״ש's own. */
@@ -462,9 +470,9 @@ export function forgetPast(s: State, now: number): State {
 /** Whether there is anything to forget at the end of the day. */
 export const hasPassing = (s: State) => Object.keys(s.medic).length > 0 || lists(s).some((list) => list.some((p) => p.ask === 'count'))
 const NOWHERE: State['course'] = { rev: 0, here: '', reports: {}, dispatches: [] }
-/** A state saved before the ממ״ש had updates of their own, before days had notes, before there were titles other than `NAATS`, before the course had one over each of them, or before there were exams, a מועד ג׳ or a list of one's own. */
+/** A state saved before the ממ״ש had updates of their own, before days had notes, before there were titles other than `NAATS`, before the course had one over each of them, or before there were exams, a מועד ג׳, a list of one's own or groups. */
 export function upgrade(saved: State): State {
-  const s = { ...saved, posts: saved.posts ?? [], exams: (saved.exams ?? []).map((e) => ({ ...e, third: e.third ?? null })), memos: saved.memos ?? [], notes: saved.notes ?? {}, own: saved.own ?? [], wide: allWide(saved.wide), course: { ...NOWHERE, ...saved.course } }
+  const s = { ...saved, posts: saved.posts ?? [], exams: (saved.exams ?? []).map((e) => ({ ...e, third: e.third ?? null })), memos: saved.memos ?? [], crews: saved.crews ?? [], notes: saved.notes ?? {}, own: saved.own ?? [], wide: allWide(saved.wide), course: { ...NOWHERE, ...saved.course } }
   return { ...s, ...places(s) }
 }
 /** Every title with whoever holds it and its own place, where there is none yet. */
@@ -526,7 +534,7 @@ export function create(input: { team: unknown; name: unknown; phone: unknown; co
       { id: 'education', name: 'חינוך ופיקוד' },
       { id: 'general', name: 'מטלות' },
     ],
-    events: [], notes: {}, tasks: [], exams: [], memos: [], medic: {}, posts: [], spaces, own: [], wide: WIDE, course: NOWHERE,
+    events: [], notes: {}, tasks: [], exams: [], memos: [], crews: [], medic: {}, posts: [], spaces, own: [], wide: WIDE, course: NOWHERE,
   }
 }
 /** A title's name by itself: the word נע״ת, and מסלולי for the course's, are added wherever it is shown. */
@@ -560,7 +568,7 @@ export function view(saved: State, me: Id, now: number): View {
   for (const [day, m] of Object.entries(s.medic)) medic[day] = { count: m.who.length, mine: m.who.includes(me), ...(isMamash(s, me) && { who: m.who }) }
   // (What a team's נע״ת was asked to report is not for everyone.)
   const see = (list: Post[], key: NaatKey | null) => list.filter((p) => p.ask !== 'report' || runsPost(s, me, p, key) || asked(s, p).includes(me)).map((p) => asSeen(s, p, key, me, now))
-  const { course: { here, reports: teams, dispatches }, memos, ...rest } = s
+  const { course: { here, reports: teams, dispatches }, memos, crews, ...rest } = s
   const wide = s.wide.find((t) => s.naats[t.key] === me)?.key
   const under = wide && underOf(s, wide), names: Record<string, string | undefined> = wide ? { ...Object.fromEntries(Object.entries(teams).map(([t, r]) => [t, r.under?.[wide]])), [here]: under && s.members.find((m) => m.id === s.naats[under.key])?.name } : {}
   return {
@@ -573,6 +581,7 @@ export function view(saved: State, me: Id, now: number): View {
     exams: s.exams.filter((e) => takes(e, me) || runsExam(s, me, e)).map(({ marks, given, who, ...e }) => ({ ...e, ...(given[me] && takes({ who }, me) && { mine: withSat(given[me], marks[me]) }), ...(runsExam(s, me, e) && { marks, given, ...(who && { who }) }) })),
     members: s.members.map(({ prefs, at: _, since: __, ...m }) => (m.id === me ? { ...m, prefs } : m)),
     ...(isManager(s, me) && { twins: twinsOf(s) }),
+    ...(choosesPeople(s, me) && { crews }),
     posts: see(s.posts, null),
     spaces: Object.fromEntries(titlesOf(s).map((n) => [n.key, { trackers: s.spaces[n.key]!.trackers, posts: see(s.spaces[n.key]!.posts, n.key) }])),
   }
@@ -610,7 +619,7 @@ export const toSeconds = (value: number) => { const n = Math.round(value * 100);
 export const showSeconds = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 
 export type Action = { type: string; [key: string]: unknown }
-const LIMITS = { members: 60, events: 4000, tasks: 1500, exams: 80, memos: 100, areas: 20, own: 12, trackers: 12, metrics: 12, posts: 100 }
+const LIMITS = { members: 60, events: 4000, tasks: 1500, exams: 80, memos: 100, crews: 20, areas: 20, own: 12, trackers: 12, metrics: 12, posts: 100 }
 /** How many answers a poll may have, and how long one of them. */
 export const ANSWERS = 10, ANSWER = 60
 export const TURNS = 40
@@ -1011,6 +1020,26 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       break
     }
 
+    // ----- groups -----
+    case 'crew.add':
+    case 'crew.update': {
+      const old = a.type === 'crew.update' ? s.crews.find((x) => x.id === a.id) ?? no('הקבוצה כבר לא קיימת', 404) : null
+      if (old ? !runsCrew(s, me, old) : !choosesPeople(s, me)) denied()
+      if (!old) full(s.crews, 'crews')
+      const name = text(a.name, 30, 'שם לקבוצה'), who = chosen()
+      if (!who.length) no('עוד לא נבחר מי בקבוצה')
+      if (s.crews.some((x) => x !== old && same(x.name, name))) no(`כבר יש קבוצה בשם "${name}"`)
+      if (old) Object.assign(old, { name, who })
+      else { out.id = ctx.id(); s.crews.push({ id: out.id, name, who, by: me }) }
+      break
+    }
+    case 'crew.delete': {
+      const old = s.crews.find((x) => x.id === a.id) ?? no('הקבוצה כבר לא קיימת', 404)
+      if (!runsCrew(s, me, old)) denied()
+      s.crews = s.crews.filter((x) => x !== old)
+      break
+    }
+
     // ----- medic parade -----
     case 'medic.set':
     case 'medic.join':
@@ -1078,7 +1107,7 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       }
       for (const e of s.exams) { if (e.who) e.who = swap(e.who); if (e.marks[m.id]) delete e.given[was.id]; move(e.marks); move(e.given) }
       for (const t of s.tasks) { t.who = swap(t.who); move(t.each) }
-      for (const d of Object.values(s.medic)) d.who = swap(d.who)
+      for (const x of [...Object.values(s.medic), ...s.crews]) x.who = swap(x.who)
       for (const n of teamTitles(s)) for (const t of s.spaces[n.key]!.trackers) for (const v of Object.values(t.values)) move(v, (old, own) => ({ ...old, ...own }))
       for (const p of lists(s).flat()) { move(p.got); move(p.all) }
       m.since = cameIn(m)
@@ -1098,7 +1127,8 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
       for (const t of s.tasks) if (t.each) delete t.each[m.id]
       for (const e of s.exams) { delete e.marks[m.id]; delete e.given[m.id]; if (e.who) e.who = e.who.filter((id) => id !== m.id) }
       s.memos = s.memos.filter((x) => x.by !== m.id)
-      for (const d of Object.values(s.medic)) d.who = d.who.filter((id) => id !== m.id)
+      for (const x of [...Object.values(s.medic), ...s.crews]) x.who = x.who.filter((id) => id !== m.id)
+      s.crews = s.crews.filter((x) => x.who.length)
       for (const n of teamTitles(s)) for (const t of s.spaces[n.key]!.trackers) for (const v of Object.values(t.values)) delete v[m.id]
       for (const p of lists(s).flat()) { if (p.got) delete p.got[m.id]; if (p.all) delete p.all[m.id] }
       out.revoke.push(m.id)

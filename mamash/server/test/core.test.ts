@@ -1263,6 +1263,9 @@ test('who has done what, as a message: without grades unless they are asked for'
   assert.match(list({ names: true, grades: true }), /\*בית\*\n✅ .*מבחן 12: 81 \(מועד ב׳\)/)
   assert.match(list({ names: true }), /\*גימל\*\n✅ קשר\n⏳ מבחן 12 – מועד ב׳ ב־31\.12/)
   assert.ok(!list({ names: true, left: true }).includes('בית'))
+  // All of it in one: each exam, and then what each has left.
+  assert.match(list({ full: true }), /^\*סיכום מבחנים והסמכות · [^]*\*מבחן 12\*\n✅ עברו[^]*\*קשר\*\n✅ כולם ביצעו[^]*\*מה נשאר לכל אחד\*\n[^]*גימל: מבחן 12 – מועד ב׳ ב־31\.12[^]*\n✅ השלימו הכול \(1\): בית$/)
+  assert.ok(!/81|43|52/.test(list({ full: true })) && /בית 81/.test(list({ full: true, grades: true })))
   s = run(s, a, 'exam.rest', { id, ids: all }).state; s = run(s, a, 'exam.mark', { id, member: c, value: 70, sitting: 'b' }).state
   assert.match(list({ names: true }), /✅ כולם השלימו הכול$/)
 })
@@ -1504,7 +1507,7 @@ test('whoever holds a link that writes: only the exams, never deleting, and givi
   assert.ok(heads.to.includes(a) && heads.go === `give-${one}` && !/91|60/.test(heads.body))
   // What was written since is not in what was given out.
   by('exam.mark', { id: one, member: b, value: 95 }); by('exam.mark', { id: one, member: a, value: 88 })
-  assert.deepEqual(toldOf(view(s, a, NOW).exams!.find((e) => e.id === one)!).marks, { [b]: { a: 91 }, [c]: { a: 60 } })
+  assert.deepEqual(toldOf(view(s, a, NOW).exams!.find((e) => e.id === one)!).marks, { [b]: { a: 91 }, [c]: { a: 60 }, [a]: { a: 'sat' } })
   // The ממ״ש who gives out by themselves is not told of it.
   assert.ok(!run(s, a, 'exam.give', { id: one }).push.some((p) => p.title === 'חולקו ציונים'))
 })

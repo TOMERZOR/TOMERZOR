@@ -272,30 +272,38 @@ function Thing({ e, p }: { e: SeenExam; p: { id: Id; name: string } }) {
 /** Who has done what, as a message: the list as it is on the screen, by what it is or by whose. */
 function Send({ open, onClose, ...list }: { open: boolean; onClose: () => void } & Listed) {
   return (
-    <Sheet open={open} onClose={onClose} title={list.given ? `חולקו ${list.list[0]!.pass === null ? 'תוצאות' : 'ציונים'}` : 'שליחה בווצאפ'} description={list.given ? 'מי שבאפליקציה כבר קיבל התראה ורואה את שלו. זו הודעה מוכנה לשליחה בקבוצה.' : undefined}>
+    <Sheet open={open} onClose={onClose} title={list.given ? `חולקו ${list.list[0]!.pass === null ? 'תוצאות' : 'ציונים'}` : 'שליחה בווצאפ'} description={list.given ? 'מי שבאפליקציה כבר רואה את שלו. זו הודעה מוכנה לקבוצה.' : undefined}>
       <Message {...list} />
     </Sheet>
   )
 }
-/** `given`: only what was given out, and that it was. */
+/** Longer than this, WhatsApp may open without the text. */
+const LONG = 4000
+/** `given`: only what was given out, and that it was. In each of them it can also be one long message of everything. */
 type Listed = { list: SeenExam[]; names?: boolean; left?: boolean; given?: boolean }
-function Message({ list: all, names, left, given }: Listed) {
-  const list = given ? all.map(toldOf) : all
-  const { v } = useTeam()
+function Message({ list: some, names, left, given }: Listed) {
+  const { v } = useTeam(), all = runBy(v)
+  const [whole, setFull] = useState(false), full = whole && all.length > 1
+  const list = full ? all : given ? some.map(toldOf) : some
   const { date: today } = useClock()
-  const [grades, setGrades] = useState(!!given)
-  const text = examText(v, list, { names, left, grades, given, today }), turned = useTurned(String(grades))
-  const copy = async () => { try { await navigator.clipboard.writeText(text) } catch { throw new Error('ההעתקה לא הצליחה. אפשר ללחוץ לחיצה ארוכה על הרשימה') } }
+  // (What was not given out yet is never in it with its grade unless that was asked for.)
+  const hidden = (full || !given) && list.some((e) => e.pass !== null && untold(e).length > 0)
+  const [picked, setGrades] = useState<boolean | null>(null), grades = picked ?? (!!given && !hidden)
+  const text = examText(v, list, full ? { full, grades, today } : { names, left, grades, given, today }), look = `${full} ${grades}`, turned = useTurned(look)
+  const href = whatsapp('', text), long = href.length > LONG
+  const copy = async () => { try { await navigator.clipboard.writeText(text) } catch { throw new Error('ההעתקה לא הצליחה. אפשר ללחוץ לחיצה ארוכה על ההודעה') } }
   return (
     <>
-      <div data-row="text" className="tidy-scroll max-h-[42dvh] overflow-y-auto overscroll-contain rounded-2xl bg-current/8 px-4 py-3">
+      <div data-row="text" className="tidy-scroll max-h-[clamp(120px,100dvh-560px,36dvh)] overflow-y-auto overscroll-contain rounded-2xl bg-current/8 px-4 py-3">
         {/* (As WhatsApp shows it: what is between two stars is bold.) */}
-        <p key={String(grades)} className={`${turned} text-[15px] leading-relaxed break-words whitespace-pre-line select-text`}>{text.split(/\*([^*\n]+)\*/).map((part, i) => (i % 2 ? <b key={i} className="font-semibold">{part}</b> : part))}</p>
+        <p key={look} className={`${turned} text-[15px] leading-relaxed break-words whitespace-pre-line select-text`}>{text.split(/\*([^*\n]+)\*/).map((part, i) => (i % 2 ? <b key={i} className="font-semibold">{part}</b> : part))}</p>
       </div>
-      {!left && hasGrades(v, list) && <div data-row="grades"><Toggle label="עם הציונים" detail="כל מי שיקבל את ההודעה יראה אותם" on={grades} set={setGrades} /></div>}
+      {all.length > 1 && <div data-row="full"><Toggle label="סיכום מלא" detail="הכול בהודעה אחת, ומה נשאר לכל אחד" on={full} set={setFull} /></div>}
+      <div data-row="grades" className="empty:hidden">{hasGrades(v, all) && <Fold open={(full || !left) && hasGrades(v, list)}><Toggle label="עם הציונים" detail={hidden ? 'כולם יראו, גם ציונים שעוד לא חולקו' : 'כל מי שיקבל את ההודעה יראה אותם'} on={grades} set={setGrades} /></Fold>}</div>
       <div data-row="send" className="flex flex-col gap-3">
-        <a href={whatsapp('', text)} target="_blank" rel="noreferrer" className="press flex min-h-12 items-center justify-center gap-2 rounded-full bg-green font-semibold text-on"><Icon icon={WhatsappIcon} />שליחה בווצאפ</a>
-        <Do run={copy} label="העתקת הרשימה" done="הועתק" className="bg-current/8" />
+        <a href={href} onClick={() => { if (long) void copy().catch(() => {}) }} target="_blank" rel="noreferrer" className="press flex min-h-12 items-center justify-center gap-2 rounded-full bg-green font-semibold text-on"><Icon icon={WhatsappIcon} />שליחה בווצאפ</a>
+        {long && <p className="text-center text-[14px] text-soft">בלחיצה ההודעה גם מועתקת. אם ווצאפ נפתח בלי הטקסט, פשוט מדביקים.</p>}
+        <Do run={copy} label="העתקת ההודעה" done="הועתק" className="bg-current/8" />
       </div>
     </>
   )

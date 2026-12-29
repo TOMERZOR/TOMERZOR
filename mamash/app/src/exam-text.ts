@@ -32,9 +32,9 @@ export const hasGrades = (v: People, list: Shown[]) => list.some((e) => e.pass !
 
 /**
  * The message itself. By what it is, or (`names`) by whose; `left`: only what is still ahead of each. `grades`: with
- * everyone's grade, which otherwise only they see. `given`: it says that they were just given out. The days are written as dates: it is not known when it will be read.
+ * everyone's grade, which otherwise only they see. `given`: it says that they were just given out. `full`: all there is in one long message, each of them and then what each person has left. The days are written as dates: it is not known when it will be read.
  */
-export function examText(v: People & Pick<View, 'team'>, list: Shown[], { names, left, grades, given, today }: { names?: boolean; left?: boolean; grades?: boolean; given?: boolean; today: string }) {
+export function examText(v: People & Pick<View, 'team'>, list: Shown[], { names, left, grades, given, full, today }: { names?: boolean; left?: boolean; grades?: boolean; given?: boolean; full?: boolean; today: string }) {
   const day = (date: string) => `ב־${Number(date.slice(8))}.${Number(date.slice(5, 7))}`
   /** When whoever needs another מועד has it, if that is known and still ahead. */
   const when = (e: Shown, how: Outcome | null) => { const date = how === 'b' ? e.second : how === 'c' ? e.third : null; return date && date >= today ? ` ${day(date)}` : '' }
@@ -44,9 +44,9 @@ export function examText(v: People & Pick<View, 'team'>, list: Shown[], { names,
   const at = (e: Shown, id: Id) => { const last = lastOf(e.marks?.[id]); return grade(e, id) && last && last !== 'a' ? `\u00a0(${SITTING[last]})` : '' }
   const one = list.length === 1 ? list[0]! : null
   const about = left ? 'מה נשאר להשלים' : one ? one.title : list.every((e) => e.skill) ? 'הסמכות מעשיות' : list.some((e) => e.skill) ? 'מבחנים והסמכות' : 'מבחנים'
-  const head = given && one ? `*חולקו ${one.pass === null ? 'תוצאות' : 'ציונים'}: ${one.title}*\n${v.team.name}` : `*${about} · ${v.team.name}*\nנכון ל־${day(today).slice(2)}`
+  const head = given && one ? `*חולקו ${one.pass === null ? 'תוצאות' : 'ציונים'}: ${one.title}*\n${v.team.name}` : `*${full ? 'סיכום ' : ''}${about} · ${v.team.name}*\nנכון ל־${day(today).slice(2)}`
 
-  if (!names) return [head, ...list.map((e) => {
+  const things = () => list.map((e) => {
     const { people, passed, b, c, fail, sat, none } = examSums(v, e), ahead = !!e.date && e.date > today
     const line = (sign: string, words: string, who: typeof people, after: (id: Id) => string = (id) => grade(e, id)) => who.length > 0 && `${sign} ${words} (${who.length}): ${who.map((p) => p.name + after(p.id)).join(', ')}`
     // (What is only for some never says "everyone": it says who they are.)
@@ -56,10 +56,15 @@ export function examText(v: People & Pick<View, 'team'>, list: Shown[], { names,
       sat.length === people.length && !e.who ? `📝 כולם נבחנו, ${WAIT(e)}` : line('📝', `נבחנו, ${WAIT(e)}`, sat), line('⏳', NONE(e), none),
     ]
     return [!one && `*${e.title}*`, ...lines].filter(Boolean).join('\n')
-  })].join('\n\n')
+  })
+  if (!names && !full) return [head, ...things()].join('\n\n')
 
   const people = [...v.members].sort((a, b) => a.name.localeCompare(b.name, 'he')).map((p) => ({ ...p, ahead: leftFor(list, p.id, today), done: doneOf(list, p.id), sat: waitsOf(list, p.id) }))
   const waits = (p: (typeof people)[number]) => p.ahead.map(({ e, how }) => `${e.title}\u00a0– ${leftWord(e, how)}${when(e, how)}`).join(', ')
+  if (full) {
+    const ahead = people.filter((p) => p.ahead.length), done = people.filter((p) => p.done.length && !p.ahead.length && !p.sat.length)
+    return [head, ...things(), ahead.length ? ['*מה נשאר לכל אחד*', ...ahead.map((p) => `${p.name}: ${waits(p)}`), done.length > 0 && `✅ השלימו הכול (${done.length}): ${done.map((p) => p.name).join(', ')}`].filter(Boolean).join('\n') : `✅ ${allDone(v, list)}`].join('\n\n')
+  }
   if (left) return [head, people.filter((p) => p.ahead.length).map((p) => `*${p.name}*: ${waits(p)}`).join('\n') || `✅ ${allDone(v, list)}`].join('\n\n')
   // Whoever has nothing left is said in one line with the others, unless there are grades to say.
   const over = grades ? [] : people.filter((p) => p.done.length && !p.ahead.length && !p.sat.length)

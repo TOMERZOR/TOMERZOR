@@ -351,8 +351,12 @@ export function needing(e: Pick<Exam, 'pass'>, had: Mark | undefined, need: 'b' 
 export const resultsOf = (m: Mark | undefined): Mark => Object.fromEntries(SITTINGS.flatMap((x) => (m?.[x] === undefined || m[x] === 'sat' ? [] : [[x, m[x]]])))
 /** What someone was told, and that they have been to the next one since: otherwise it would still say that they need it. */
 const withSat = (told: Told, m: Mark | undefined): Told => { const at = lastOf(m); return at && m![at] === 'sat' ? { ...told, [at]: 'sat' } : told }
-/** An exam as it was given out: only what each was told. */
-export const toldOf = <E extends Shown>(e: E): E => ({ ...e, marks: Object.fromEntries(Object.entries({ ...e.marks, ...e.given }).flatMap(([id]) => { const g = e.given?.[id], { at: _, by: __, ...m } = withSat(g ?? { at: 0, by: '' }, e.marks?.[id]); return Object.keys(m).length ? [[id, m]] : [] })) })
+/** An exam as it was given out: only what each was told. Whoever has a newer result that they were not told has been to it, and waits. */
+export const toldOf = <E extends Shown>(e: E): E => ({ ...e, marks: Object.fromEntries(Object.entries({ ...e.marks, ...e.given }).flatMap(([id]) => {
+  const { at: _, by: __, ...m }: Partial<Told> = e.given?.[id] ?? {}, last = lastOf(e.marks?.[id])
+  if (last && (m[last] === undefined || e.marks![id]![last] === 'sat')) m[last] = 'sat'
+  return Object.keys(m).length ? [[id, m as Mark]] : []
+})) })
 /** Who has something written that they were not told yet. */
 export const untold = (e: Pick<SeenExam, 'marks' | 'given' | 'who'>) => Object.entries(e.marks ?? {}).filter(([id, m]) => { const g = e.given?.[id], now = resultsOf(m); return takes(e, id) && SITTINGS.some((x) => g?.[x] !== now[x]) }).map(([id]) => id)
 /** Many at once. `sat`: that they have been to it, for whoever has nothing written. Otherwise that they have passed, and then also whoever waits for the result. */

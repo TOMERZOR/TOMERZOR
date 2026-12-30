@@ -7,15 +7,15 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { clock, gradeOf, howIs, lastOf, outcomeOf, SITTING, takes, type Board, type Id, type Shown } from '../../shared/core.ts'
 import { boardLink, byLink, DEMO, Refused, watching, type Seen } from './api'
-import { allDone, doneOf, examSums, leftFor, NONE, WAIT, waitsOf } from './exam-text'
-import { ExamForm, Exams, examsOf, examWords, inOrder, standing } from './exams'
+import { allDone, doneOf, examSums, isOver, leftFor, NONE, WAIT, waitsOf } from './exam-text'
+import { ExamForm, Exams, examsOf, examWords, inOrder, OVER, standing, useOpened } from './exams'
 import { Swap, Tick, useTurned } from './motion'
 import { opened } from './opening'
 import { SendLink } from './people'
 import { Fold, Rows } from './settle'
 import { mine } from './which'
 import { TeamProvider, useClock, useTeam } from './team'
-import { Arrow, Avatar, Back, Confirms, dayName, Do, Empty, Heading, Icon, Level, Logo, Sheet, Toggle, useConfirm, useLevel } from './ui'
+import { Arrow, Avatar, Back, Confirms, dayName, Do, DoneFold, Empty, Heading, Icon, Level, Logo, Sheet, Toggle, useConfirm, useHeld, useLevel } from './ui'
 
 // ---------- What is seen by the link ----------
 
@@ -109,7 +109,9 @@ function Page({ board, at, online, onBack }: Seen & { online: boolean; onBack?: 
   const list = [...board.exams].sort(inOrder), [names, setNames] = useState(false), named = names && list.length > 1, turned = useTurned(String(named))
   // (Those who have nothing to do of these are not counted, and nothing is said before the first result.)
   const people = board.members.filter((p) => list.some((e) => takes(e, p.id))), left = people.filter((p) => leftFor(list, p.id, today).length), begun = list.some((e) => Object.keys(e.marks ?? {}).length)
-  const skills = list.filter((e) => e.skill), groups = [['exams', 'מבחנים', list.filter((e) => !e.skill)], ['skills', 'הסמכות מעשיות', skills]] as const
+  const { held, hold } = useHeld(), over = list.filter((e) => held[e.id] ?? isOver(board, e)), going = list.filter((e) => !over.includes(e)), [showOver, setShowOver] = useState<boolean | null>(null)
+  const thing = (e: Shown) => <Thing key={e.id} board={board} e={e} start={list.length === 1} onOpen={(on) => hold(e.id, over.includes(e), on)} />
+  const groups = [['exams', 'מבחנים', going.filter((e) => !e.skill)], ['skills', 'הסמכות מעשיות', going.filter((e) => e.skill)]] as const
   return (
     <Frame team={board.team} online={online}>
       <div>
@@ -132,10 +134,11 @@ function Page({ board, at, online, onBack }: Seen & { online: boolean; onBack?: 
               <Rows as="div" className="flex flex-col gap-5">
                 {groups.map(([id, title, some]) => some.length > 0 && (
                   <section key={id} data-row={id} aria-label={title}>
-                    {skills.length > 0 && <h3 className="px-1 pb-2 text-[20px] font-bold">{title}</h3>}
-                    <Rows className="panel overflow-hidden">{some.map((e) => <Thing key={e.id} board={board} e={e} start={list.length === 1} />)}</Rows>
+                    {list.some((e) => e.skill) && <h3 className="px-1 pb-2 text-[20px] font-bold">{title}</h3>}
+                    <Rows className="panel overflow-hidden">{some.map(thing)}</Rows>
                   </section>
                 ))}
+                {over.length > 0 && <div key="over" data-row="over"><DoneFold label={OVER(over)} any open={showOver ?? !going.length} toggle={setShowOver}>{over.map(thing)}</DoneFold></div>}
                 {!list.length && <p key="empty" data-row="empty" className="panel px-6 py-8 text-center text-[16px] text-soft">עוד אין כאן מבחנים. ברגע שיתווסף מבחן הוא יופיע כאן.</p>}
               </Rows>
             )}
@@ -151,9 +154,10 @@ const hour = (at: number) => new Intl.DateTimeFormat('he-IL', { hour: '2-digit',
 const shownGrade = (e: Shown, id: Id) => { const n = gradeOf(e.marks?.[id]); return e.pass !== null && typeof n === 'number' ? n : null }
 
 /** One exam: how many, and with a press who. */
-function Thing({ board, e, start }: { board: Board; e: Shown; start: boolean }) {
+function Thing({ board, e, start, onOpen }: { board: Board; e: Shown; start: boolean; onOpen: (open: boolean) => void }) {
   const { date: today } = useClock()
   const [open, setOpen] = useState(start)
+  useOpened(open, onOpen)
   const { people, passed, b, c, fail, sat, none, sums } = examSums(board, e), ahead = !!e.date && e.date > today
   const on = (date: string | null) => (date && date >= today ? `, ${dayName(date, today)}` : '')
   const parts = [

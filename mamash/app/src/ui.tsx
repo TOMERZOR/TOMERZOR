@@ -484,15 +484,15 @@ export function useLevel() {
 
 /**
  * What has just been ticked stays where it is for a moment, to see the tick. Then it goes to the others. `hold` is told
- * how it was before the press.
+ * how it was before the press, and with `on` it stays for as long as it is worked on, until it is told again without.
  */
 export function useHeld() {
   const [held, setHeld] = useState<Record<Id, boolean>>({})
   const timers = useRef(new Map<Id, number>())
-  const hold = (id: Id, was: boolean) => {
+  const hold = (id: Id, was: boolean, on = false) => {
     setHeld((all) => ({ ...all, [id]: all[id] ?? was }))
     clearTimeout(timers.current.get(id))
-    timers.current.set(id, window.setTimeout(() => setHeld(({ [id]: _, ...rest }) => rest), 700))
+    if (!on) timers.current.set(id, window.setTimeout(() => setHeld(({ [id]: _, ...rest }) => rest), 700))
   }
   return { held, hold }
 }

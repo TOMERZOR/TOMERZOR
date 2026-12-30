@@ -222,6 +222,10 @@ function play(): Backend {
   go('exam.mark', { id: exam, member: p[4], value: 61, sitting: 'b' }, p[5])
   go('exam.give', { id: exam }, p[5])
   go('exam.add', { title: 'מבחן ניווט עיוני', naat: 'nav', date: addDays(today, 4), pass: 80 }, p[1])
+  // And one that everybody is through with.
+  const over = go('exam.add', { title: 'מבחן פתיחה', date: addDays(today, -16), pass: 80 }, me, 16 * 1440)
+  s.members.forEach((m, i) => go('exam.mark', { id: over, member: m.id, value: [91, 88, 84, 97, 82, 90, 86, 94][i % 8] }, me, 15 * 1440))
+  go('exam.give', { id: over }, me, 15 * 1440)
   // What is practical: most have done it, one needs מועד ב׳, and two have not been to it yet.
   const skill = go('exam.add', { title: 'הסמכת קשר', skill: true })
   for (const id of [me, p[0], p[1], p[3], p[5]]) go('exam.mark', { id: skill, member: id, value: true })

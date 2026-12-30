@@ -8,14 +8,14 @@ import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { choosesPeople, clock, gradeOf, howIs, inApp, isLeft, lastOf, naatName, outcomeOf, resultsOf, runsExam, runsNaat, SITTING, SITTINGS, takes, teamTitles, toldOf, untold, type Id, type Mark, type NaatKey, type Outcome, type Score, type SeenExam, type Shown, type Sitting, type View } from '../../shared/core.ts'
 import { BoardRow } from './board'
-import { allDone, doneOf, examSums, examText, hasGrades, leftFor, leftWord, NONE, takersOf, WAIT, waitsOf } from './exam-text'
+import { allDone, doneOf, examSums, examText, hasGrades, isOver, leftFor, leftWord, NONE, takersOf, WAIT, waitsOf } from './exam-text'
 import { examFile, handOver } from './excel'
 import { ring, Swap, Tick, useTurned } from './motion'
 import { gaveKey, toldKey, useNews } from './news'
 import { whatsapp } from './people'
 import { Fold, Rows } from './settle'
 import { useClock, useTeam } from './team'
-import { Arrow, Avatar, Chip, crewOf, dayName, Do, Group, Icon, Input, Level, More, PeoplePicker, Select, Sheet, Toggle, useColour, useConfirm, useFound } from './ui'
+import { Arrow, Avatar, Chip, crewOf, dayName, Do, DoneFold, Group, Icon, Input, Level, More, PeoplePicker, Select, Sheet, Toggle, useColour, useConfirm, useFound, useHeld } from './ui'
 
 /** The newest first. One without a day stands by the day it was written. */
 const dayOf = (e: Shown) => e.date ?? clock(e.at).date
@@ -61,7 +61,12 @@ export function Exams({ naat, focus: to = null, empty }: { naat?: NaatKey; focus
   const news = grades.filter((e) => list.some((x) => x.id === e.id)).map(toldKey), key = news.join()
   const [kept, setKept] = useState<string[]>([])
   useEffect(() => { if (!key || named) return; const ids = key.split(','); setKept((old) => [...old, ...ids]); see(ids) }, [key, see, named])
-  const skills = list.filter((e) => e.skill), groups = [['exams', 'מבחנים', list.filter((e) => !e.skill)], ['skills', 'הסמכות מעשיות', skills]] as const
+  const isNew = (e: SeenExam) => !!e.mine && [...news, ...kept].includes(toldKey(e))
+  // What everybody has passed goes by itself. One that is open stays where it is until it is closed: nothing leaves from under the finger with its last grade.
+  const { held, hold } = useHeld(), over = list.filter((e) => held[e.id] ?? (isOver(v, e) && !isNew(e))), going = list.filter((e) => !over.includes(e))
+  const row = (e: SeenExam) => <Row key={e.id} e={e} inNaat={naat !== undefined} isNew={isNew(e)} onOpen={(on) => hold(e.id, over.includes(e), on)} />
+  const [showOver, setShowOver] = useState<boolean | null>(over.some((e) => e.id === focus) || null)
+  const groups = [['exams', 'מבחנים', going.filter((e) => !e.skill)], ['skills', 'הסמכות מעשיות', going.filter((e) => e.skill)]] as const
   return (
     <Rows as="div" className="flex flex-col gap-5">
       {runs.length > 1 && (
@@ -83,10 +88,11 @@ export function Exams({ naat, focus: to = null, empty }: { naat?: NaatKey; focus
             <Rows as="div" className="flex flex-col gap-5">
               {groups.map(([id, title, some]) => some.length > 0 && (
                 <section key={id} data-row={id} aria-label={title}>
-                  {skills.length > 0 && <h3 className="px-1 pb-2 text-[20px] font-bold">{title}</h3>}
-                  <Rows className="panel overflow-hidden">{some.map((e) => <Row key={e.id} e={e} inNaat={naat !== undefined} isNew={!!e.mine && [...news, ...kept].includes(toldKey(e))} />)}</Rows>
+                  {list.some((e) => e.skill) && <h3 className="px-1 pb-2 text-[20px] font-bold">{title}</h3>}
+                  <Rows className="panel overflow-hidden">{some.map(row)}</Rows>
                 </section>
               ))}
+              {over.length > 0 && <div key="over" data-row="over"><DoneFold label={OVER(over)} any open={showOver ?? !going.length} toggle={setShowOver} foot="כולם סיימו. אם יתווסף מי שעוד לא, זה יחזור למעלה.">{over.map(row)}</DoneFold></div>}
               {!list.length && <div key="empty" data-row="empty" className="panel overflow-hidden">{empty}</div>}
             </Rows>
           )}
@@ -97,11 +103,19 @@ export function Exams({ naat, focus: to = null, empty }: { naat?: NaatKey; focus
   )
 }
 
-function Row({ e, inNaat, isNew }: { e: SeenExam; inNaat: boolean; isNew: boolean }) {
+/** Everybody is through with these. */
+export const OVER = (list: Shown[]) => `הסתיימו (${list.length})`
+/** Says when a row is opened, and when it is closed or goes away. */
+export function useOpened(open: boolean, say: (open: boolean) => void) {
+  useEffect(() => { if (!open) return; say(true); return () => say(false) }, [open])
+}
+
+function Row({ e, inNaat, isNew, onOpen }: { e: SeenExam; inNaat: boolean; isNew: boolean; onOpen: (open: boolean) => void }) {
   const { v } = useTeam()
   const { date: today } = useClock()
   // (Everyone's places to write in are made only once they are asked for.)
   const [open, setOpen] = useState<boolean | null>(null)
+  useOpened(!!open, onOpen)
   const runs = runsExam(v, v.me, e) && !!e.marks, mine = outcomeOf(e, e.mine)
   const few = runs && e.who ? takersOf(v, e) : null
   const about = [!inNaat && e.naat && naatName(v, e.naat), e.date && dayName(e.date, today), few && (crewOf(v, few.map((p) => p.id))?.name ?? (few.length && few.length < 3 ? few.map((p) => p.name).join(', ') : `${few.length} מהצוות`))].filter(Boolean).join(' · ')

@@ -16,6 +16,8 @@ export function examSums(v: People, e: Shown) {
   if (sat.length && sat.length + none.length === people.length) return { people, how, passed, b, c, fail, sat, none, sums: [`נבחנו ${sat.length} מתוך ${people.length}`, WAIT(e)] }
   return { people, how, passed, b, c, fail, sat, none, sums: [`${e.skill ? 'ביצעו' : 'עברו'} ${passed.length} מתוך ${people.length}`, b.length && `${SITTING.b}: ${b.length}`, c.length && `${SITTING.c}: ${c.length}`, fail.length && `לא עברו: ${fail.length}`, sat.length && `${WAIT(e)}: ${sat.length}`, none.length > 0 && none.length < people.length && `${NONE(e)}: ${none.length}`].filter(Boolean) }
 }
+/** Everybody whose it is has passed: there is nothing left to follow in it. (Someone who only waits for a result, or who did not pass, still keeps it going.) */
+export const isOver = (v: People, e: Shown) => { const people = takersOf(v, e); return !!e.marks && people.length > 0 && people.every((p) => outcomeOf(e, e.marks![p.id]) === 'pass') }
 /** What someone still has ahead of them. */
 export const leftFor = <E extends Shown>(list: E[], id: Id, today: string) => list.flatMap((e) => { const how = outcomeOf(e, e.marks?.[id]); return takes(e, id) && isLeft(e, how, today) ? [{ e, how }] : [] })
 /** What they have been to, with no result yet: there is nothing for them to do, and it is not behind them either. */

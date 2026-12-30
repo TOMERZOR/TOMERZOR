@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { dayFor, meets, readDay, settle } from '../../shared/read-day.ts'
 import { act, ALREADY, boardOf, GUEST, inApp, toldOf, isLeft, howIs, changes, clock, create, dayWas, freeNaats, hasPassing, isTime, KNOWLEDGE, mamashAt, momentOf, join, NAATS, naatName, nextAt, nextStep, needing, nowAndNext, NO_TURN, outcomeOf, overOf, phone, runSteps, schedulePush, showPhone, showSeconds, teamTitles, toSeconds, underOf, untold, upgrade, view, waiting, weekOf, addDays, type Action, type Event, type State } from '../../shared/core.ts'
 import { candidates, forTeam, hear, newCourse, reportOf, runErrand, take, upgradeCourse, type Course } from '../../shared/course.ts'
-import { examText } from '../../app/src/exam-text.ts'
+import { examText, isOver } from '../../app/src/exam-text.ts'
 
 let n = 0
 const NOW = Date.parse('2026-12-23T08:00:00Z') // 10:00 in Israel, a Wednesday
@@ -1244,6 +1244,32 @@ test('the same exam is not opened twice', () => {
   // Two that were there before this are both still open to change.
   s.exams[2]!.title = 'מבחן 12'
   assert.equal(run(s, a, 'exam.update', { id, title: 'מבחן 12', naat: null, pass: 55 }).state.exams[0]!.pass, 55)
+})
+
+test('an exam is over once everybody whose it is has passed, and goes on again when somebody has not', () => {
+  const t = team(), { a, b, c } = t, all = t.s.members.map((m) => m.id)
+  let { id, state: s } = run(t.s, a, 'exam.add', { title: 'מבחן 12', naat: null, pass: 70 })
+  const over = (who = a, which = id) => { const v = view(s, who, NOW); return isOver(v, v.exams!.find((e) => e.id === which)!) }
+  assert.equal(over(), false)
+  for (const m of all) s = run(s, a, 'exam.mark', { id, member: m, value: m === b ? 52 : 80 }).state
+  assert.equal(over(), false)
+  // Whoever did not pass, or only waits for a grade, still has it ahead.
+  s = run(s, a, 'exam.mark', { id, member: b, value: 'sat', sitting: 'b' }).state
+  assert.equal(over(), false)
+  s = run(s, a, 'exam.mark', { id, member: b, value: 75, sitting: 'b' }).state
+  assert.equal(over(), true)
+  // Nobody else is told how everyone did, also not by this.
+  assert.equal(over(c), false)
+  const seen = boardOf(s, {})
+  assert.equal(isOver(seen, seen.exams[0]!), true)
+  // Somebody new has it all ahead of them.
+  s = run(s, a, 'member.add', { names: ['גל לוי'] }).state
+  assert.equal(over(), false)
+  // Of one that is only for some, only they count.
+  const few = run(s, a, 'exam.add', { title: 'קשר', naat: null, skill: true, who: [b, c] }); s = run(few.state, a, 'exam.mark', { id: few.id, member: b, value: true }).state
+  assert.equal(over(a, few.id), false)
+  s = run(s, a, 'exam.mark', { id: few.id, member: c, value: true }).state
+  assert.equal(over(a, few.id), true)
 })
 
 test('who has done what, as a message: without grades unless they are asked for', () => {

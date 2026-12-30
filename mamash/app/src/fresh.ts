@@ -1,6 +1,7 @@
 // A new version of the app comes by itself: no closing, no new icon, no code. The service worker fetches it in
 // the background, and the page changes over in a quiet moment, at the place where the person was.
 
+import { thePage } from './motion'
 import { mine as own } from './which'
 
 const PLACE = own('place')
@@ -26,7 +27,7 @@ export function lastPlace<T>(): T | null {
   try { const saved = sessionStorage.getItem(PLACE); sessionStorage.removeItem(PLACE); return saved ? JSON.parse(saved) : null } catch { return null }
 }
 function change() {
-  try { if (place) sessionStorage.setItem(PLACE, JSON.stringify({ ...place, top: document.querySelector('.page')?.scrollTop })) } catch { /* private mode: opens at the schedule */ }
+  try { if (place) sessionStorage.setItem(PLACE, JSON.stringify({ ...place, top: thePage()?.scrollTop })) } catch { /* private mode: opens at the schedule */ }
   location.reload()
 }
 

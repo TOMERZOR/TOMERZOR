@@ -8,7 +8,7 @@ import { CrewForm, Crews } from './crews'
 import { Swap } from './motion'
 import { messageOf, useTeam } from './team'
 import { Fold, Rows } from './settle'
-import { Avatar, Back, Chip, Do, Group, Heading, Icon, Input, More, Sheet, TextArea, Titles, useConfirm, useFound, type BackTo } from './ui'
+import { Avatar, Chip, Do, Group, Heading, Icon, Input, More, Sheet, TextArea, Titles, useConfirm, useFound } from './ui'
 
 type Person = View['members'][number]
 export const whatsapp = (phone: string, text = '') => `https://wa.me/${phone}${text ? `?text=${encodeURIComponent(text)}` : ''}`
@@ -24,7 +24,7 @@ export function Reach({ person, text }: { person: Person; text?: string }) {
   )
 }
 
-export function People({ focus, back }: { focus: string | null; back: BackTo }) {
+export function People({ focus }: { focus: string | null }) {
   const { v, manager, person, tryAct } = useTeam()
   const ask = useConfirm()
   const [look, setLook] = useState<string | null>(null)
@@ -41,7 +41,6 @@ export function People({ focus, back }: { focus: string | null; back: BackTo }) 
   return (
     <Rows as="div" className="flex flex-col gap-5">
       <div data-row="head">
-      <Back to={back.to} onClick={back.run} />
       <Heading title={v.team.name} detail={<Swap>{v.members.length === 1 ? 'אדם אחד' : `${v.members.length} אנשים`}</Swap>}>
         {manager && <GlassButton size="lg" material="tinted" className="bg-green text-on" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={() => setOpen('add')}>אדם</GlassButton>}
       </Heading>

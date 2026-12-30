@@ -7,7 +7,7 @@ import { toast } from '@/components/liquid-glass/glass-toast'
 import { addDays, inApp, isWide, KNOWLEDGE, naatName, type Crew, type Id, type NaatKey, type Standing, type View } from '../../shared/core.ts'
 import { emblemUrl } from './api'
 import { busy } from './fresh'
-import { calm, Grows, landOn, Leaves, ring, Swap, Tick, wait } from './motion'
+import { calm, Grows, landOn, Leaves, ring, Swap, thePage, Tick, wait } from './motion'
 import { INNER, NUMBERS, SHIELD } from './numbers'
 import { cleared } from './opening'
 import { Fold, Rows } from './settle'
@@ -405,19 +405,19 @@ export function Ticks({ count, at, label, className = '' }: { count: number; at:
 /** A length of time as a large number, and what it counts. */
 export const clockOf = (minutes: number): [string, string] => (minutes < 60 ? [String(minutes), 'דק׳'] : [`${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`, 'שע׳'])
 
+/** The name of a screen. (On one that is open over another it stands beside the way back: `.screen .heading` in the styles.) */
 export function Heading({ title, detail, children }: { title: string; detail?: ReactNode; children?: ReactNode }) {
   return (
-    <div className="flex min-h-12 items-center justify-between gap-3">
+    <div className="heading flex min-h-12 items-center justify-between gap-3">
       <div className="min-w-0">
-        <h2 className="text-[28px] leading-[1.15] font-semibold tracking-tight">{title}</h2>
+        <h2 className="text-[28px] leading-[1.15] font-semibold tracking-tight break-words">{title}</h2>
         {detail && <p className="mt-1 text-[16px] leading-snug text-soft">{detail}</p>}
       </div>
       {children && <div className="flex shrink-0 items-center gap-2">{children}</div>}
     </div>
   )
 }
-/** Out of a place that is inside another. */
-export type BackTo = { to: string; run: () => void }
+/** Out of the page that a link opened, to the app itself. (A screen inside the app has its own way back: screen.tsx.) */
 export const Back = ({ to, onClick }: { to: string; onClick: () => void }) => <button type="button" onClick={onClick} className="press -ms-2 flex min-h-11 items-center gap-1 rounded-full pe-3 ps-1 text-[16px] font-medium text-leaf"><Icon icon={ArrowRight01Icon} />{to}</button>
 /** `bare` when it stands inside a list that is already a panel. */
 export function Empty({ title, body, bare, children }: { title: string; body?: string; bare?: boolean; children?: ReactNode }) {
@@ -432,7 +432,7 @@ export function Empty({ title, body, bare, children }: { title: string; body?: s
 }
 
 // The page scrolls in a box of its own, never the document (see `.shell` in the styles).
-const page = () => document.querySelector<HTMLElement>('.page')
+const page = thePage
 export const nearTop = () => (page()?.scrollTop ?? 0) < 80
 /** For a screen that takes another's place; in a glide, for the one that is open. */
 export function toTop(glide = false) {
@@ -526,7 +526,7 @@ export function useFound(focus: string | null) {
     if (!focus) return
     let id = 0
     const look = () => {
-      const row = document.querySelector<HTMLElement>(`[data-row="${CSS.escape(focus)}"]`), box = page()
+      const box = page(), row = box?.querySelector<HTMLElement>(`[data-row="${CSS.escape(focus)}"]`)
       if (!row || !box) return
       // To the middle of the page. (`scrollIntoView` would move the screen around it as well.)
       const at = row.getBoundingClientRect(), around = box.getBoundingClientRect()

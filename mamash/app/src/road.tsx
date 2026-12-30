@@ -8,7 +8,7 @@ import { Swap, Tick } from './motion'
 import { daysLeft, leftIn, quip, short, weekend } from './road-words'
 import { Fold, Rows } from './settle'
 import { useClock, useTeam } from './team'
-import { Back, Chip, Group, Heading, Icon, Input, Sheet, TextArea, Ticks, Toggle, type BackTo } from './ui'
+import { Chip, Group, Heading, Icon, Input, Sheet, TextArea, Ticks, Toggle } from './ui'
 
 export const ROAD = 'road'
 
@@ -78,7 +78,7 @@ export function RoadCard({ onOpen }: { onOpen: () => void }) {
 // ---------- The screen ----------
 
 const NUMBER = ['ראשון', 'שני', 'שלישי']
-export function RoadPage({ back }: { back: BackTo }) {
+export function RoadPage() {
   const { v, manager } = useTeam(), { date: today } = useClock()
   const { team, road } = v
   const [pane, setPane] = useState<{ week: number; key: number }>({ week: 0, key: 0 }), [open, setOpen] = useState<'week' | 'plan' | null>(null)
@@ -89,7 +89,7 @@ export function RoadPage({ back }: { back: BackTo }) {
     : <PlanSheet key={pane.key} open={open === 'plan'} onClose={() => setOpen(null)} />)
   if (!road) return (
     <div className="flex flex-col gap-5">
-      <div><Back to={back.to} onClick={back.run} /><Heading title="הדרך לסמל" /></div>
+      <Heading title="הדרך לסמל" />
       <div className="panel flex flex-col items-center px-6 py-8 text-center">
         <Stripes part={0} fine className="w-28" />
         <p className="mt-6 text-[18px] font-semibold">{manager ? 'מד שמתמלא עד סוף הקורס' : 'עוד לא הוגדר'}</p>
@@ -103,7 +103,6 @@ export function RoadPage({ back }: { back: BackTo }) {
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <Back to={back.to} onClick={back.run} />
         <Heading title="הדרך לסמל" detail={week < 1 ? 'לפני הקורס' : week > team.weeks ? 'אחרי הקורס' : `שבוע ${week} מתוך ${team.weeks}`}>
           {manager && <button type="button" onClick={() => edit(0)} className="press min-h-11 rounded-full bg-tint px-4 font-semibold text-leaf">עריכה</button>}
         </Heading>

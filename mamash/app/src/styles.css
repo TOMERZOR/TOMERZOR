@@ -159,11 +159,11 @@ img.emblem { filter: drop-shadow(0 0 0.6px rgb(0 0 0 / 0.55)); }
 [data-icon] .shell { top: 1px; }
 
 /* The light behind the top of every screen, the opening's too. It stays where it is, and the page goes by over it. */
-.shell::before, .op-page::before, .search-pane::before, [data-theme='dark'] .clock {
+.shell::before, .op-page::before, .search-pane::before, .screen-body::before, .screen-edge, [data-theme='dark'] .clock {
   background-image: radial-gradient(340px 300px at 96% 34px, color-mix(in srgb, var(--glow-1) var(--glow, 62%), transparent), transparent), radial-gradient(300px 260px at 2% 0, color-mix(in srgb, var(--glow-2) var(--glow, 62%), transparent), transparent);
   background-repeat: no-repeat; background-size: 100% 420px;
 }
-.shell::before, .op-page::before { content: ''; position: absolute; z-index: -1; inset: 0 0 auto; height: 420px; }
+.shell::before, .op-page::before, .screen-body::before { content: ''; position: absolute; z-index: -1; inset: 0 0 auto; height: 420px; }
 .op-page { isolation: isolate; }
 [data-theme='dark'] { --glow: 46%; }
 
@@ -194,13 +194,31 @@ img.emblem { filter: drop-shadow(0 0 0.6px rgb(0 0 0 / 0.55)); }
 }
 
 /*
+ * A screen of its own (screen.tsx): the updates, the team, a נע״ת's space. It lies over everything but the strip behind
+ * the clock, and is moved from there: it comes in from the side and leaves by it, or goes with the finger that draws it
+ * aside. What is under it is a shade darker for as long as any of it shows.
+ */
+.screen { position: absolute; z-index: 35; inset: 0; overflow: clip; }
+/* What a screen at rest covers stands out of the window meanwhile: glass there would melt into the glass over it (screen.tsx, `cover`). */
+.shell[data-under] > .page, .shell[data-under] > nav, .screen[data-under] { translate: 0 -200vh; }
+.screen-veil { position: absolute; inset: 0; background: rgb(0 0 0 / 0.24); }
+.screen-body { isolation: isolate; position: absolute; inset: 0; background: var(--bg); box-shadow: 0 0 44px rgb(0 0 0 / 0.14); }
+/* The way back stays at the top while the screen goes by under it, and the screen's name stands beside it. */
+.screen-back { position: absolute; z-index: 5; top: calc(var(--top) + 12px); inset-inline-start: max(16px, 50% - 320px); display: flex; }
+/* What has scrolled up under it clears away there: the top of the screen as it looks behind, over what goes by. (How much of it shows: screen.tsx.) */
+.screen-edge { pointer-events: none; position: absolute; z-index: 4; inset: 0 0 auto; height: calc(var(--top) + 88px); background-color: var(--bg); mask-image: linear-gradient(#000 calc(var(--top) + 30px), transparent); opacity: 0; }
+/* Up and down the phone scrolls it; sideways the finger is the screen's own (it is drawn aside: screen.tsx). */
+.screen .page { touch-action: pan-y; }
+.screen .heading { padding-inline-start: 60px; }
+.screen .heading h2 { font-size: 24px; }
+.screen .heading p { margin-top: 2px; font-size: 15px; }
+
+/*
  * The page of a tab arrives; what is in it is already in place. What is opened many times a day only clears up: the more
- * something is used, the less it should move. A step in or back out shows which way it went.
+ * something is used, the less it should move.
  */
 .arrive { animation: arrive 0.14s ease-out backwards; }
 .arrive[data-from] { animation-duration: 0.3s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
-.arrive[data-from='deep'] { --x: -22px; }
-.arrive[data-from='back'] { --x: 22px; }
 .arrive[data-from='below'] { --y: 10px; }
 @keyframes arrive { from { opacity: 0; translate: var(--x, 0) var(--y, 0); } }
 /* Only fades: a table with a column that sticks must not move while it does. */

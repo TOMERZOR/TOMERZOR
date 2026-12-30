@@ -9,12 +9,12 @@ import { can, current, iPhone, standalone, turnOff, turnOn } from './push'
 import { CourseDates, useDates } from './road'
 import { Fold } from './settle'
 import { messageOf, useClock, useTeam } from './team'
-import { Avatar, Back, dayMonth, Do, Heading, Input, Logo, Sheet, Titles, Toggle, useConfirm, type BackTo } from './ui'
+import { Avatar, dayMonth, Do, Heading, Input, Logo, Sheet, Titles, Toggle, useConfirm } from './ui'
 import { FIRST } from './which'
 
 const Card = ({ title, children }: { title: string; children: ReactNode }) => <section className="panel p-5"><h3 className="text-[19px] font-bold">{title}</h3>{children}</section>
 
-export function Settings({ onLeave, back }: { onLeave: () => void; back: BackTo }) {
+export function Settings({ onLeave }: { onLeave: () => void }) {
   const { v, api, manager, person } = useTeam()
   const { date: today } = useClock()
   const me = person(v.me)!
@@ -23,7 +23,7 @@ export function Settings({ onLeave, back }: { onLeave: () => void; back: BackTo 
   const ask = useConfirm()
   return (
     <div className="flex flex-col gap-5">
-      <div><Back to={back.to} onClick={back.run} /><Heading title="הגדרות" /></div>
+      <Heading title="הגדרות" />
       <section className="panel flex items-center gap-4 p-5">
         <Avatar name={me.name} size={56} strong />
         <div className="min-w-0 flex-1">

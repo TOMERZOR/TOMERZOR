@@ -19,9 +19,10 @@ import { Fold } from './settle'
 import { keepFresh, keepPlace, lastPlace, unsaved } from './fresh'
 import { examsOf } from './exams'
 import { MEMOS } from './memos'
-import { InGlass, Swap } from './motion'
+import { InGlass, Swap, thePage } from './motion'
 import { opened } from './opening'
 import { ROAD, RoadPage } from './road'
+import { asked, Screens, wentBack } from './screen'
 import { useSearch, type Layer } from './search'
 import { EXAMS, inside, Tasks } from './tasks'
 import { forget, messageOf, TeamProvider, TOKEN, useClock, useTeam } from './team'
@@ -92,8 +93,16 @@ function placeOf(go: string | null, today: string): Partial<Place> {
 /** What is inside another place: the way back leads there. */
 const within = (p: Place) => p.tab === 'tasks' && inside(p.filter)
 const outOf = (p: Place): Partial<Place> => (aside(p) ? { tab: p.from ?? 'home' } : within(p) ? { tab: 'home', filter: 'all' } : { naat: null })
-/** The screen that is open stands inside this tab. */
-const under = (p: Place): Tab | '' => (p.tab === 'updates' ? '' : aside(p) || within(p) ? 'home' : (p.tab as Tab))
+/** A screen of its own, open over a tab (screen.tsx). */
+const deep = (p: Place) => aside(p) || p.naat !== null || within(p)
+const idOf = (p: Place) => `${p.tab}-${p.naat ?? (within(p) ? p.filter : '')}`
+/** The screens that are open one over another, the last one in front, and the tab under them as it was left. */
+function stackOf(p: Place) {
+  const over: Place[] = []
+  let base = p
+  while (deep(base)) { over.unshift(base); base = { ...base, ...outOf(base), focus: null } }
+  return { base: base as Place & { tab: Tab }, over }
+}
 
 function App({ onLeave }: { onLeave: () => void }) {
   const { v, online, api } = useTeam()
@@ -111,24 +120,22 @@ function App({ onLeave }: { onLeave: () => void }) {
   // later (the word about notifications), and until then the phone does not make up for it by itself.
   useLayoutEffect(() => {
     if (!place.top) return
-    const page = document.querySelector<HTMLElement>('.page')!
+    const page = thePage()!
     page.style.overflowAnchor = 'none'
     page.scrollTop = place.top
     const later = setTimeout(() => { page.style.overflowAnchor = '' }, 2000)
     return () => clearTimeout(later)
   }, [])
-  const [side, setSide] = useState<'deep' | 'back' | undefined>()
+  const last = useRef(place)
+  last.current = place
 
-  // The phone's back gesture leaves a נע״ת or the settings, as it would in any app.
   const go = useCallback((next: Partial<Place>) => {
-    setPlace((old) => {
-      const to = { ...old, focus: null, ...next, n: old.n + 1 }
-      if (aside(to) && !aside(old)) to.from = old.tab as Tab
-      const deep = (p: Place) => aside(p) || p.naat !== null || within(p)
-      setSide(deep(to) && !deep(old) ? 'deep' : deep(old) && !deep(to) ? 'back' : undefined)
-      return to
-    })
-    if (next.tab !== undefined || next.naat !== undefined) toTop()
+    const old = last.current, to = { ...old, focus: null, ...next, n: old.n + 1 }
+    if (aside(to) && !aside(old)) to.from = old.tab as Tab
+    last.current = to
+    setPlace(to)
+    // A tab opens at its top. Under a screen of its own it stays as it was left, and that screen comes up at its own top.
+    if (!deep(old) && !deep(to) && (next.tab !== undefined || next.naat !== undefined)) toTop()
   }, [])
   useAdded(waiting, (now) => {
     // At the top of these two it shows itself.
@@ -138,15 +145,16 @@ function App({ onLeave }: { onLeave: () => void }) {
 
   // (One that has been deleted meanwhile, here or by someone else: back to all of them.)
   const naat = place.naat !== null && titlesOf(v).some((n) => n.key === place.naat) ? place.naat : null
-  const isDeep = aside(place) || naat !== null || within(place)
+  const { base, over } = stackOf({ ...place, naat }), isDeep = over.length > 0
+  // The phone's back gesture leaves a נע״ת or the settings, as it would in any app.
   useEffect(() => {
     if (isDeep && !history.state?.deep) history.pushState({ deep: true }, '')
-    const back = () => { if (isDeep) go(outOf(place)) }
+    const back = () => { if (isDeep) { wentBack(); go(outOf(place)) } }
     window.addEventListener('popstate', back)
     return () => window.removeEventListener('popstate', back)
   }, [isDeep, place.tab, place.filter, go])
-  useEffect(() => { if (place.naat !== null && naat === null) { if (history.state?.deep) history.back(); setSide('back'); setPlace((old) => ({ ...old, naat: null })) } }, [place.naat, naat])
-  const leaveDeep = () => { if (history.state?.deep) history.back(); else go(outOf(place)) }
+  useEffect(() => { if (place.naat !== null && naat === null) { if (history.state?.deep) history.back(); go({ naat: null }) } }, [place.naat, naat])
+  const leaveDeep = () => { if (history.state?.deep) { asked(); history.back() } else go(outOf(place)) }
 
   useEffect(() => {
     // The demo has no notifications, and may run in a frame where asking for them is an error.
@@ -179,14 +187,21 @@ function App({ onLeave }: { onLeave: () => void }) {
     else if (item.value === 'settings') go({ tab: 'settings', naat: null })
     else go({ naat: null, ...placeOf(item.value, today) })
   })
-  const onUpdates = place.tab === 'updates', bell = waiting.length
-  // (Back to a screen that is itself inside another: its tab's name would say too little.)
-  const back = { to: place.from && place.from !== 'home' && (within({ ...place, tab: place.from }) || (place.from === 'naats' && naat)) ? 'חזרה' : tabName(place.from ?? 'home'), run: leaveDeep }
+  const bell = waiting.length
+  const setFilter = (filter: string) => go({ filter, ...(inside(filter) && { tab: 'tasks' }) })
+  const screens = over.map((p, i) => ({
+    id: idOf(p),
+    // (Back to a screen that is itself over another: there is no one name for where that leads.)
+    back: i ? 'חזרה' : `חזרה ל${tabName(base.tab)}`,
+    show: p.tab === 'updates' ? <Updates focus={p.focus} /> : p.tab === 'team' ? <People focus={p.focus} /> : p.tab === 'road' ? <RoadPage /> : p.tab === 'settings' ? <Settings onLeave={onLeave} />
+      : p.tab === 'tasks' ? <Tasks filter={p.filter} setFilter={setFilter} focus={p.focus} /> : <NaatSpace naat={p.naat!} />,
+  }))
 
   return (
     <div className="shell">
       <Clock />
-      <div className="page">
+      {/* (Under a screen of its own nothing here is pressed or read.) */}
+      <div className="page" inert={isDeep}>
       {/* A hair taller than the screen: a short page bounces too. The glass draws its light a little past its own edges: cut it at the screen, not at the column. */}
       <div className="relative flex min-h-[calc(100%+1px)] flex-col overflow-x-clip">
       <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col px-4 pt-[calc(var(--top)+12px)] pb-[calc(env(safe-area-inset-bottom)+112px)]">
@@ -196,39 +211,36 @@ function App({ onLeave }: { onLeave: () => void }) {
           {/* (A long name is written smaller, and in the end cut.) */}
           <div className="flex w-[88px] flex-col items-center gap-0.5">{FIRST ? <Logo className="h-[27px] w-full" /> : <Swap id={v.team.emblem ?? ''}><Logo className="h-[31px] w-[88px]" /></Swap>}<span key={v.team.name} className={`${FIRST ? '' : 'fade'} -my-1 max-w-full truncate py-1 leading-none font-bold ${v.team.name.length > 13 ? 'text-[11px]' : v.team.name.length > 9 ? 'text-[12px]' : 'text-[14px]'}`}>{v.team.name}</span></div>
           {search.field}
-          {/* The updates: one press from every screen, and the same press back. */}
-          <span className="relative">
-            <GlassButton size="lg" className={`w-12 !px-0 ${onUpdates ? 'text-leaf' : ''}`} aria-pressed={onUpdates} aria-label={bell ? (bell === 1 ? 'עדכונים, אחד מחכה לך' : `עדכונים, ${bell} מחכים לך`) : 'עדכונים'} icon={<Icon icon={Notification01Icon} />} onClick={() => (onUpdates ? leaveDeep() : go({ tab: 'updates' }))} />
-            <Dot silent on={bell > 0 && !onUpdates} className="end-2.5 top-2.5 ring-2 ring-panel" />
+          {/* The updates: one press from every tab. (`data-morph`: what the way back grows out of, and goes back into, dot and all.) */}
+          <span data-morph className="relative flex">
+            <GlassButton size="lg" className="w-12 !px-0" aria-label={bell ? (bell === 1 ? 'עדכונים, אחד מחכה לך' : `עדכונים, ${bell} מחכים לך`) : 'עדכונים'} icon={<Icon icon={Notification01Icon} />} onClick={() => go({ tab: 'updates' })} />
+            <Dot silent on={bell > 0} className="end-2.5 top-2.5 ring-2 ring-panel" />
           </span>
         </div>
         <Fold open={!online}><p role="status" className="mt-3 rounded-2xl bg-ink px-4 py-2.5 text-[15px] text-bg">אין חיבור. מוצג המצב האחרון שנשמר בטלפון.</p></Fold>
       </header>
 
-      <main key={`${place.tab}-${naat ?? (within(place) ? place.filter : '')}`} data-from={side} className="arrive flex-1">
-        {place.tab === 'home' && <Home go={(to: Way) => go({ naat: null, ...to })} />}
-        {place.tab === 'schedule' && <Schedule day={place.day} setDay={(day) => go({ day })} focus={place.focus} onUpdates={(focus) => go({ tab: 'updates', focus: focus ?? null })} />}
-        {place.tab === 'updates' && <Updates focus={place.focus} back={back} />}
-        {place.tab === 'tasks' && <Tasks filter={place.filter} setFilter={(filter) => go({ filter, ...(inside(filter) && { tab: 'tasks' }) })} focus={place.focus} onBack={leaveDeep} />}
-        {place.tab === 'team' && <People focus={place.focus} back={back} />}
-        {place.tab === 'road' && <RoadPage back={back} />}
-        {place.tab === 'naats' && (naat ? <NaatSpace naat={naat} onBack={leaveDeep} /> : <Naats onOpen={(naat) => go({ naat })} />)}
-        {place.tab === 'settings' && <Settings onLeave={onLeave} back={back} />}
+      <main key={base.tab} className="arrive flex-1">
+        {base.tab === 'home' && <Home go={(to: Way) => go({ naat: null, ...to })} />}
+        {base.tab === 'schedule' && <Schedule day={base.day} setDay={(day) => go({ day })} focus={base.focus} onUpdates={(focus) => go({ tab: 'updates', focus: focus ?? null })} />}
+        {base.tab === 'tasks' && <Tasks filter={base.filter} setFilter={setFilter} focus={base.focus} />}
+        {base.tab === 'naats' && <Naats onOpen={(naat) => go({ naat })} />}
       </main>
       </div>
       </div>
       </div>
       {search.found}
 
-      {/* The open screen's own name goes back up to its top, or out of what is open inside it. (Asked on the way in, before a press changes which one is open.) */}
-      <nav aria-label="ראשי" onClickCapture={(e) => { if ((e.target as Element).closest('[aria-checked=true]')) { if (isDeep) leaveDeep(); else toTop(true) } }} className="absolute inset-x-0 bottom-0 z-20 flex touch-none justify-center px-4 pb-[max(env(safe-area-inset-bottom),14px)]">
-        <GlassTabs size="lg" aria-label="מסך" value={under(place) as Tab} onValueChange={(tab) => go({ tab, naat: null, ...(tab === 'schedule' && { day: today }), ...(tab === 'tasks' && inside(place.filter) && { filter: 'all' }) })}
+      {/* The open tab's own name goes back up to its top. (Asked on the way in, before a press changes which one is open.) */}
+      <nav aria-label="ראשי" inert={isDeep} onClickCapture={(e) => { if ((e.target as Element).closest('[aria-checked=true]')) toTop(true) }} className="absolute inset-x-0 bottom-0 z-20 flex touch-none justify-center px-4 pb-[max(env(safe-area-inset-bottom),14px)]">
+        <GlassTabs size="lg" aria-label="מסך" value={base.tab} onValueChange={(tab) => go({ tab, naat: null, ...(tab === 'schedule' && { day: today }), ...(tab === 'tasks' && inside(place.filter) && { filter: 'all' }) })}
           className="h-16 w-full max-w-md !bg-panel p-1.5! shadow-[0_8px_30px_rgb(0_0_0/0.18)] ring-1 ring-line [&>[role=radio]]:h-full [&>[role=radio]]:flex-1 [&>[role=radio]]:flex-col [&>[role=radio]]:gap-1 [&>[role=radio]]:px-0 [&>[role=radio]]:text-[clamp(11.5px,3.3vw,13px)] [&>[role=radio]]:leading-none [&>[role=radio]_svg]:size-5 [&:not([data-glass-traveling])>[aria-checked=true]]:text-bg!"
           highlightClassName="bg-ink" options={TABS.map(([value, name, icon]) => {
-            const on = value !== under(place) && value in news // on the open screen the marks are inside it
+            const on = value !== base.tab && value in news // on the open tab the marks are inside it
             return { value, 'aria-label': withNews(name, on, news[value]), label: name, icon: <><Icon icon={icon} /><Dot silent on={on} className="size-2! -end-1 -top-0.5" /></> }
           })} />
       </nav>
+      <Screens list={screens} lost={(id) => id.startsWith('naats-') && !titlesOf(v).some((n) => `naats-${n.key}` === id)} onBack={leaveDeep} />
     </div>
   )
 }

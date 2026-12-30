@@ -14,7 +14,7 @@ import { Invite, Reach, whatsapp } from './people'
 import { Replies, ReportForm, saidHere } from './reports'
 import { Fold, Rows } from './settle'
 import { useClock, useTeam } from './team'
-import { ago, Avatar, Back, Body, Chip, dayName, Do, Empty, firstLine, Group, Heading, Icon, Input, Level, naatIcon, Sheet, TextArea, Toggle, useConfirm, useFound, type BackTo } from './ui'
+import { ago, Avatar, Body, Chip, dayName, Do, Empty, firstLine, Group, Heading, Icon, Input, Level, naatIcon, Sheet, TextArea, Toggle, useConfirm, useFound } from './ui'
 import { FIRST } from './which'
 
 
@@ -385,7 +385,7 @@ export function UpdateList({ items, first = 0, focus = null, empty }: { items: I
   )
 }
 
-export function Updates({ focus, back }: { focus: string | null; back: BackTo }) {
+export function Updates({ focus }: { focus: string | null }) {
   const { v, manager, naatsOf } = useTeam()
   const { updates, waiting } = useNews()
   const [open, setOpen] = useState(false)
@@ -397,12 +397,9 @@ export function Updates({ focus, back }: { focus: string | null; back: BackTo })
   const isFirst = (p: Item) => first.includes(p.id), apart = updates.filter(isFirst)
   return (
     <div className="flex flex-col gap-5">
-      <div>
-      <Back to={back.to} onClick={back.run} />
       <Heading title="עדכונים" detail={<Swap>{waiting.length ? (waiting.length === 1 ? 'עדכון אחד מחכה לך' : `${waiting.length} עדכונים מחכים לך`) : 'מהממ״ש ומהנע״תים'}</Swap>}>
         {from !== undefined && <GlassButton size="lg" material="tinted" className="bg-green text-on" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={() => setOpen(true)}>עדכון</GlassButton>}
       </Heading>
-      </div>
       <UpdateList items={[...apart, ...updates.filter((p) => !isFirst(p))]} first={apart.length} focus={focus} empty={<Empty title="אין עדיין עדכונים" body={from === undefined ? 'מה שהממ״ש והנע״תים יכתבו יופיע כאן.' : 'כותבים פעם אחת, כולם מקבלים התראה ועונים בלחיצה.'} />} />
       {from !== undefined && <Compose open={open} onClose={() => setOpen(false)} naat={from} wide={wide} />}
     </div>

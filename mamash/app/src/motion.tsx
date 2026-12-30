@@ -42,7 +42,7 @@ function unheard(name: string, ...inside: Element[]) {
   return layer
 }
 /** A layer of that kind over everything, dialogs too. */
-function above(...inside: Element[]) {
+export function above(...inside: Element[]) {
   const layer = unheard('above', ...inside)
   document.body.append(layer)
   try { layer.popover = 'manual'; layer.showPopover() } catch { /* an older phone: it is the last thing on the page */ }
@@ -121,6 +121,8 @@ export function ring(el: Element | null | undefined) {
 
 // ---------- What is on its way ----------
 
+/** The page that is looked at and scrolled: that of the screen that is open over the tab's own (screen.tsx), or else the tab's. */
+export const thePage = () => { const open = document.querySelectorAll<HTMLElement>('.screen[data-open] .page'); return open[open.length - 1] ?? document.querySelector<HTMLElement>('.page') }
 /** The page a thing is drawn on. It stands a little back behind a pane, and what is measured on it is that much smaller. */
 const pageOf = (el: Element) => el.closest<HTMLElement>('.page')
 export const scaleOf = (el: Element) => { const page = pageOf(el); return page ? page.getBoundingClientRect().width / page.offsetWidth || 1 : 1 }
@@ -131,13 +133,15 @@ const settled = (box: Element) => { for (const x of [box, ...box.querySelectorAl
 
 // ---------- The same thing in two places ----------
 
-const SPRING = 'cubic-bezier(.32,.72,0,1)'
-const GROW = 440, SHRINK = 380
+export const SPRING = 'cubic-bezier(.32,.72,0,1)'
+export const GROW = 440, SHRINK = 380
 
 /** A menu starts back into its button the moment something in it is chosen. What it looked like is kept from before that. */
 type Press = { el: HTMLElement; at: DOMRect; when: number; menu?: { el: HTMLElement; copy: HTMLElement; at: DOMRect; shape: Shape } }
 /** What was pressed lately, the last one first. */
 const presses: Press[] = []
+/** What was pressed a moment ago, if anything was. */
+export const pressed = (within = 600) => (presses[0] && performance.now() - presses[0].when < within ? presses[0].el : null)
 /** Where the things that go on to the next screen were (`data-keep` names them), when it was pressed. */
 let kept = { when: 0, seats: new Map<string, Seat>() }
 for (const type of ['pointerdown', 'pointerup', 'click'] as const) addEventListener(type, (e) => {
@@ -475,7 +479,7 @@ function leave(pane: HTMLElement) {
   requestAnimationFrame(() => {
     const quiet = calm()
     if (!quiet && document.querySelector('.sheet[data-open]')) { setTimeout(free, 400); return }
-    const added = mine.row && document.querySelector<HTMLElement>(`.page [data-row="${CSS.escape(mine.row)}"]`)
+    const added = mine.row && thePage()?.querySelector<HTMLElement>(`[data-row="${CSS.escape(mine.row)}"]`)
     const home = quiet ? undefined : [...(added ? [added] : []), ...mine.homes].find((el) => {
       const p = placeOf(el), middle = p.top + p.height / 2
       return el.isConnected && !el.closest('[data-ghost]') && p.width > 0 && middle > 0 && middle < innerHeight && getComputedStyle(el).visibility !== 'hidden'

@@ -112,7 +112,7 @@ export function Home({ go }: { go: (to: Way) => void }) {
   const place = (icon: IconSvgElement, name: string, detail: string, to: Way, { count = 0, mark = '' } = {}) => (
     <li key={name} className="tile">
       <button type="button" aria-label={`${name}: ${count ? `${count} ` : ''}${detail}`} onClick={() => go(to)} className="panel press flex size-full p-3.5 text-start">
-        <span className="tile-top"><span className="grid size-10 shrink-0 place-items-center rounded-full bg-tint text-leaf"><Icon icon={icon} /></span>{count > 0 && <span className="figure pe-1 text-[36px]"><Swap>{String(count)}</Swap></span>}</span>
+        <span className="tile-top"><span data-morph className="grid size-10 shrink-0 place-items-center rounded-full bg-tint text-leaf"><Icon icon={icon} /></span>{count > 0 && <span className="figure pe-1 text-[36px]"><Swap>{String(count)}</Swap></span>}</span>
         <span className="tile-words"><span className="block text-[16px] leading-snug font-semibold">{name}</span><span className={`block text-[14px] leading-snug ${mark || 'text-soft'}`}><Swap>{detail}</Swap></span></span>
       </button>
     </li>

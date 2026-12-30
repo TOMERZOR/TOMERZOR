@@ -11,7 +11,7 @@ import { Choose, Reported, ReportForm, sumOf, Upward } from './reports'
 import { Fold, Rows } from './settle'
 import { closed, TaskList, TaskPane } from './tasks'
 import { useClock, useTeam } from './team'
-import { Back, Chip, DoneFold, Empty, Group, Heading, Icon, Input, More, naatIcon, Sheet, useConfirm, useFound } from './ui'
+import { Chip, DoneFold, Empty, Group, Heading, Icon, Input, More, naatIcon, Sheet, useConfirm, useFound } from './ui'
 import { Compose, UpdateList } from './updates'
 import { Reach } from './people'
 
@@ -100,7 +100,7 @@ function EditNaat({ open, onClose, title }: { open: boolean; onClose: () => void
 }
 
 type Tab = 'tables' | 'tasks' | 'posts' | 'reports'
-export function NaatSpace({ naat, onBack }: { naat: NaatKey; onBack: () => void }) {
+export function NaatSpace({ naat }: { naat: NaatKey }) {
   const { v, manager, person, tryAct } = useTeam()
   const { fresh, updates } = useNews()
   // One of the whole course has nobody of its own to keep a table of.
@@ -124,9 +124,9 @@ export function NaatSpace({ naat, onBack }: { naat: NaatKey; onBack: () => void 
   const begin = runs && none && <GlassButton size="lg" material="tinted" className="bg-green text-on" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={add[tab][1]}>{add[tab][0]}</GlassButton>
   return (
     <div ref={kept} className="flex flex-col gap-5">
-      <div>
-        <Back to="כל הנע״תים" onClick={onBack} />
-        <Rows as="div" className="mt-1 flex items-center gap-4">
+      {/* (The way back stands alone above: the נע״ת's own picture and name need the whole row.) */}
+      <div className="pt-15">
+        <Rows as="div" className="flex items-center gap-4">
           <span data-keep={naat} aria-hidden className={`grid size-14 shrink-0 place-items-center rounded-[18.7px] ${holder?.id === v.me ? 'brand' : 'bg-tint text-leaf'}`}><Icon icon={naatIcon(naat)} size={28} /></span>
           <div className="min-w-0 flex-1">
             <h2 className="text-[28px] leading-[1.15] font-semibold tracking-tight break-words"><span data-keep={`${naat}-name`}>{naatName(v, naat)}</span></h2>

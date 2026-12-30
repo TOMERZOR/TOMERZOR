@@ -11,7 +11,7 @@ import { Dot, useNews } from './news'
 import { Reach } from './people'
 import { Fold, Rows } from './settle'
 import { useClock, useTeam } from './team'
-import { Avatar, Back, Chip, dayName, Do, DoneFold, Empty, Group, Heading, Icon, Input, PeoplePicker, Level, More, Select, Sheet, TextArea, TeamsDone, useColour, useConfirm, useFound, useHeld } from './ui'
+import { Avatar, Chip, dayName, Do, DoneFold, Empty, Group, Heading, Icon, Input, PeoplePicker, Level, More, Select, Sheet, TextArea, TeamsDone, useColour, useConfirm, useFound, useHeld } from './ui'
 
 /** The place of the exams, inside the tasks. */
 export const EXAMS = 'exams'
@@ -21,7 +21,7 @@ export const inside = (filter: string) => filter === EXAMS || filter === MEMOS
 export const closed = (t: SeenTask) => (t.each?.got ? t.each.n >= t.each.of : t.done)
 const order = (a: SeenTask, b: SeenTask) => (a.due ?? '9').localeCompare(b.due ?? '9') || a.at - b.at
 
-export function Tasks({ filter, setFilter, focus, onBack }: { filter: string; setFilter: (filter: string) => void; focus: string | null; onBack: () => void }) {
+export function Tasks({ filter, setFilter, focus }: { filter: string; setFilter: (filter: string) => void; focus: string | null }) {
   const { v, manager, tryAct } = useTeam()
   const { fresh } = useNews()
   const [form, setForm] = useState<{ task: SeenTask | null; key: number } | null>(null)
@@ -40,10 +40,7 @@ export function Tasks({ filter, setFilter, focus, onBack }: { filter: string; se
   const plus = (face: string, onClick: () => void) => <GlassButton size="lg" material="tinted" className="bg-green text-on" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={onClick}>{face}</GlassButton>
   if (inside(filter)) return (
     <div className="flex flex-col gap-5">
-      <div>
-        <Back to="בית" onClick={onBack} />
-        <Heading title={onExams ? 'מבחנים והסמכות' : 'לא לשכוח'} detail={<Swap>{onExams ? examWords(all) : memoWords(kept)}</Swap>}>{onExams && may && plus('הוספה', newExam)}</Heading>
-      </div>
+      <Heading title={onExams ? 'מבחנים והסמכות' : 'לא לשכוח'} detail={<Swap>{onExams ? examWords(all) : memoWords(kept)}</Swap>}>{onExams && may && plus('הוספה', newExam)}</Heading>
       {onExams ? <Exams key={focus} focus={focus} empty={<Empty bare title="עוד אין כאן כלום" body={may ? 'מוסיפים מבחן או הסמכה מעשית פעם אחת, ורואים מי עבר, מי צריך מועד ב׳ או ג׳ ומי טרם ביצע.' : 'כשיהיה מבחן או תהיה הסמכה, מה שלך יופיע כאן.'} />} /> : <Memos focus={focus} />}
       {exams > 0 && <ExamForm key={`exam${exams}`} open={open === 'exam'} onClose={() => setOpen(null)} />}
     </div>

@@ -45,7 +45,7 @@ const NEED = /(?:^|[\s,])(?:להביא|לבוא|להגיע|במידה|למי|מ�
 const clock = (s: string) => { const [h, m] = /[:.]/.test(s) ? s.split(/[:.]/) : s.length > 2 ? [s.slice(0, -2), s.slice(-2)] : [s, '00']; return `${h!.padStart(2, '0')}:${m}` }
 const tidy = (s: string) => s.replace(/^[\s\-:,.|]+|[\s\-:,|]+$/g, '').replace(/ {2,}/g, ' ')
 /** A line as it was written, without what only the chat put there. */
-const plain = (s: string) => s.replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/\u00a0/g, ' ')
+export const plain = (s: string) => s.replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/\u00a0/g, ' ')
   .replace(/^\[[\d./]+,? \d{1,2}:\d{2}(?::\d{2})?\] ?[^:]{1,60}: ?/, '').replace(/\s*<(?:ההודעה נערכה|This message was edited)>\s*$/, '')
   .replace(/(^|[\s(])([*_~]{1,2})(\S|\S.*?\S)\2(?=$|[\s).,:;!?-])/g, '$1$3').trim()
 

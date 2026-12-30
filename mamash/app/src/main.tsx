@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { GlassButton, GlassTabs, setGlassTempo } from '@/components/liquid-glass'
 import { followGlass } from '@/components/liquid-glass/glass-layer'
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
-import { addDays, ALREADY, clock, inApp, isPoll, MEDICAL, NAATS, naatName, showPhone, teamTitles, titlesOf, type NaatKey, type Title } from '../../shared/core.ts'
+import { addDays, ALREADY, clock, inApp, isManager, isPoll, MEDICAL, NAATS, naatName, showPhone, teamTitles, titlesOf, type NaatKey, type Title } from '../../shared/core.ts'
 import { DEMO, demo, join, joinInfo, pair, Refused, server, setup, type Backend } from './api'
 import { BoardPage, keptBoard } from './board'
 import { EmblemPicker } from './emblem'
@@ -21,6 +21,7 @@ import { examsOf } from './exams'
 import { MEMOS } from './memos'
 import { InGlass, Swap } from './motion'
 import { opened } from './opening'
+import { ROAD, RoadPage } from './road'
 import { useSearch, type Layer } from './search'
 import { EXAMS, inside, Tasks } from './tasks'
 import { forget, messageOf, TeamProvider, TOKEN, useClock, useTeam } from './team'
@@ -66,20 +67,21 @@ function Rays() {
 
 const TABS = [['home', 'בית', Home01Icon], ['schedule', 'לוז', Calendar03Icon], ['tasks', 'משימות', CheckListIcon], ['naats', 'נע״תים', StarAward01Icon]] as const
 type Tab = (typeof TABS)[number][0]
-/** What has no tab: the updates are behind the bell, the team and the settings are in the home screen's list. */
-const ASIDE = { updates: 'עדכונים', team: 'הצוות', settings: 'הגדרות' } as const
+/** What has no tab: the updates are behind the bell, the rest is in the home screen. */
+const ASIDE = { updates: 'עדכונים', team: 'הצוות', settings: 'הגדרות', road: 'הדרך לסמל' } as const
 type Aside = keyof typeof ASIDE
 /** `from`: the tab that one of those was opened over, and the way back leads to. */
 type Place = { tab: Tab | Aside; from?: Tab; naat: NaatKey | null; day: string; filter: string; focus: string | null; n: number; top?: number }
 const aside = (p: Pick<Place, 'tab'>): p is { tab: Aside } => p.tab in ASIDE
 const tabName = (tab: Tab) => TABS.find(([value]) => value === tab)![1]
 
-/** Notifications name a place: `post-<id>`, `tasks`, `exams`, `give-<id>` (the message for the group), `memos`, `medic`, `team`, `naat-pt`, `schedule-2026-01-31`. */
+/** Notifications name a place: `post-<id>`, `tasks`, `exams`, `give-<id>` (the message for the group), `memos`, `medic`, `team`, `road`, `naat-pt`, `schedule-2026-01-31`. */
 function placeOf(go: string | null, today: string): Partial<Place> {
   if (!go) return {}
   if (go === EXAMS) return { tab: 'tasks', naat: null, filter: EXAMS }
   if (go.startsWith('give-')) return { tab: 'tasks', naat: null, filter: EXAMS, focus: go }
   if (go === MEMOS) return { tab: 'tasks', naat: null, filter: MEMOS }
+  if (go === ROAD) return { tab: 'road', naat: null }
   if (go === 'medic') return { tab: 'tasks', naat: null, filter: MEDICAL }
   if (go.startsWith('post-')) return { tab: 'updates', naat: null, focus: go.slice(5) }
   if (go === 'tasks' || go === 'team') return { tab: go, naat: null, ...(go === 'tasks' && { filter: 'all' }) }
@@ -164,6 +166,7 @@ function App({ onLeave }: { onLeave: () => void }) {
     { value: 'places', label: 'נע״תים ועוד', items: [
       { value: 'medic', label: 'מסדר חובש', description: 'הרשמה', keywords: ['רפואה', 'חובש', 'מרפאה', 'רופא'] },
       ...[...teamTitles(v), ...wideFor(v)].map((n) => ({ value: `naat-${n.key}`, label: naatName(v, n.key), description: v.members.find((m) => m.id === v.naats[n.key])?.name ?? holderElsewhere(v, n.key) ?? 'עוד לא חולק', keywords: [n.name, 'נעת', n.name.replace(/״/g, ''), ...v.spaces[n.key].trackers.flatMap((t) => [t.title, ...t.metrics.map((m) => m.name)])] })),
+      ...(v.road || isManager(v, v.me) ? [{ value: ROAD, label: 'הדרך לסמל', description: 'כמה נשאר, מה הסמכנו ומתי יוצאים', keywords: ['דרגה', 'פסים', 'מד התקדמות', 'ימים', 'סוף הקורס', 'שבועות', 'יוצאים', 'סוגרים', 'סופש', 'סוף שבוע', 'בית', ...(v.road?.weeks ?? []).flatMap((w) => [w.name ?? '', w.got ?? ''])].filter(Boolean) }] : []),
       { value: 'settings', label: 'הגדרות', description: 'התראות, פרטים אישיים', keywords: ['התראות', 'פוש'] },
     ] },
   ], [v, updates, today])
@@ -208,6 +211,7 @@ function App({ onLeave }: { onLeave: () => void }) {
         {place.tab === 'updates' && <Updates focus={place.focus} back={back} />}
         {place.tab === 'tasks' && <Tasks filter={place.filter} setFilter={(filter) => go({ filter, ...(inside(filter) && { tab: 'tasks' }) })} focus={place.focus} onBack={leaveDeep} />}
         {place.tab === 'team' && <People focus={place.focus} back={back} />}
+        {place.tab === 'road' && <RoadPage back={back} />}
         {place.tab === 'naats' && (naat ? <NaatSpace naat={naat} onBack={leaveDeep} /> : <Naats onOpen={(naat) => go({ naat })} />)}
         {place.tab === 'settings' && <Settings onLeave={onLeave} back={back} />}
       </main>

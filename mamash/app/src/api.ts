@@ -212,6 +212,11 @@ function play(): Backend {
   go('task.tick', { id: go('task.add', { title: 'לעדכן את רשימת הטלפונים', area: 'general', who: [me], due: addDays(today, -1) }), done: true })
   const form = go('task.add', { title: 'להגיש טופס הצהרת בריאות', area: 'medical', who: [], due: addDays(today, 1), each: true })
   for (const id of [p[0], p[1], p[3], p[4], p[6]]) go('task.tick', { id: form, done: true }, id)
+  // The way to the end of the course, up to here.
+  go('road.set', { courseStart: s.team.courseStart, weeks: s.team.weeks, list: ['שבוע פתיחה', 'שבוע הדרכה', 'שבוע שטח', 'שבוע קשר', 'שבוע מסע'].map((name) => ({ name })) })
+  ;[false, true, false, true, false, true, true, false, true, false, true, false, true, true].forEach((home, i) => go('road.week', {
+    week: i + 1, name: s.road!.weeks[i]?.name, home, ...([{ sure: true, got: 'סדר יום, כשירות ומבחן פתיחה' }, { sure: true, got: 'העברת שיעור מלאה, כל הצוות' }, { got: 'אוהלים ותנועה בלילה. מסלול שדה נדחה בגלל הגשם' }][i]),
+  }))
   // What the ממ״ש keeps for themselves.
   go('memo.add', { text: 'להזכיר לכולם להביא כובע וקרם הגנה לשטח' }, me, 200)
   go('memo.tick', { id: go('memo.add', { text: 'לבדוק מול הרכז מי חסר מחר' }, me, 300), done: true }, me, 30)

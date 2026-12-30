@@ -88,10 +88,15 @@ export type Report = { holds: Record<NaatKey, string>; posts: Record<Id, [n: num
 /** How far a team is with an update or a task of the whole course. */
 export type Standing = { team: string; n: number; of: number }
 
+/** A week of the course. `home`: whether its weekend is at home or on the base. `sure`: the team was certified in it, and `got` says what was done. */
+export type RoadWeek = { name?: string; home?: boolean; sure?: true; got?: string }
+/** The way to the rank at the end of the course. `told`: how many of its stripes everyone has heard of. `at`: since when its dates stand; what was full by then is not news. */
+export type Road = { weeks: RoadWeek[]; at: number; told: number }
+
 export type State = {
   v: 1
-  /** `emblem`: the picture the team put up, by the name it is kept under. Without one the app draws its emblem. */
-  team: { name: string; courseStart: string; weeks: number; emblem?: string }
+  /** `emblem`: the picture the team put up, by the name it is kept under. Without one the app draws its emblem. `end`: the last day, where it is not the usual one (`lastDay`). */
+  team: { name: string; courseStart: string; weeks: number; end?: string; emblem?: string }
   members: Member[]
   mamash: { id: Id; since: number }
   history: { id: Id; from: number; to: number }[]
@@ -114,6 +119,8 @@ export type State = {
   wide: WideTitle[]
   /** How much this team knows of the course, by its number there (`here`), how far each team is, and what was reported from here or to someone here. */
   course: { rev: number; here: string; reports: Record<string, Report>; dispatches: Dispatch[] }
+  /** Only once the ממ״ש has set it: a date nobody has checked is not counted down to. */
+  road?: Road
 }
 
 /**
@@ -262,6 +269,25 @@ export function momentOf(date: string, time: string) {
 export function weekOf(team: State['team'], date: string) {
   return Math.min(team.weeks, Math.max(1, Math.floor(daysBetween(team.courseStart, date) / 7) + 1))
 }
+
+// ---------- The way to the rank ----------
+
+type Dates = Pick<State['team'], 'courseStart' | 'weeks' | 'end'>
+/** The stripes of a סמל. Each is a third of the course. */
+export const STRIPES = 3
+/** When everyone hears that another stripe is full: at noon, when phones are out. */
+const STRIPE_AT = '12:30'
+/** The first day of a week, from 1. */
+export const weekDay = (t: Dates, n: number) => addDays(t.courseStart, (n - 1) * 7)
+/** Unless it was said otherwise, the Thursday of the last week. */
+export const lastDay = (t: Dates) => { const last = weekDay(t, t.weeks); return t.end ?? addDays(last, (11 - new Date(`${last}T12:00:00Z`).getUTCDay()) % 7) }
+/** How far the course is on this day: `part` of 1, and the days that are `left`. `week` is 0 before it and one more than there are after it. */
+export function roadOf(t: Dates, day: string) {
+  const all = Math.max(1, daysBetween(t.courseStart, lastDay(t))), gone = daysBetween(t.courseStart, day)
+  return { all, gone, left: all - gone, part: Math.min(1, Math.max(0, gone / all)), week: gone < 0 ? 0 : gone > all ? t.weeks + 1 : Math.min(t.weeks, Math.floor(gone / 7) + 1) }
+}
+/** The day on which a stripe is full, from 1. */
+export const stripeDay = (t: Dates, n: number) => addDays(t.courseStart, Math.ceil((roadOf(t, t.courseStart).all * n) / STRIPES))
 
 // ---------- Reading the schedule ----------
 
@@ -457,14 +483,21 @@ export const remindAt = (at: number, until: number) => until - Math.min(LEAD_MS,
 /** When an update does the next thing by itself. */
 const stepAt = (p: Post) => (p.until === undefined || p.step === 2 ? Infinity : p.step ? p.until : remindAt(p.edited ?? p.at, p.until))
 const ringAt = (m: Memo) => (m.remind === undefined || m.rang || m.done ? Infinity : m.remind)
-export const nextStep = (s: State) => Math.min(Infinity, ...lists(s).flat().map(stepAt), ...s.memos.map(ringAt))
+/** The stripes that are still to be told of, each with its moment. */
+const stripesAhead = (s: State) => (s.road ? Array.from({ length: STRIPES }, (_, i) => ({ n: i + 1, at: momentOf(stripeDay(s.team, i + 1), STRIPE_AT) })).filter((x) => x.n > s.road!.told && x.at > s.road!.at) : [])
+export const nextStep = (s: State) => Math.min(Infinity, ...lists(s).flat().map(stepAt), ...s.memos.map(ringAt), ...stripesAhead(s).map((x) => x.at))
+const STRIPE_NEWS = [
+  ['הגעת לשליש קורס', 'השלמת פס אחד מתוך שלושה. עכשיו רק לעשות את זה שוב. פעמיים.'],
+  ['הגעת לשני שליש קורס', 'שני פסים מתוך שלושה. עוד קצת. ״קצת״ ביחידות צבאיות, כן?'],
+  ['שלושה פסים. סמל!', 'המד מלא והקורס נגמר. אפשר להפסיק לספור ימים ולהתחיל לספור שעות שינה.'],
+] as const
 /** How it went, for its writer. No names: it shows on a locked phone. */
 function outcome(s: State, p: Post): Push {
   const left = p.from ? standing(s, p.id).reduce((sum, x) => sum + x.of - x.n, 0) : missing(s, p).length, said = p.ask === 'report'
   const all = said ? 'כל הצוותים דיווחו' : p.ask !== 'read' ? 'כולם ענו' : p.did ? 'כולם ביצעו' : 'כולם קראו'
   return { to: s.members.some((m) => m.id === p.by) ? [p.by] : managers(s), kind: 'always', title: left === 0 ? all : left === 1 ? (said ? 'חסר דיווח מצוות אחד' : 'חסרה תשובה אחת') : said ? `חסרים דיווחים מ־${left} צוותים` : `חסרות ${left} תשובות`, body: brief(p.text), go: `post-${p.id}`, tag: `end-${p.id}` }
 }
-/** Reminds whoever has not answered, tells the writer when the hour has come, and reminds a ממ״ש of what they asked to be. Null when it is not time for anything. */
+/** Reminds whoever has not answered, tells the writer when the hour has come, reminds a ממ״ש of what they asked to be, and tells everyone of another stripe. Null when it is not time for anything. */
 export function runSteps(before: State, now: number): { state: State; push: Push[] } | null {
   if (nextStep(before) > now) return null
   const s = structuredClone(before), push: Push[] = []
@@ -480,6 +513,12 @@ export function runSteps(before: State, now: number): { state: State; push: Push
     if (ringAt(m) > now) continue
     m.rang = true
     push.push({ to: [m.by], kind: 'always', title: 'לא לשכוח', body: brief(m.text), go: 'memos', tag: `memo-${m.id}` })
+  }
+  const full = stripesAhead(s).filter((x) => x.at <= now).at(-1)
+  if (full) {
+    const [title, body] = STRIPE_NEWS[full.n - 1]!
+    s.road!.told = full.n
+    push.push({ to: s.members.filter(inApp).map((m) => m.id), kind: 'always', title, body, go: 'road', tag: 'road' })
   }
   return { state: s, push }
 }
@@ -749,6 +788,19 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
     const list = to.filter((id) => id !== me)
     if (list.length) out.push.push({ to: list, kind: 'tasks', title: 'משימה חדשה', body: t.title + dueText(t), go: 'tasks', tag: `task-${t.id}` })
   }
+
+  /** The first day, the number of weeks and the last day. (An app that does not know of a last day leaves it as far into the last week as it was.) */
+  const setDates = () => {
+    const was = lastDay(s.team), old = s.team, next: Dates = { courseStart: date(a.courseStart), weeks: weeks(a.weeks) }, last = weekDay(next, next.weeks)
+    const end = a.end ? date(a.end) : a.end === undefined && old.end ? addDays(last, daysBetween(weekDay(old, old.weeks), was)) : lastDay(next)
+    const words = (day: string) => `${Number(day.slice(8))}.${Number(day.slice(5, 7))}`
+    if (end < last || end > addDays(last, 6)) no(`היום האחרון צריך להיות בשבוע האחרון, בין ${words(last)} ל־${words(addDays(last, 6))}`)
+    if (s.road && (next.courseStart !== old.courseStart || end !== was)) s.road.at = ctx.now
+    Object.assign(s.team, next)
+    if (end === lastDay(next)) delete s.team.end; else s.team.end = end
+  }
+  /** A week of the way there, from 1. */
+  const roadWeek = (n: number) => { const list = s.road!.weeks; while (list.length < n) list.push({}); return list[n - 1]! }
 
   switch (a.type) {
     // ----- schedule -----
@@ -1262,8 +1314,30 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
     }
     case 'team.update': {
       manager()
-      s.team.courseStart = date(a.courseStart); s.team.weeks = weeks(a.weeks)
+      setDates()
       if (a.name !== undefined) s.team.name = teamName(a.name)
+      break
+    }
+    case 'road.set': {
+      // The dates, and of the weeks only what is given: what was written of them before stays.
+      manager()
+      setDates()
+      s.road ??= { weeks: [], at: ctx.now, told: 0 }
+      ;(Array.isArray(a.list) ? (a.list as (RoadWeek | null)[]).slice(0, s.team.weeks) : []).forEach((x, i) => {
+        const name = text(x?.name, 40), home = x?.home
+        if (name) roadWeek(i + 1).name = name
+        if (typeof home === 'boolean') roadWeek(i + 1).home = home
+      })
+      break
+    }
+    case 'road.week': {
+      manager()
+      const n = Number(a.week)
+      if (!s.road) no('קודם מגדירים את תאריכי הקורס')
+      if (!Number.isInteger(n) || n < 1 || n > s.team.weeks) no('השבוע לא תקין')
+      const name = text(a.name, 40), got = text(a.got, 300)
+      roadWeek(n)
+      s.road!.weeks[n - 1] = { ...(name && { name }), ...(typeof a.home === 'boolean' && { home: a.home }), ...(a.sure === true && { sure: true as const }), ...(got && { got }) }
       break
     }
 

@@ -6,6 +6,7 @@ import { EmblemPicker } from './emblem'
 import { Swap } from './motion'
 import { EditPerson } from './people'
 import { can, current, iPhone, standalone, turnOff, turnOn } from './push'
+import { CourseDates, useDates } from './road'
 import { Fold } from './settle'
 import { messageOf, useClock, useTeam } from './team'
 import { Avatar, Back, dayMonth, Do, Heading, Input, Logo, Sheet, Titles, Toggle, useConfirm, type BackTo } from './ui'
@@ -14,7 +15,7 @@ import { FIRST } from './which'
 const Card = ({ title, children }: { title: string; children: ReactNode }) => <section className="panel p-5"><h3 className="text-[19px] font-bold">{title}</h3>{children}</section>
 
 export function Settings({ onLeave, back }: { onLeave: () => void; back: BackTo }) {
-  const { v, api, manager, person, act } = useTeam()
+  const { v, api, manager, person } = useTeam()
   const { date: today } = useClock()
   const me = person(v.me)!
   const [edit, setEdit] = useState<'me' | 'team' | 'course' | null>(null)
@@ -52,7 +53,7 @@ export function Settings({ onLeave, back }: { onLeave: () => void; back: BackTo 
       {manager && (
         <Card title="הקורס">
           <p className="mt-1 text-[16px]">התחיל ב־{dayMonth(v.team.courseStart)}. עכשיו שבוע {weekOf(v.team, today)} מתוך {v.team.weeks}.</p>
-          <button type="button" onClick={() => setEdit('course')} className="press mt-3 min-h-11 rounded-full bg-tint px-4 font-semibold text-leaf">שינוי תאריכים</button>
+          <button type="button" onClick={() => { setEdits((n) => n + 1); setEdit('course') }} className="press mt-3 min-h-11 rounded-full bg-tint px-4 font-semibold text-leaf">שינוי תאריכים</button>
         </Card>
       )}
       <button type="button" className="press min-h-11 self-center rounded-full px-4 text-[16px] font-medium text-alarm"
@@ -61,9 +62,7 @@ export function Settings({ onLeave, back }: { onLeave: () => void; back: BackTo 
       </button>
       <EditPerson person={me} open={edit === 'me'} onClose={() => setEdit(null)} />
       {edits > 0 && <EditTeam key={edits} open={edit === 'team'} onClose={() => setEdit(null)} />}
-      <Sheet open={edit === 'course'} onClose={() => setEdit(null)} title="תאריכי הקורס" description="לפי התאריכים האלה נספרים השבועות בטבלאות המעקב." save={(f) => act('team.update', { courseStart: f.get('courseStart'), weeks: Number(f.get('weeks')) })}>
-        <CourseFields start={v.team.courseStart} weeks={v.team.weeks} />
-      </Sheet>
+      {edits > 0 && <EditCourse key={`course-${edits}`} open={edit === 'course'} onClose={() => setEdit(null)} />}
     </div>
   )
 }
@@ -79,6 +78,14 @@ function EditTeam({ open, onClose }: { open: boolean; onClose: () => void }) {
     }}>
       <Input label="שם הצוות" name="name" defaultValue={name} required maxLength={24} />
       <EmblemPicker value={image} onChange={setImage} />
+    </Sheet>
+  )
+}
+function EditCourse({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { v, act } = useTeam(), dates = useDates(v.team)
+  return (
+    <Sheet open={open} onClose={onClose} title="תאריכי הקורס" description={`לפי התאריכים האלה נספרים השבועות בטבלאות המעקב${v.road ? ' ומתמלא המד לסמל' : ''}.`} save={() => act('team.update', dates.sent)}>
+      <CourseDates dates={dates} />
     </Sheet>
   )
 }

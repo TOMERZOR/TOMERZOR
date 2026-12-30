@@ -1,5 +1,5 @@
 // The first screen: what is on now, what waits for this person to do, and the way to everything that has no tab of its own.
-import { Add01Icon, ArrowLeft01Icon, Certificate01Icon, NoteIcon, Settings02Icon, StethoscopeIcon, UserGroupIcon } from '@hugeicons/core-free-icons'
+import { Add01Icon, ArrowLeft01Icon, Certificate01Icon, Medal01Icon, NoteIcon, Settings02Icon, StethoscopeIcon, UserGroupIcon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 import { useState } from 'react'
 import { GlassButton } from '@/components/liquid-glass'
@@ -8,6 +8,7 @@ import { examsOf, examWords, giveTo, leftWords, mayExam } from './exams'
 import { dueMemos, mayMemo, memoWords, MEMOS, openMemos } from './memos'
 import { Swap, Tick } from './motion'
 import { useNews } from './news'
+import { RoadCard } from './road'
 import { Now } from './schedule'
 import { Fold, Rows } from './settle'
 import { closed, EXAMS } from './tasks'
@@ -16,7 +17,7 @@ import { Arrow, dayName, firstLine, Heading, Icon, longDay } from './ui'
 import { Compose, First } from './updates'
 
 /** Where a press here leads. */
-export type Way = { tab: 'schedule' | 'updates' | 'tasks' | 'team' | 'settings'; filter?: string; focus?: string | null; day?: string }
+export type Way = { tab: 'schedule' | 'updates' | 'tasks' | 'team' | 'settings' | 'road'; filter?: string; focus?: string | null; day?: string }
 /** One thing to do. `hot`: it should not wait. `verb`: what the press does, said on the first of them. */
 type Todo = { id: string; title: string; detail: string; verb: string; hot?: boolean; to: Way }
 const DAY = 864e5, FEW = 4
@@ -144,12 +145,15 @@ export function Home({ go }: { go: (to: Way) => void }) {
           </div>
         </section>
 
+        {v.road && <RoadCard onOpen={() => go({ tab: 'road' })} />}
+
         <nav aria-label="עוד מקומות">
           <ul className="panel overflow-hidden">
             {place(UserGroupIcon, 'הצוות', people === 1 ? 'אדם אחד' : `${people} אנשים`, { tab: 'team' })}
             {(exams.length > 0 || mayExam(v)) && place(Certificate01Icon, 'מבחנים והסמכות', grades.length ? 'תוצאה חדשה' : leftWords(v, today) ?? examWords(exams), { tab: 'tasks', filter: EXAMS }, grades.length ? 'font-semibold text-news' : '')}
             {place(StethoscopeIcon, 'מסדר חובש', v.medic[today]?.mine ? 'נרשמת להיום' : 'הרשמה', { tab: 'tasks', filter: MEDICAL })}
             {mayMemo(v) && place(NoteIcon, 'לא לשכוח', due ? 'הגיע הזמן' : kept ? memoWords(kept) : 'רשימה רק שלך', { tab: 'tasks', filter: MEMOS }, due ? 'font-semibold text-alarm' : '')}
+            {manager && !v.road && place(Medal01Icon, 'הדרך לסמל', 'הגדרה', { tab: 'road' })}
             {place(Settings02Icon, 'הגדרות', 'התראות ופרטים', { tab: 'settings' })}
           </ul>
         </nav>

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test, type TestContext } from 'node:test'
 import worker, { Course, Team } from '../worker.ts'
-import type { Push, View } from '../../shared/core.ts'
+import { addDays, clock, type Push, type View } from '../../shared/core.ts'
 
 const MIN = 60_000
 /** Noon in Israel, in winter. */
@@ -328,4 +328,20 @@ test('a team that cannot be reached for a moment gets it a minute later', async 
   assert.equal(await holder(), undefined)
   await courses.get('course')!.alarm(); await settled()
   assert.equal(await holder(), 'אבי')
+})
+
+test('every stripe of the way is told by the alarm: once, to everyone, also after a sleep', async (t) => {
+  const s = await start(t), at = () => clock(s.alarmAt()), { date } = clock(NOON)
+  await s.call('/act', { type: 'road.set', courseStart: date, weeks: 3, end: addDays(date, 18) }, s.lead)
+  const heard: string[] = []
+  for (const day of [6, 12, 18]) {
+    await s.sleep()
+    assert.deepEqual(at(), { date: addDays(date, day), minutes: 750 })
+    const [push, ...more] = await s.ring()
+    assert.equal(more.length, 0)
+    assert.deepEqual([push!.to.length, push!.go], [2, 'road'])
+    heard.push(push!.title)
+  }
+  assert.equal(new Set(heard).size, 3)
+  assert.equal(s.alarmAt(), Infinity)
 })

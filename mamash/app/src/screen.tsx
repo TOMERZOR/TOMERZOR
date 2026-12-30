@@ -5,7 +5,7 @@ import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { GlassButton } from '@/components/liquid-glass'
 import { followGlass } from '@/components/liquid-glass/glass-layer'
-import { above, calm, drop, EASE, GROW, hide, pressed, px, SHRINK, SPRING, still } from './motion'
+import { above, calm, drop, EASE, GROW, hide, pressed, px, SHRINK, SPRING, still, unheard } from './motion'
 import { iPhone } from './push'
 import { Icon } from './ui'
 
@@ -32,51 +32,33 @@ type Timing = { duration: number; easing: string }
 const seen = (x: Element) => { const at = x.getBoundingClientRect(); return x.isConnected && at.width > 0 && at.bottom > 0 && at.top < innerHeight && at.right > 0 && at.left < innerWidth }
 /**
  * What was pressed becomes the arrow that leads back, and the arrow becomes it again: both are drawn along the whole
- * way from the one's place to the other's, the first going out of focus as the second comes into it.
- * `as`: how one of them is to look, if not as it does now. `tab`: the one of the two that stands on the tab under the
- * screen. `end` cuts it short.
+ * way from the one's place to the other's, the first going out of focus as the second comes into it. `end` cuts it short.
+ * `ride`: the second goes the way itself, and no picture of it: it is new, and its glass is only now being drawn (a
+ * picture would have none, and the glass would be seen to come at the end). It stands on something that begins this
+ * far to the side and comes to its place in the same time.
  */
-function turn(from: HTMLElement, to: HTMLElement, timing: Timing, { as, tab }: { as?: { from?: HTMLElement; to?: HTMLElement }; tab: HTMLElement }) {
-  const a = from.getBoundingClientRect(), b = to.getBoundingClientRect()
-  const one = still(as?.from ?? from), two = still(as?.to ?? to), layer = above(one, two)
+function turn(from: HTMLElement, to: HTMLElement, timing: Timing, ride?: number) {
+  const a = from.getBoundingClientRect(), b = to.getBoundingClientRect(), live = ride !== undefined
+  const one = look(from), two = live ? to : look(to), layer = above(...(live ? [one] : [one, two]))
   // (`inset`: one that is placed by its other side on its own screen is placed from the left here.)
   const put = (x: HTMLElement, at: DOMRect) => Object.assign(x.style, { position: 'absolute', inset: 'auto', left: px(at.left), top: px(at.top), width: px(at.width), height: px(at.height), margin: '0', transformOrigin: '0 0', visibility: 'visible' })
   put(one, a)
-  put(two, b)
-  const at = (place: DOMRect, own: DOMRect) => `translate(${place.left - own.left}px, ${place.top - own.top}px) scale(${place.width / own.width}, ${place.height / own.height})`
+  if (!live) put(two, b)
+  const at = (place: DOMRect, own: DOMRect, aside = 0) => `translate(${place.left - own.left - aside}px, ${place.top - own.top}px) scale(${place.width / own.width}, ${place.height / own.height})`
   // Along the way as a thing that is thrown goes; the one face clears into the other evenly, so that it is seen to.
   const along = { ...timing, fill: 'both' } as const, evenly = { duration: timing.duration, fill: 'both' } as const
   const moves = [
-    two.animate({ transform: [at(a, b), 'none'] }, along),
+    two.animate({ transform: [at(a, b, ride), 'none'], transformOrigin: ['0 0', '0 0'] }, along),
     one.animate({ transform: ['none', at(b, a)] }, along),
     one.animate([{ opacity: 1, filter: 'blur(0px)' }, { opacity: 0, filter: 'blur(4px)', offset: 0.55 }, { opacity: 0, filter: 'blur(4px)' }], evenly),
     two.animate([{ opacity: 0, filter: 'blur(4px)' }, { opacity: 0, filter: 'blur(4px)', offset: 0.15 }, { opacity: 1, filter: 'blur(0px)', offset: 0.7 }, { opacity: 1, filter: 'blur(0px)' }], evenly),
   ]
-  const hidden = [hide(from), hide(to)]
-  // (The one on the tab is out of the window too while it is not seen: where glass of the screen goes by it, the two would melt.)
-  const away = tab.animate({ translate: ['0 -200vh', '0 -200vh'] }, { duration: 1e9, fill: 'both' })
+  // (Neither is seen where it stands meanwhile, nor a picture that stands in for its glass: see `tend`.)
+  const hidden = [from, ...(live ? [] : [to]), ...stillsIn(from), ...stillsIn(to)].map(hide)
   let over = false
-  const clear = () => { if (over) return; over = true; hidden.forEach((h) => h.cancel()); drop(layer) }
-  /** Cut short, the pictures go at once. */
-  const end = () => { away.cancel(); clear() }
-  // At its end the one on the tab is back in the window, and its glass is drawn again within a frame or two: its
-  // picture stays over it for those. (Else it is seen without its glass for a frame.)
-  moves[0]!.onfinish = () => { away.cancel(); frames(4, clear) }
+  const end = () => { if (over) return; over = true; hidden.forEach((h) => h.cancel()); if (live) { moves[0]!.cancel(); moves[3]!.cancel() } drop(layer) }
+  moves[0]!.onfinish = end
   return { end, moves }
-}
-const frames = (n: number, then: () => void) => { requestAnimationFrame(() => (n > 1 ? frames(n - 1, then) : then())) }
-const pictures = (x: HTMLElement) => [...x.querySelectorAll('canvas')]
-/** As it is now, in the look that its glass had `then` (under a screen, glass shows that screen). */
-function asNow(el: HTMLElement, then: HTMLElement) {
-  const now = still(el), old = pictures(then)
-  pictures(now).forEach((to, i) => {
-    const from = old[i]
-    if (!from?.width) return
-    to.width = from.width
-    to.height = from.height
-    to.getContext('2d')?.drawImage(from, 0, 0)
-  })
-  return now
 }
 /** A screen that has just been made costs the phone a frame or two. What moves waits for those, and then moves evenly. */
 function afterFirstFrame(moves: Animation[]) {
@@ -88,8 +70,98 @@ function afterFirstFrame(moves: Animation[]) {
 
 /**
  * The glass of two buttons that stand near each other melts into one body, whatever lies between them (the kit's rule):
- * a button of a screen would melt into one of the tab under it that happens to stand in the same place. So what a
- * screen at rest covers is taken out of the window (`data-under`, styles.css), and is back before that screen moves.
+ * a button of a screen melts into one of the tab under it that happens to stand in the same place, at rest and as the
+ * screen goes by. So whatever has a screen over it has none of its glass buttons in the window meanwhile: each stands
+ * far out of it, and a picture of it stands in its place.
+ */
+const BUTTON = ':is(button, a, [data-slot=button])[data-glass-host]'
+/** `off`: how far out of its place it stands (px), held there by `away`. `due`: on its way back (see `thaw`). */
+type Kept = { root: HTMLElement; picture: HTMLElement; off: number; away: Animation | null; veil: Animation | null; due: number }
+const kept = new Map<HTMLElement, Kept>()
+const buttons = (within: HTMLElement) => [...(within.matches(BUTTON) ? [within] : []), ...within.querySelectorAll<HTMLElement>(BUTTON)].filter((x) => !x.closest('.stills'))
+const pictures = (x: HTMLElement) => [...x.querySelectorAll('canvas')]
+/** The pictures that stand in for glass in it. */
+const stillsIn = (el: HTMLElement) => buttons(el).flatMap((host) => kept.get(host)?.picture ?? [])
+/** A copy of it to look at, in which glass that a picture stands in for looks as in that picture: its own is not drawn out of the window. */
+function look(el: HTMLElement) {
+  const copy = still(el), copies = buttons(copy)
+  buttons(el).forEach((host, i) => {
+    const old = kept.get(host), to = copies[i]
+    if (!old || !to) return
+    const was = pictures(old.picture)
+    pictures(to).forEach((canvas, n) => {
+      const from = was[n]
+      if (!from?.width) return
+      canvas.width = from.width
+      canvas.height = from.height
+      canvas.getContext('2d')?.drawImage(from, 0, 0)
+    })
+  })
+  return copy
+}
+/** Pictures stand on what scrolls with the thing itself; that of a screen's arrow, which does not scroll, on that screen. */
+function stillsOn(host: HTMLElement, root: HTMLElement) {
+  const on = (host.closest('.page')?.firstElementChild as HTMLElement | null) ?? root
+  let layer = on.querySelector<HTMLElement>(':scope > .stills')
+  if (!layer) on.append((layer = unheard('stills')))
+  return layer
+}
+/** The picture goes where the thing itself would stand. */
+function place(host: HTMLElement, { picture, off }: Kept) {
+  const at = host.getBoundingClientRect(), on = picture.parentElement!.getBoundingClientRect(), wide = host.offsetWidth, high = host.offsetHeight
+  Object.assign(picture.style, { left: px(at.left + at.width / 2 - wide / 2 - on.left), top: px(at.top - off + at.height / 2 - high / 2 - on.top), width: px(wide), height: px(high) })
+}
+function freeze(root: HTMLElement) {
+  for (const host of buttons(root)) {
+    let k = kept.get(host)
+    if (k ? !k.due : !seen(host)) continue
+    if (k) {
+      // (One on its way back keeps the picture it has: its own glass may not be drawn again yet.)
+      clearTimeout(k.due)
+      k.veil?.cancel()
+      Object.assign(k, { root, off: 0, veil: null, due: 0 })
+    } else {
+      const picture = still(host)
+      picture.style.translate = 'none'
+      stillsOn(host, root).append(picture)
+      kept.set(host, (k = { root, picture, off: 0, away: null, veil: null, due: 0 }))
+    }
+    place(host, k)
+    k.off = -(innerHeight * 2 + 400)
+    k.away = host.animate({ translate: [`0 ${k.off}px`, `0 ${k.off}px`] }, { duration: 1e9, fill: 'both' })
+  }
+}
+function letGo(host: HTMLElement) {
+  const k = kept.get(host)
+  if (!k) return
+  clearTimeout(k.due)
+  k.away?.cancel()
+  k.veil?.cancel()
+  k.picture.remove()
+  for (const picture of pictures(k.picture)) picture.width = 0
+  kept.delete(host)
+}
+function thaw(root: HTMLElement) {
+  for (const [host, k] of kept) {
+    if (k.root !== root || k.due) continue
+    k.away?.cancel()
+    k.off = 0
+    // Its glass is drawn again a few frames after it is back in the window: its picture stays in its place for those.
+    k.veil = hide(host)
+    k.due = window.setTimeout(() => letGo(host), 140)
+  }
+}
+/** When a screen comes, goes, or is about to move: who has a screen over it now, and where its things stand. `gone`: one that is being taken away. */
+function tend(gone?: Element) {
+  for (const [host, k] of kept) if (!host.isConnected || !k.picture.isConnected) letGo(host)
+  const bodies = [...document.querySelectorAll('.screen')].filter((x) => x !== gone).map((x) => x.querySelector<HTMLElement>(':scope > .screen-body'))
+  const all = [document.querySelector<HTMLElement>('.shell > .page'), ...bodies].filter((x) => !!x) as HTMLElement[]
+  all.forEach((root, i) => (i < all.length - 1 ? freeze(root) : thaw(root)))
+  for (const [host, k] of kept) if (!k.due) place(host, k)
+}
+/**
+ * At rest a screen covers all that is under it, and that is taken out of the window whole (`data-under`, styles.css):
+ * nothing of it is drawn for no one to see. It is back before that screen moves.
  */
 function cover() {
   let under = false
@@ -135,8 +207,8 @@ export function Screens({ list, lost, onBack }: { list: Shown[]; lost: (id: stri
 
 function Screen({ back, open, first, covered, onBack, onGone, children }: { back: string; open: boolean; first: boolean; covered: boolean; onBack: () => void; onGone: () => void; children: ReactNode }) {
   const whole = useRef<HTMLElement>(null), body = useRef<HTMLDivElement>(null), veil = useRef<HTMLDivElement>(null), arrow = useRef<HTMLSpanElement>(null), page = useRef<HTMLDivElement>(null), edge = useRef<HTMLDivElement>(null)
-  /** What was pressed for it: the arrow came out of that, and goes back into it. `face`: as it looked then (see `asNow`). */
-  const from = useRef<{ el: HTMLElement; face: HTMLElement } | null>(null)
+  /** What was pressed for it: the arrow came out of that, and goes back into it. */
+  const from = useRef<HTMLElement | null>(null)
   const flight = useRef<(() => void) | null>(null)
   /** `out`: on its way out. `moved`: out of sight. `held`: a finger has it. */
   const at = useRef({ open, out: false, moved: false, covered, held: false })
@@ -146,7 +218,7 @@ function Screen({ back, open, first, covered, onBack, onGone, children }: { back
   calls.current = { onBack, onGone }
 
   /** At rest it covers all that is under it (see `cover`). `stir`: before it moves. */
-  const stir = () => { whole.current?.removeAttribute('data-rest'); cover() }
+  const stir = () => { whole.current?.removeAttribute('data-rest'); cover(); tend() }
   const rest = () => { const now = at.current; if (!now.open || now.out || now.held) return; whole.current?.setAttribute('data-rest', ''); cover() }
   const gone = () => { if (!at.current.out) return; at.current.moved = true; if (!at.current.open) calls.current.onGone() }
   /** `to`: the side it leaves by. From where it stands now: a finger may have drawn it part of the way. */
@@ -168,11 +240,7 @@ function Screen({ back, open, first, covered, onBack, onGone, children }: { back
     // (What is left of the way takes that much of the time, and a finger that threw it is not kept waiting.)
     const timing = { duration: Math.max(180, SHRINK * Math.abs(to * wide - x) / wide), easing: finger ? EASE : SPRING }
     const source = from.current
-    if (source && seen(source.el) && seen(arrow.current!)) {
-      const look = asNow(source.el, source.face)
-      flight.current = turn(arrow.current!, source.el, timing, { as: { to: look }, tab: source.el }).end
-      for (const picture of pictures(look)) picture.width = 0
-    }
+    if (source && seen(source) && seen(arrow.current!)) flight.current = turn(arrow.current!, source, timing).end
     el.getAnimations().forEach((a) => a.cancel())
     shade.getAnimations().forEach((a) => a.cancel())
     shade.animate({ opacity: [1 - Math.abs(x) / wide, 0] }, { ...timing, fill: 'forwards' })
@@ -198,12 +266,13 @@ function Screen({ back, open, first, covered, onBack, onGone, children }: { back
   // It comes in from the side that the arrow points away from. (One that was open when the app came up is simply there.)
   useLayoutEffect(() => {
     const el = body.current!
+    tend()
     if (first) return rest()
     if (calm()) { const clear = el.animate({ opacity: [0, 1] }, { duration: 160, easing: 'ease-out' }); clear.onfinish = rest; return () => clear.cancel() }
     const timing = { duration: GROW, easing: SPRING }
     const press = pressed(), source = press?.querySelector<HTMLElement>('[data-morph]') ?? press?.closest<HTMLElement>('[data-morph]')
-    const morph = source && seen(source) ? turn(source, arrow.current!, timing, { tab: source }) : null
-    if (morph) { from.current = { el: source!, face: still(source!) }; flight.current = morph.end }
+    const morph = source && seen(source) ? turn(source, arrow.current!, timing, -el.offsetWidth) : null
+    if (morph) { from.current = source!; flight.current = morph.end }
     followGlass(el)
     const moves = [el.animate({ transform: ['translateX(-100%)', 'translateX(0)'] }, timing), veil.current!.animate({ opacity: [0, 1] }, timing)]
     moves[0]!.onfinish = rest
@@ -218,8 +287,8 @@ function Screen({ back, open, first, covered, onBack, onGone, children }: { back
     else if (!at.current.out) leave()
     else if (at.current.moved) calls.current.onGone()
   }, [open])
-  // (Once it is gone, what it covered is not covered by it, and the picture it kept is let go.)
-  useEffect(() => () => { cover(); for (const picture of from.current ? pictures(from.current.face) : []) picture.width = 0 }, [])
+  // (Once it is gone, what it covered is not covered by it.)
+  useEffect(() => { const me = whole.current!; return () => { cover(); tend(me) } }, [])
 
   // What scrolls up under the arrow clears away into the top of the screen: the further it has gone, the more.
   useEffect(() => {

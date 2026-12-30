@@ -201,11 +201,19 @@ img.emblem { filter: drop-shadow(0 0 0.6px rgb(0 0 0 / 0.55)); }
 .screen { position: absolute; z-index: 35; inset: 0; overflow: clip; }
 /* What a screen at rest covers stands out of the window meanwhile: glass there would melt into the glass over it (screen.tsx, `cover`). */
 .shell[data-under] > .page, .shell[data-under] > nav, .screen[data-under] { translate: 0 -200vh; }
+/* Pictures that stand in for the glass buttons of what has a screen over it (screen.tsx, `tend`). */
+.stills { pointer-events: none; position: absolute; inset: 0; }
+.stills > * { position: absolute; inset: auto; margin: 0; }
+.screen-body > .stills { z-index: 5; }
 .screen-veil { position: absolute; inset: 0; background: rgb(0 0 0 / 0.24); }
 .screen-body { isolation: isolate; position: absolute; inset: 0; background: var(--bg); box-shadow: 0 0 44px rgb(0 0 0 / 0.14); }
 /* The way back stays at the top while the screen goes by under it, and the screen's name stands beside it. */
 .screen-back { position: absolute; z-index: 5; top: calc(var(--top) + 12px); inset-inline-start: max(16px, 50% - 320px); display: flex; }
 /* What has scrolled up under it clears away there: the top of the screen as it looks behind, over what goes by. (How much of it shows: screen.tsx.) */
+/* Its glass takes a frame or two to be drawn. Until then it is not seen, rather than seen plain and then turning to glass
+   (and where there is no glass at all, it is there plain after a moment). */
+.screen-back [data-glass-host]:not([data-glass-ready]) { animation: late 0.5s step-end both; }
+@keyframes late { from { opacity: 0; } }
 .screen-edge { pointer-events: none; position: absolute; z-index: 4; inset: 0 0 auto; height: calc(var(--top) + 88px); background-color: var(--bg); mask-image: linear-gradient(#000 calc(var(--top) + 30px), transparent); opacity: 0; }
 /* Up and down the phone scrolls it; sideways the finger is the screen's own (it is drawn aside: screen.tsx). */
 .screen .page { touch-action: pan-y; }

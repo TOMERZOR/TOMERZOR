@@ -34,7 +34,7 @@ export function still(el: HTMLElement) {
 /** Takes copies off the page and lets go of their pictures at once. (An older iPhone keeps them until it has no room for more, and then draws nothing.) */
 export const drop = (layer: Element) => { layer.remove(); for (const picture of layer.querySelectorAll('canvas')) picture.width = 0 }
 /** Something to look at that no finger and no screen reader meets, and that no glass pictures. */
-function unheard(name: string, ...inside: Element[]) {
+export function unheard(name: string, ...inside: Element[]) {
   const layer = div(name, ...inside)
   layer.inert = true
   layer.ariaHidden = 'true'

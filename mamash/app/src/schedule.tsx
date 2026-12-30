@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { GlassButton } from '@/components/liquid-glass'
 import { GlassMenu, GlassMenuContent, GlassMenuItem, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { addDays, dayEvents, endOf, minutesOf, noEnd, nowAndNext, optionsOf, overAt, timeOf, type Event, type Id } from '../../shared/core.ts'
+import { addDays, dayEvents, endOf, minutesOf, noEnd, nowAndNext, optionsOf, overAt, sunday, timeOf, weekEnd, type Event, type Id } from '../../shared/core.ts'
 import { dayFor, meets, readDay, settle, type Draft } from '../../shared/read-day.ts'
 import { unsaved } from './fresh'
 import { calm, Swap, useTurned } from './motion'
@@ -205,7 +205,6 @@ export function Now({ current: { now, next, left, until }, minutes, today, hint 
   )
 }
 
-const sunday = (date: string) => addDays(date, -new Date(`${date}T12:00:00Z`).getUTCDay())
 const weeksTo = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 6048e5)
 /**
  * Every week is a page, one beside the other, and a finger pulls from one to the next. At the first and the last the
@@ -217,7 +216,7 @@ function Days({ day, today, setDay }: { day: string; today: string; setDay: (day
   const shown = useRef<string[]>([]) // (what the arrows have brought in stays, so the way back from it is a way too)
   const { full, first, last } = useMemo(() => {
     const full = new Set(v.events.map((e) => e.date)), near = (d: string) => Math.abs(weeksTo(d, today)) <= 26
-    const weeks = [today, v.team.courseStart, addDays(v.team.courseStart, v.team.weeks * 7 - 1), ...full].filter(near).concat(day, shown.current).map(sunday).sort()
+    const weeks = [today, v.team.courseStart, weekEnd(v.team, v.team.weeks), ...full].filter(near).concat(day, shown.current).map(sunday).sort()
     shown.current = [weeks[0]!, weeks[weeks.length - 1]!]
     return { full, first: weeks[0]!, last: weeks[weeks.length - 1]! }
   }, [v.events, v.team, today, day])

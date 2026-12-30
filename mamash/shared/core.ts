@@ -265,9 +265,11 @@ export function momentOf(date: string, time: string) {
   for (let i = 0; i < 2; i++) { const c = clock(ms); ms += wanted - Date.parse(`${c.date}T${timeOf(c.minutes)}:00Z`) }
   return ms
 }
-/** The course week a date falls in, from 1; kept inside the course. */
-export function weekOf(team: State['team'], date: string) {
-  return Math.min(team.weeks, Math.max(1, Math.floor(daysBetween(team.courseStart, date) / 7) + 1))
+/** The Sunday of its week. */
+export const sunday = (date: string) => addDays(date, -new Date(`${date}T12:00:00Z`).getUTCDay())
+/** The course week a date falls in, from 1; kept inside the course. A week goes from Sunday to Saturday, also when the course began in the middle of one. */
+export function weekOf(team: Pick<State['team'], 'courseStart' | 'weeks'>, date: string) {
+  return Math.min(team.weeks, Math.max(1, Math.floor(daysBetween(sunday(team.courseStart), date) / 7) + 1))
 }
 
 // ---------- The way to the rank ----------
@@ -277,14 +279,15 @@ type Dates = Pick<State['team'], 'courseStart' | 'weeks' | 'end'>
 export const STRIPES = 3
 /** When everyone hears that another stripe is full: at noon, when phones are out. */
 const STRIPE_AT = '12:30'
-/** The first day of a week, from 1. */
-export const weekDay = (t: Dates, n: number) => addDays(t.courseStart, (n - 1) * 7)
+/** The first day of a week, from 1, and the last. */
+export const weekDay = (t: Dates, n: number) => { const day = addDays(sunday(t.courseStart), (n - 1) * 7); return day < t.courseStart ? t.courseStart : day }
+export const weekEnd = (t: Dates, n: number) => addDays(sunday(t.courseStart), n * 7 - 1)
 /** Unless it was said otherwise, the Thursday of the last week. */
-export const lastDay = (t: Dates) => { const last = weekDay(t, t.weeks); return t.end ?? addDays(last, (11 - new Date(`${last}T12:00:00Z`).getUTCDay()) % 7) }
+export const lastDay = (t: Dates) => { const last = weekEnd(t, t.weeks), day = addDays(last, -2); return t.end ?? (day < t.courseStart ? last : day) }
 /** How far the course is on this day: `part` of 1, and the days that are `left`. `week` is 0 before it and one more than there are after it. */
 export function roadOf(t: Dates, day: string) {
   const all = Math.max(1, daysBetween(t.courseStart, lastDay(t))), gone = daysBetween(t.courseStart, day)
-  return { all, gone, left: all - gone, part: Math.min(1, Math.max(0, gone / all)), week: gone < 0 ? 0 : gone > all ? t.weeks + 1 : Math.min(t.weeks, Math.floor(gone / 7) + 1) }
+  return { all, gone, left: all - gone, part: Math.min(1, Math.max(0, gone / all)), week: gone < 0 ? 0 : gone > all ? t.weeks + 1 : weekOf(t, day) }
 }
 /** The day on which a stripe is full, from 1. */
 export const stripeDay = (t: Dates, n: number) => addDays(t.courseStart, Math.ceil((roadOf(t, t.courseStart).all * n) / STRIPES))
@@ -792,9 +795,9 @@ export function act(before: State, me: Id, a: Action, ctx: Ctx): Result {
   /** The first day, the number of weeks and the last day. (An app that does not know of a last day leaves it as far into the last week as it was.) */
   const setDates = () => {
     const was = lastDay(s.team), old = s.team, next: Dates = { courseStart: date(a.courseStart), weeks: weeks(a.weeks) }, last = weekDay(next, next.weeks)
-    const end = a.end ? date(a.end) : a.end === undefined && old.end ? addDays(last, daysBetween(weekDay(old, old.weeks), was)) : lastDay(next)
+    const end = a.end ? date(a.end) : a.end === undefined && old.end ? addDays(weekEnd(next, next.weeks), daysBetween(weekEnd(old, old.weeks), was)) : lastDay(next)
     const words = (day: string) => `${Number(day.slice(8))}.${Number(day.slice(5, 7))}`
-    if (end < last || end > addDays(last, 6)) no(`היום האחרון צריך להיות בשבוע האחרון, בין ${words(last)} ל־${words(addDays(last, 6))}`)
+    if (end < last || end > weekEnd(next, next.weeks)) no(`היום האחרון צריך להיות בשבוע האחרון, בין ${words(last)} ל־${words(weekEnd(next, next.weeks))}`)
     if (s.road && (next.courseStart !== old.courseStart || end !== was)) s.road.at = ctx.now
     Object.assign(s.team, next)
     if (end === lastDay(next)) delete s.team.end; else s.team.end = end

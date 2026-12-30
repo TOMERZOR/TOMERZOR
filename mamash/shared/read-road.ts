@@ -1,7 +1,7 @@
 // Reads the weeks of the course out of a message: what each is called, and whether its weekend is at home or on the base.
 // The two may stand on one line ("שבוע 3: שטח, יוצאים") or in two lists, the names in their order and the weekends by
 // number. Whoever pastes it sees what was found before it is saved.
-import { addDays, daysBetween } from './core.ts'
+import { addDays, daysBetween, sunday } from './core.ts'
 import { plain } from './read-day.ts'
 
 export type RoadText = {
@@ -11,6 +11,8 @@ export type RoadText = {
   said?: true
   start?: string
   end?: string
+  /** The week it calls the present one, when it does not say when they began: `start` is then the Sunday that makes it so. */
+  now?: number
 }
 const ORDER = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שביעי', 'שמיני', 'תשיעי', 'עשירי']
 const TEENS = ['אח(?:ד|ת)', 'ש(?:נים|ניים|תים|תיים)', 'שלושה?', 'ארבעה?', 'חמי?שה?', 'שי?שה?', 'שבעה?', 'שמונה', 'תשעה?']
@@ -71,6 +73,7 @@ export function readRoad(text: string, today: string): RoadText | null {
     Object.assign(list[at++]!, said)
   }
   if (!list.length && !count && !start && !end) return null
-  if (now && !start) start = addDays(today, -new Date(`${today}T12:00:00Z`).getUTCDay() - 7 * (now - 1))
-  return { list, ...(count > 0 && count <= 52 ? { count: Math.max(count, list.length), said: true as const } : numbered > 0 && { count: Math.max(numbered, list.length) }), ...(start && { start }), ...(end && { end }) }
+  const guess = now > 0 && !start
+  if (guess) start = addDays(sunday(today), -7 * (now - 1))
+  return { list, ...(count > 0 && count <= 52 ? { count: Math.max(count, list.length), said: true as const } : numbered > 0 && { count: Math.max(numbered, list.length) }), ...(start && { start }), ...(end && { end }), ...(guess && { now }) }
 }

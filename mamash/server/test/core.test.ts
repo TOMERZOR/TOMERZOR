@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { dayFor, meets, readDay, settle } from '../../shared/read-day.ts'
 import { act, ALREADY, boardOf, GUEST, inApp, toldOf, isLeft, howIs, changes, clock, create, dayWas, freeNaats, hasPassing, isTime, KNOWLEDGE, mamashAt, momentOf, join, NAATS, naatName, nextAt, nextStep, needing, nowAndNext, NO_TURN, outcomeOf, overOf, phone, runSteps, schedulePush, showPhone, showSeconds, teamTitles, toSeconds, underOf, untold, upgrade, view, waiting, weekOf, addDays, type Action, type Event, type State } from '../../shared/core.ts'
-import { lastDay, roadOf, stripeDay } from '../../shared/core.ts'
+import { lastDay, roadOf, stripeDay, weekDay, weekEnd } from '../../shared/core.ts'
 import { readRoad } from '../../shared/read-road.ts'
 import { candidates, forTeam, hear, newCourse, reportOf, runErrand, take, upgradeCourse, type Course } from '../../shared/course.ts'
 import { examText, isOver } from '../../app/src/exam-text.ts'
@@ -1556,6 +1556,19 @@ test('how far the course is, and when each stripe is full', () => {
   for (const n of [1, 2, 3]) assert.ok(roadOf(DATES, stripeDay(DATES, n)).part >= n / 3 - 1e-9)
 })
 
+test('a week goes from Sunday to Saturday, whatever day the course began on', () => {
+  const t = { courseStart: '2026-12-07', weeks: 10 } // a Monday
+  assert.deepEqual([1, 2, 10].map((n) => [weekDay(t, n), weekEnd(t, n)]), [['2026-12-07', '2026-12-12'], ['2026-12-13', '2026-12-19'], ['2027-02-07', '2027-02-13']])
+  assert.deepEqual(['2026-12-06', '2026-12-07', '2026-12-12', '2026-12-13', '2027-02-11', '2027-02-12'].map((d) => roadOf(t, d).week), [0, 1, 1, 2, 10, 11])
+  assert.deepEqual(['2026-12-12', '2026-12-13', '2027-05-01'].map((d) => weekOf(t, d)), [1, 2, 10])
+  assert.equal(lastDay(t), lastDay(DATES))
+  // A course that began on a Friday and lasts one week has no Thursday.
+  assert.equal(lastDay({ courseStart: '2026-12-11', weeks: 1 }), '2026-12-12')
+  const { s, a } = team(), r = run(s, a, 'road.set', { ...t, end: '2027-02-09' }).state
+  assert.equal(lastDay(run(r, a, 'team.update', { courseStart: '2026-12-13', weeks: 10 }).state.team), '2027-02-16')
+  fails(() => run(s, a, 'road.set', { ...t, end: '2027-02-14' }), 400)
+})
+
 test('the way is set by whoever runs the team, and what was written stays', () => {
   const { s, admin, a, b } = team()
   assert.equal(nextStep(s), Infinity)
@@ -1634,14 +1647,14 @@ test('a pasted plan is understood', () => {
 שבוע רביעי סוגרים
 שבוע חמישי יוצאים
 את השמות של השבועות עוד מעט תוסיף`, day), {
-    list: [{ home: false, name: 'שבוע פתיחה' }, { home: true, name: 'שבוע שטח בסיסי' }, { home: true, name: 'שבוע שטח מתקדם' }, { home: false }, { home: true }], count: 6, said: true, start: '2026-12-06',
+    list: [{ home: false, name: 'שבוע פתיחה' }, { home: true, name: 'שבוע שטח בסיסי' }, { home: true, name: 'שבוע שטח מתקדם' }, { home: false }, { home: true }], count: 6, said: true, start: '2026-12-06', now: 3,
   })
   // All on one line, by numbers, with dates.
   assert.deepEqual(readRoad('*לוז הקורס* 📅\nהתחלה: 6.12\nשבוע 1: פתיחה - סוגרים\nשבוע 2 - קשר (יוצאים)\nשבוע 3, 20-26.12: מסע, לא יוצאים\nסיום 11.2.27', day), {
     list: [{ name: 'פתיחה', home: false }, { name: 'קשר', home: true }, { name: 'מסע', home: false }], count: 3, start: '2026-12-06', end: '2027-02-11',
   })
   assert.deepEqual(readRoad('1. פתיחה: סוגרים\n2. קשר: יוצאים הביתה\n3) מסע', day)!.list, [{ name: 'פתיחה', home: false }, { name: 'קשר', home: true }, { name: 'מסע' }])
-  assert.deepEqual(readRoad('שבוע שטח - סגרנו\nשבוע קשר, עכשיו, יוצאים', day), { list: [{ name: 'שבוע שטח', home: false }, { name: 'שבוע קשר', home: true }], start: '2026-12-13' })
+  assert.deepEqual(readRoad('שבוע שטח - סגרנו\nשבוע קשר, עכשיו, יוצאים', day), { list: [{ name: 'שבוע שטח', home: false }, { name: 'שבוע קשר', home: true }], start: '2026-12-13', now: 2 })
   assert.deepEqual(readRoad('השבוע הראשון: קשר\nשבוע אחד עשר סוגרים\nשבוע ב׳ מסע', day)!.list, [{ name: 'קשר' }, { name: 'מסע' }, ...Array.from({ length: 8 }, () => ({})), { home: false }])
   assert.equal(readRoad('שבוע טוב לכולם\nמחר קמים ב־05:30', day), null)
   assert.equal(readRoad('', day), null)

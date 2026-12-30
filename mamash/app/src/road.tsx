@@ -2,7 +2,7 @@
 // weeks, each with what was done in it and whether its weekend is at home. The ממ״ש writes them; everyone sees them.
 import { ArrowLeft01Icon, Certificate01Icon, Home01Icon, Moon02Icon } from '@hugeicons/core-free-icons'
 import { useId, useState } from 'react'
-import { addDays, daysBetween, lastDay, roadOf, STRIPES, stripeDay, weekDay, type RoadWeek, type State } from '../../shared/core.ts'
+import { addDays, daysBetween, lastDay, roadOf, STRIPES, stripeDay, weekDay, weekEnd, weekOf, type RoadWeek, type State } from '../../shared/core.ts'
 import { readRoad } from '../../shared/read-road.ts'
 import { Swap, Tick } from './motion'
 import { leftIn, quip, short, weekend } from './road-words'
@@ -84,7 +84,7 @@ export function RoadPage({ back }: { back: BackTo }) {
       {sheets}
     </div>
   )
-  const sure = road.weeks.slice(0, team.weeks).filter((w) => w.sure).length
+  const weeks = road.weeks.slice(0, team.weeks), sure = weeks.filter((w) => w.sure).length, bare = !weeks.some((w) => w.name || w.home !== undefined)
   return (
     <div className="flex flex-col gap-5">
       <div>
@@ -116,6 +116,13 @@ export function RoadPage({ back }: { back: BackTo }) {
             <p className="min-w-0 flex-1"><span className="text-[17px] font-semibold">{out?.now}</span>{out?.next && <span className="text-[15px] text-soft">. {out.next}</span>}</p>
           </div>
         </Fold>
+        {/* (Set with its dates alone, it has nothing to say of the weeks yet.) */}
+        <Fold open={manager && bare}>
+          <button type="button" onClick={() => edit(0)} className="press flex min-h-14 w-full items-center gap-3 border-t border-line px-5 py-3 text-start">
+            <span className="min-w-0 flex-1"><span className="block text-[17px] font-semibold text-leaf">להוסיף שמות ומתי יוצאים</span><span className="block text-[15px] text-soft">מדביקים את כל הרשימה פעם אחת</span></span>
+            <Icon icon={ArrowLeft01Icon} size={20} className="text-soft" />
+          </button>
+        </Fold>
       </section>
 
       <section aria-label="השבועות">
@@ -131,7 +138,7 @@ export function RoadPage({ back }: { back: BackTo }) {
 }
 
 /** From its first day to its last. (The last week ends with the course.) */
-const spanOf = (t: State['team'], n: number) => `${short(weekDay(t, n))}–${short(n === t.weeks ? lastDay(t) : addDays(weekDay(t, n), 6))}`
+const spanOf = (t: State['team'], n: number) => `${short(weekDay(t, n))}–${short(n === t.weeks ? lastDay(t) : weekEnd(t, n))}`
 function WeekRow({ n, now, team, w, onEdit }: { n: number; now: number; team: State['team']; w: RoadWeek; onEdit?: () => void }) {
   const over = n < now, here = n === now
   const inside = (
@@ -181,8 +188,8 @@ export function useDates(team: State['team']) {
       const dates = { courseStart: to.start, weeks: Number(to.weeks) }
       if (next.end === undefined && (dates.courseStart !== good.courseStart || dates.weeks !== good.weeks)) {
         // As far into the last week as it was. (The usual day stays the usual one, and one that was not in the last week was a slip.)
-        const into = isDay(d.end) && d.end !== lastDay({ courseStart: good.courseStart, weeks: good.weeks }) ? daysBetween(weekDay(good, good.weeks), d.end) : -1
-        to.end = into >= 0 && into < 7 ? addDays(weekDay(dates, dates.weeks), into) : lastDay(dates)
+        const before = isDay(d.end) && d.end !== lastDay({ courseStart: good.courseStart, weeks: good.weeks }) ? daysBetween(d.end, weekEnd(good, good.weeks)) : -1
+        to.end = before >= 0 && before < 7 ? addDays(weekEnd(dates, dates.weeks), -before) : lastDay(dates)
       }
       setGood({ courseStart: dates.courseStart, weeks: dates.weeks })
     }
@@ -215,11 +222,13 @@ function PlanSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
     if (!f) return
     // (Part of a list does not make the course shorter, once it has been set.)
     const count = f.count === undefined ? Math.max(weeks, f.list.length) : f.said || !v.road ? f.count : Math.max(weeks, f.count)
-    dates.set({ weeks: String(count), ...(f.start && { start: f.start }), ...(f.end && { end: f.end }) })
+    // (When it only says which week it is now, and by the first day it is that one already, the day stays.)
+    const known = f.now !== undefined && isDay(dates.start) && dates.start <= today && weekOf({ courseStart: dates.start, weeks: count }, today) === f.now
+    dates.set({ weeks: String(count), ...(f.start && !known && { start: f.start }), ...(f.end && { end: f.end }) })
   }
   const names = found?.list.filter((w) => w.name).length ?? 0, ends = found?.list.filter((w) => w.home !== undefined).length ?? 0
   return (
-    <Sheet open={open} onClose={onClose} title={v.road ? 'עריכת הקורס' : 'הגדרת הקורס'} save={() => act('road.set', { ...dates.sent, list: found?.list ?? [] })}>
+    <Sheet open={open} onClose={onClose} title={v.road ? 'עריכת הקורס' : 'הגדרת הקורס'} save={async () => { if (words.trim() && !found) throw new Error('אפשר לתקן את הטקסט, או למחוק אותו ולשמור רק תאריכים.'); return act('road.set', { ...dates.sent, list: found?.list ?? [] }) }}>
       <div>
         <TextArea label="הדבקה של רשימת השבועות" value={words} onChange={(e) => paste(e.target.value)} maxLength={4000} placeholder={'שבוע ראשון: פתיחה, סוגרים\nשבוע שני: שטח, יוצאים'} tall />
         <Fold open={!!words.trim()}>

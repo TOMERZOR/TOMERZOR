@@ -332,7 +332,7 @@ test('a team that cannot be reached for a moment gets it a minute later', async 
 
 test('every stripe of the way is told by the alarm: once, to everyone, also after a sleep', async (t) => {
   const s = await start(t), at = () => clock(s.alarmAt()), { date } = clock(NOON)
-  await s.call('/act', { type: 'road.set', courseStart: date, weeks: 3, end: addDays(date, 18) }, s.lead)
+  await s.call('/act', { type: 'road.set', courseStart: date, weeks: 4, end: addDays(date, 18) }, s.lead)
   const heard: string[] = []
   for (const day of [6, 12, 18]) {
     await s.sleep()

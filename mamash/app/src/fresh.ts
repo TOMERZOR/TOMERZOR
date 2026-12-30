@@ -5,6 +5,7 @@ import { mine as own } from './which'
 
 const PLACE = own('place')
 const QUIET = 10_000 // this long without a touch
+const BACK = 45_000, SOON = 1_200 // just after coming back to it, a short pause is enough
 
 /** What someone has begun to write and would lose. While there is any, the app waits. */
 export const unsaved = new Set<string>()
@@ -12,9 +13,9 @@ export const unsaved = new Set<string>()
 /** A pane or a menu is open, a field is being written in, or the app is only just opening. */
 export const busy = () => !!document.querySelector('#opening, .sheet, [data-leaving], [data-glass-popup][data-open]') || !!document.activeElement?.matches('input, textarea, select')
 
-let touched = Date.now()
+let touched = Date.now(), returned = Date.now()
 const quiet = () => {
-  if (Date.now() - touched < QUIET || unsaved.size || busy()) return false
+  if (Date.now() - touched < (Date.now() - returned < BACK ? SOON : QUIET) || unsaved.size || busy()) return false
   return ![...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input:not([type=checkbox], [type=radio]), textarea')].some((el) => el.value !== el.defaultValue)
 }
 
@@ -44,12 +45,12 @@ export function keepFresh() {
   })
   void sw.register('./sw.js').then((r) => {
     const look = () => { if (!document.hidden && navigator.onLine) void r.update().catch(() => {}) }
-    document.addEventListener('visibilitychange', () => { look(); if (!document.hidden) now() })
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) returned = Date.now(); look(); if (!document.hidden) now() })
     window.addEventListener('online', look)
     setInterval(look, 10 * 60_000)
   }).catch(() => {})
   for (const type of ['pointerdown', 'keydown', 'scroll'] as const) window.addEventListener(type, () => { touched = Date.now() }, { passive: true, capture: true })
-  setInterval(now, 3000)
+  setInterval(now, 1000)
   // A part of the old version that is no longer on the site: only the new version can go on.
   window.addEventListener('vite:preloadError', () => { if (!unsaved.size) change() })
 }

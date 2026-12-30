@@ -5,10 +5,10 @@ import { useId, useState } from 'react'
 import { addDays, daysBetween, lastDay, roadOf, STRIPES, stripeDay, weekDay, weekEnd, weekOf, type RoadWeek, type State } from '../../shared/core.ts'
 import { readRoad } from '../../shared/read-road.ts'
 import { Swap, Tick } from './motion'
-import { leftIn, quip, short, weekend } from './road-words'
+import { daysLeft, leftIn, quip, short, weekend } from './road-words'
 import { Fold, Rows } from './settle'
 import { useClock, useTeam } from './team'
-import { Back, Chip, Group, Heading, Icon, Input, Sheet, TextArea, Toggle, type BackTo } from './ui'
+import { Back, Chip, Group, Heading, Icon, Input, Sheet, TextArea, Ticks, Toggle, type BackTo } from './ui'
 
 export const ROAD = 'road'
 
@@ -43,19 +43,34 @@ export function Stripes({ part, fine, className }: { part: number; fine?: boolea
   )
 }
 
+// ---------- What is left ----------
+
+/** The days that are left as a large number, or in words where there is nothing to count. */
+function Left({ big, under }: { big: string; under?: string }) {
+  const { v } = useTeam(), { date: today } = useClock(), days = daysLeft(v.team, today)
+  const more = under && <span className="block text-[15px] leading-snug text-soft"><Swap>{under}</Swap></span>
+  if (!days) return <span className="block"><span className="block text-[26px] leading-tight font-semibold tracking-tight"><Swap>{leftIn(v.team, today)}</Swap></span>{more}</span>
+  return <span className={`flex gap-2.5 ${under ? 'items-center' : 'items-baseline'}`}><span className={`figure ${big}`}><Swap>{String(days[0])}</Swap></span><span className="min-w-0"><span className="block text-[17px] leading-snug font-semibold">{days[1]}</span>{more}</span></span>
+}
+/** The whole course: a line for each of its days, or in a long one for every two or three. */
+function Days({ className }: { className?: string }) {
+  const { v } = useTeam(), { date: today } = useClock(), { all, gone } = roadOf(v.team, today), each = Math.ceil(all / 80)
+  return <Ticks count={Math.ceil(all / each)} at={Math.floor(gone / each)} label="כמה עבר מהקורס" className={`text-leaf ${className ?? ''}`} />
+}
+
 // ---------- On the home screen ----------
 
 export function RoadCard({ onOpen }: { onOpen: () => void }) {
   const { v } = useTeam(), { date: today } = useClock()
   const out = weekend(v, today)
   return (
-    <button type="button" onClick={onOpen} aria-label={`הדרך לסמל: ${leftIn(v.team, today)}`} className="panel press flex w-full items-center gap-4 px-4 py-3.5 text-start">
-      <Stripes part={roadOf(v.team, today).part} className="w-14" />
-      <span className="min-w-0 flex-1">
-        <span className="block text-[17px] leading-snug font-semibold"><Swap>{`${leftIn(v.team, today)}${out ? ` · ${out.now}` : ''}`}</Swap></span>
-        <span className="mt-0.5 block text-[14px] leading-snug text-soft"><Swap>{quip(v.team, today)}</Swap></span>
+    <button type="button" onClick={onOpen} aria-label={`הדרך לסמל: ${leftIn(v.team, today)}`} className="panel press w-full p-4 text-start">
+      <span className="flex items-center gap-4">
+        <span className="min-w-0 flex-1"><Left big="text-[56px]" under={out?.now} /></span>
+        <Stripes part={roadOf(v.team, today).part} className="w-16" />
       </span>
-      <Icon icon={ArrowLeft01Icon} size={18} className="text-soft" />
+      <Days className="mt-3.5" />
+      <span className="mt-2.5 block text-[14px] leading-snug text-soft"><Swap>{quip(v.team, today)}</Swap></span>
     </button>
   )
 }
@@ -106,9 +121,10 @@ export function RoadPage({ back }: { back: BackTo }) {
           </ol>
         </div>
         <div className="px-5 pt-4 pb-5">
-          <p className="text-[32px] leading-tight font-bold tracking-tight"><Swap>{leftIn(team, today)}</Swap></p>
-          <p className="mt-1 text-[17px] leading-snug">{quip(team, today)}</p>
-          <p className="mt-2 text-[14px] text-soft tabular-nums">{gone < 0 ? `היום הראשון: ${short(team.courseStart)}` : `${Math.floor(part * 100)}% מהקורס מאחורינו, ${Math.min(gone, all)} ימים מתוך ${all}`}</p>
+          <p><Left big="text-[84px]" /></p>
+          <p className="mt-2 text-[17px] leading-snug">{quip(team, today)}</p>
+          <Days className="mt-5" />
+          <p className="mt-2.5 text-[14px] text-soft tabular-nums">{gone < 0 ? `היום הראשון: ${short(team.courseStart)}` : `${Math.floor(part * 100)}% מהקורס מאחורינו, ${Math.min(gone, all)} ימים מתוך ${all}`}</p>
         </div>
         <Fold open={!!out}>
           <div className="flex min-h-14 items-center gap-3 border-t border-line px-5 py-3">

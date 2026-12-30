@@ -29,11 +29,16 @@ export function examWords(list: Shown[]) {
 }
 /** Those whose results this person writes. */
 const runBy = (v: View) => examsOf(v).filter((e) => e.marks && runsExam(v, v.me, e)).sort((a, b) => Number(!!a.skill) - Number(!!b.skill))
-/** For whoever follows: how many have something left. Null while there is nothing to say. */
-export function leftWords(v: View, today: string) {
+/** For whoever follows: how many have something left. (One is said in words.) */
+export const leftCount = (v: View, today: string) => { const n = leftOf(v, today); return n && n > 1 ? n : 0 }
+/** Null while there is nothing to say. */
+function leftOf(v: View, today: string) {
   const list = runBy(v)
-  if (!list.some((e) => Object.keys(e.marks!).length)) return null
-  const n = v.members.filter((p) => leftFor(list, p.id, today).length).length
+  return list.some((e) => Object.keys(e.marks!).length) ? v.members.filter((p) => leftFor(list, p.id, today).length).length : null
+}
+export function leftWords(v: View, today: string) {
+  const list = runBy(v), n = leftOf(v, today)
+  if (n === null) return null
   return n === 0 ? (v.members.some((p) => waitsOf(list, p.id).length) ? 'ממתינים לתוצאות' : 'הכול הושלם') : n === 1 ? 'לאחד נשאר להשלים' : `ל־${n} נשאר להשלים`
 }
 
@@ -156,7 +161,7 @@ function Mine({ e, runs }: { e: SeenExam; runs: boolean }) {
     <span className="flex shrink-0 flex-col items-center text-center">
       {/* (Beside how everybody did, a number alone could be taken for the average.) */}
       <span className={runs && typeof grade === 'number' && e.pass !== null ? 'mb-1 text-[12px] leading-none text-soft' : 'sr-only'}>{e.pass === null ? 'התוצאה שלך' : 'הציון שלך'}<span className="sr-only">: </span></span>
-      {typeof grade === 'number' && e.pass !== null && <span className="text-[24px] leading-none font-bold tabular-nums"><Swap>{String(grade)}</Swap></span>}
+      {typeof grade === 'number' && e.pass !== null && <span className="figure text-[34px]"><Swap>{String(grade)}</Swap></span>}
       <span className={`mt-1 flex items-center gap-1 text-[14px] font-semibold ${how === 'pass' ? 'text-leaf' : 'text-alarm'}`}>{how === 'pass' ? <><Tick size={16} />{`${e.skill ? 'ביצעת' : 'עברת'}${at === 'a' ? '' : ` ב${SITTING[at!]}`}`}</> : how === 'fail' ? 'לא עברת' : SITTING[how]}</span>
     </span>
   )

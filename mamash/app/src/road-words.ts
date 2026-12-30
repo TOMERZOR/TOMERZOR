@@ -42,6 +42,11 @@ export function quip(t: State['team'], day: string) {
 }
 
 const many = (n: number) => (n === 1 ? 'יום אחד' : n === 2 ? 'יומיים' : `${n} ימים`)
+/** The days to go, to be shown as a number, and what they are. Nothing when there are too few to count. */
+export function daysLeft(t: State['team'], day: string): [number, string] | null {
+  const { left, gone } = roadOf(t, day)
+  return gone < -2 ? [-gone, 'ימים להתחלה'] : gone >= 0 && left > 2 ? [left, 'ימים לסמל'] : null
+}
 /** How long there is to go, in a few words. */
 export function leftIn(t: State['team'], day: string) {
   const { left, gone } = roadOf(t, day)

@@ -1,6 +1,6 @@
 import { ArrowDown01Icon, ArrowRight01Icon, Award01Icon, BookOpen01Icon, Books02Icon, Compass01Icon, Dumbbell01Icon, LockIcon, Medal01Icon, PackageOpenIcon, Shield01Icon, Target02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
@@ -393,12 +393,24 @@ export function Confirms({ children }: { children: ReactNode }) {
 
 // ---------- Layout ----------
 
+/** How much of `count` is behind, as thin lines: `at` of them have gone by. */
+export function Ticks({ count, at, label, className = '' }: { count: number; at: number; label: string; className?: string }) {
+  const gone = Math.max(0, Math.min(count, at))
+  return (
+    <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((gone / count) * 100)} className={`ticks ${className}`}>
+      {Array.from({ length: count }, (_, i) => <i key={i} data-on={i === gone ? 'now' : i < gone ? '' : undefined} style={{ '--near': i / Math.max(1, gone) } as CSSProperties} />)}
+    </div>
+  )
+}
+/** A length of time as a large number, and what it counts. */
+export const clockOf = (minutes: number): [string, string] => (minutes < 60 ? [String(minutes), 'דק׳'] : [`${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`, 'שע׳'])
+
 export function Heading({ title, detail, children }: { title: string; detail?: ReactNode; children?: ReactNode }) {
   return (
     <div className="flex min-h-12 items-center justify-between gap-3">
       <div className="min-w-0">
-        <h2 className="text-[26px] leading-tight font-bold tracking-tight">{title}</h2>
-        {detail && <p className="mt-0.5 text-[15px] text-soft">{detail}</p>}
+        <h2 className="text-[28px] leading-[1.15] font-semibold tracking-tight">{title}</h2>
+        {detail && <p className="mt-1 text-[16px] leading-snug text-soft">{detail}</p>}
       </div>
       {children && <div className="flex shrink-0 items-center gap-2">{children}</div>}
     </div>

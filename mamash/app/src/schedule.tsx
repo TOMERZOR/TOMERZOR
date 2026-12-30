@@ -10,7 +10,7 @@ import { calm, Swap, useTurned } from './motion'
 import { useNews } from './news'
 import { Fold, Rows } from './settle'
 import { useClock, useTeam } from './team'
-import { Arrow, Body, Chip, dayLetter, dayName, Empty, firstLine, Group, Heading, Icon, Input, longDay, Mark, Sheet, span, TextArea, useConfirm, useFound } from './ui'
+import { Arrow, Body, Chip, clockOf, dayLetter, dayName, Empty, firstLine, Group, Heading, Icon, Input, longDay, Mark, Sheet, span, TextArea, Ticks, useConfirm, useFound } from './ui'
 
 /** Its hours in words, or the one hour of what has no end. */
 const hours = (e: Pick<Event, 'start' | 'end'>, to = ' עד ') => (noEnd(e) ? e.start : `${e.start}${to}${e.end}`)
@@ -131,7 +131,7 @@ export function Schedule({ day, setDay, focus, onUpdates }: { day: string; setDa
                   <span className={`block text-[17px] leading-snug font-semibold break-words ${past ? 'text-soft' : ''}`}><span data-same="title">{e.title}</span></span>
                   {e.place && <span className="mt-0.5 flex items-center gap-1 text-[14px] text-soft"><Icon icon={Location01Icon} size={14} />{e.place}</span>}
                   {e.note && <span className="mt-0.5 block text-[14px] break-words whitespace-pre-line text-soft">{e.note}</span>}
-                  {isNow && <span className="mt-1 block text-[14px] font-semibold text-leaf">עכשיו</span>}
+                  {isNow && <span className="mt-1 block text-[14px] font-semibold text-leaf"><Swap>{noEnd(e) ? 'עכשיו' : `עכשיו, נשארו ${span(current.left)}`}</Swap></span>}
                 </span>
               </button>
             </li>
@@ -172,33 +172,44 @@ export function Schedule({ day, setDay, focus, onUpdates }: { day: string; setDa
 }
 
 /** What is on now and what comes next, on the first screen. `hint`: a press on it leads to the whole day. */
+/** How many lines its meter has. */
+const LINES = 48
 export function Now({ current: { now, next, left, until }, minutes, today, hint }: { current: ReturnType<typeof nowAndNext>; minutes: number; today: string; hint?: boolean }) {
   const { v } = useTeam()
   const later = now || next ? undefined : [...v.events].filter((e) => e.date > today).sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start))[0] as Event | undefined
   const empty = !v.events.some((e) => e.date === today)
   const total = now ? endOf(now) - minutesOf(now.start) : 0
+  const count = now ? !noEnd(now) && clockOf(left) : next && clockOf(until)
   /** What to bring is wanted before it begins, so the next one shows it too. */
   const note = (e: Event | null | undefined, row: string, look: string) => e?.note && <p data-row={row} className={`line-clamp-2 text-[15px] break-words whitespace-pre-line ${look}`}>{e.note}</p>
   return (
-    <section aria-label="עכשיו בלוז" className="relative overflow-hidden rounded-[28px] brand p-5">
+    <section aria-label="עכשיו בלוז" className="relative overflow-hidden rounded-[28px] brand p-5 pt-4.5">
       <Mark />
       {hint && <Icon icon={ArrowLeft01Icon} size={20} className="absolute end-4 top-5 text-on-brand/70" />}
       <Rows as="div" aria-live="polite">
-        <p className="text-[15px] text-on-brand/80">{now ? 'עכשיו' : next ? 'עכשיו פנוי' : empty ? 'אין לוז להיום' : 'הלוז של היום הסתיים'}</p>
-        <p className="mt-0.5 text-[28px] leading-tight font-bold tracking-tight break-words">
-          <Swap id={now?.id ?? next?.id ?? 'none'}><span className="min-w-0">{now ? now.title : next ? `${next.title} בעוד ${span(until)}` : later ? `הבא: ${later.title}` : empty ? 'יום פנוי' : 'סיימתם להיום'}</span></Swap>
-        </p>
-        <p className="mt-1 text-[15px] text-on-brand/85">
-          {now ? <>{now.place && `${now.place} · `}{noEnd(now) ? `התחיל ב־${now.start}` : `עד ${now.end}, נשארו ${span(left)}`}</> : next ? <>{next.place && `${next.place} · `}{noEnd(next) ? `ב־${next.start}` : hours(next)}</> : later ? `${dayName(later.date, today)} ב־${later.start}` : 'עוד לא נכנס לוז לימים הבאים'}
-        </p>
-        {note(now ?? next, 'note', 'mt-1 text-on-brand/85')}
-        {now && !noEnd(now) && (
-          <div data-row="bar" className="mt-4 h-1.5 overflow-hidden rounded-full bg-on-brand/25" role="progressbar" aria-label="כמה עבר מהפעילות" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(((total - left) / total) * 100)}>
-            <div className="h-full rounded-full bg-on-brand transition-[translate] duration-700" style={{ translate: `${(left / total) * 100}%` }} />
+        <p data-row="when" className="text-[15px] text-on-brand/80">{now ? 'עכשיו' : next ? 'עכשיו פנוי · הבא בתור' : empty ? 'אין לוז להיום' : 'הלוז של היום הסתיים'}</p>
+        <div data-row="what" className="mt-1 flex items-end justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-[24px] leading-[1.2] font-semibold tracking-tight break-words">
+              <Swap id={now?.id ?? next?.id ?? 'none'}><span className="min-w-0">{now ? now.title : next ? next.title : later ? `הבא: ${later.title}` : empty ? 'יום פנוי' : 'סיימתם להיום'}</span></Swap>
+            </p>
+            <p className="mt-1 text-[15px] text-on-brand/90">
+              {now ? <>{now.place && `${now.place} · `}<span className="whitespace-nowrap">{noEnd(now) ? `התחיל ב־${now.start}` : `עד ${now.end}`}</span></> : next ? <>{next.place && `${next.place} · `}<span className="whitespace-nowrap">{noEnd(next) ? `ב־${next.start}` : hours(next)}</span></> : later ? `${dayName(later.date, today)} ב־${later.start}` : 'עוד לא נכנס לוז לימים הבאים'}
+            </p>
           </div>
-        )}
+          {/* How long: until it ends, or until the next thing begins. */}
+          {count && (
+            <p className="shrink-0 pb-0.5 text-center">
+              <span className="sr-only">{now ? 'נשארו' : 'מתחיל בעוד'} {span(now ? left : until)}</span>
+              <span aria-hidden className="figure block text-[50px]"><Swap>{count[0]}</Swap></span>
+              <span aria-hidden className="mt-1 block text-[14px] leading-tight text-on-brand/90">{count[1]} {now ? 'נשארו' : 'להתחלה'}</span>
+            </p>
+          )}
+        </div>
+        {note(now ?? next, 'note', 'mt-1.5 text-on-brand/90')}
+        {now && !noEnd(now) && <div data-row="bar" className="pt-4"><Ticks count={LINES} at={Math.floor(((total - left) / total) * LINES)} label="כמה עבר מהפעילות" /></div>}
         {now && next && <p data-row="next" className="mt-3 text-[15px]"><span className="text-on-brand/80">הבא בתור · </span><span className="font-semibold tabular-nums">{next.start}</span> {next.title}</p>}
-        {now && note(next, 'bring', 'mt-0.5 text-on-brand/80')}
+        {now && note(next, 'bring', 'mt-0.5 text-on-brand/90')}
         <span className="sr-only">{timeOf(minutes)}</span>
       </Rows>
     </section>

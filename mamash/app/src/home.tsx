@@ -4,7 +4,7 @@ import type { IconSvgElement } from '@hugeicons/react'
 import { useState } from 'react'
 import { GlassButton } from '@/components/liquid-glass'
 import { addDays, isWide, MEDICAL, naatName, nowAndNext, outcomeOf, runsExam, takes, untold, type SeenTask } from '../../shared/core.ts'
-import { examsOf, examWords, giveTo, leftWords, mayExam } from './exams'
+import { examsOf, examWords, giveTo, leftCount, leftWords, mayExam } from './exams'
 import { dueMemos, mayMemo, memoWords, MEMOS, openMemos } from './memos'
 import { Swap, Tick } from './motion'
 import { useNews } from './news'
@@ -108,16 +108,16 @@ export function Home({ go }: { go: (to: Way) => void }) {
       </button>
     </li>
   )
-  const place = (icon: IconSvgElement, name: string, detail: React.ReactNode, to: Way, mark = '') => (
-    <li key={name} className="border-t border-line first:border-t-0">
-      <button type="button" onClick={() => go(to)} className="press flex min-h-14 w-full items-center gap-3 px-4 py-3 text-start">
-        <Icon icon={icon} className="text-leaf" />
-        <span className="shrink-0 text-[17px] font-semibold whitespace-nowrap">{name}</span>
-        <span className={`min-w-0 flex-1 truncate text-end text-[15px] ${mark || 'text-soft'}`}><Swap>{detail}</Swap></span>
-        <Icon icon={ArrowLeft01Icon} size={18} className="text-soft" />
+  /** A place of its own. `count`: the one number that says how things stand there. The last one takes the whole row when it is left alone in it. */
+  const place = (icon: IconSvgElement, name: string, detail: string, to: Way, { count = 0, mark = '' } = {}) => (
+    <li key={name} className="tile">
+      <button type="button" aria-label={`${name}: ${count ? `${count} ` : ''}${detail}`} onClick={() => go(to)} className="panel press flex size-full p-3.5 text-start">
+        <span className="tile-top"><span className="grid size-10 shrink-0 place-items-center rounded-full bg-tint text-leaf"><Icon icon={icon} /></span>{count > 0 && <span className="figure pe-1 text-[36px]"><Swap>{String(count)}</Swap></span>}</span>
+        <span className="tile-words"><span className="block text-[16px] leading-snug font-semibold">{name}</span><span className={`block text-[14px] leading-snug ${mark || 'text-soft'}`}><Swap>{detail}</Swap></span></span>
       </button>
     </li>
   )
+  const left = leftCount(v, today)
   return (
     <>
       <First onSettings={() => go({ tab: 'settings' })} />
@@ -148,11 +148,11 @@ export function Home({ go }: { go: (to: Way) => void }) {
         {v.road && <RoadCard onOpen={() => go({ tab: 'road' })} />}
 
         <nav aria-label="עוד מקומות">
-          <ul className="panel overflow-hidden">
-            {place(UserGroupIcon, 'הצוות', people === 1 ? 'אדם אחד' : `${people} אנשים`, { tab: 'team' })}
-            {(exams.length > 0 || mayExam(v)) && place(Certificate01Icon, 'מבחנים והסמכות', grades.length ? 'תוצאה חדשה' : leftWords(v, today) ?? examWords(exams), { tab: 'tasks', filter: EXAMS }, grades.length ? 'font-semibold text-news' : '')}
+          <ul className="tiles">
+            {place(UserGroupIcon, 'הצוות', 'שמות וטלפונים', { tab: 'team' }, { count: people })}
+            {(exams.length > 0 || mayExam(v)) && place(Certificate01Icon, 'מבחנים והסמכות', grades.length ? 'תוצאה חדשה' : left ? 'נשאר להם להשלים' : leftWords(v, today) ?? examWords(exams), { tab: 'tasks', filter: EXAMS }, grades.length ? { mark: 'font-semibold text-news' } : { count: left })}
             {place(StethoscopeIcon, 'מסדר חובש', v.medic[today]?.mine ? 'נרשמת להיום' : 'הרשמה', { tab: 'tasks', filter: MEDICAL })}
-            {mayMemo(v) && place(NoteIcon, 'לא לשכוח', due ? 'הגיע הזמן' : kept ? memoWords(kept) : 'רשימה רק שלך', { tab: 'tasks', filter: MEMOS }, due ? 'font-semibold text-alarm' : '')}
+            {mayMemo(v) && place(NoteIcon, 'לא לשכוח', due ? 'הגיע הזמן' : kept > 1 ? 'דברים פתוחים' : kept ? memoWords(kept) : 'רשימה רק שלך', { tab: 'tasks', filter: MEMOS }, { count: kept > 1 ? kept : 0, mark: due ? 'font-semibold text-alarm' : '' })}
             {manager && !v.road && place(Medal01Icon, 'הדרך לסמל', 'הגדרה', { tab: 'road' })}
             {place(Settings02Icon, 'הגדרות', 'התראות ופרטים', { tab: 'settings' })}
           </ul>

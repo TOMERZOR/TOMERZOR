@@ -129,7 +129,7 @@ export function NaatSpace({ naat, onBack }: { naat: NaatKey; onBack: () => void 
         <Rows as="div" className="mt-1 flex items-center gap-4">
           <span data-keep={naat} aria-hidden className={`grid size-14 shrink-0 place-items-center rounded-[18.7px] ${holder?.id === v.me ? 'brand' : 'bg-tint text-leaf'}`}><Icon icon={naatIcon(naat)} size={28} /></span>
           <div className="min-w-0 flex-1">
-            <h2 className="text-[26px] leading-tight font-bold tracking-tight break-words"><span data-keep={`${naat}-name`}>{naatName(v, naat)}</span></h2>
+            <h2 className="text-[28px] leading-[1.15] font-semibold tracking-tight break-words"><span data-keep={`${naat}-name`}>{naatName(v, naat)}</span></h2>
             <p className="text-[15px] text-soft"><Swap>{holder ? holder.id === v.me ? 'באחריותך' : `באחריות ${holder.name}` : away ? `באחריות ${away}` : 'עוד לא חולק'}</Swap></p>
           </div>
           {holder && holder.id !== v.me && <span key={holder.id} data-row={holder.id}><Reach person={holder} /></span>}

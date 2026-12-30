@@ -223,8 +223,8 @@ function App({ onLeave }: { onLeave: () => void }) {
       {/* The open screen's own name goes back up to its top, or out of what is open inside it. (Asked on the way in, before a press changes which one is open.) */}
       <nav aria-label="ראשי" onClickCapture={(e) => { if ((e.target as Element).closest('[aria-checked=true]')) { if (isDeep) leaveDeep(); else toTop(true) } }} className="absolute inset-x-0 bottom-0 z-20 flex touch-none justify-center px-4 pb-[max(env(safe-area-inset-bottom),14px)]">
         <GlassTabs size="lg" aria-label="מסך" value={under(place) as Tab} onValueChange={(tab) => go({ tab, naat: null, ...(tab === 'schedule' && { day: today }), ...(tab === 'tasks' && inside(place.filter) && { filter: 'all' }) })}
-          className="h-16 w-full max-w-md !bg-panel p-1.5! shadow-[0_8px_30px_rgb(0_0_0/0.18)] ring-1 ring-line [&>[role=radio]]:h-full [&>[role=radio]]:flex-1 [&>[role=radio]]:flex-col [&>[role=radio]]:gap-1 [&>[role=radio]]:px-0 [&>[role=radio]]:text-[clamp(11.5px,3.3vw,13px)] [&>[role=radio]]:leading-none [&>[role=radio]_svg]:size-5"
-          highlightClassName="bg-tint" options={TABS.map(([value, name, icon]) => {
+          className="h-16 w-full max-w-md !bg-panel p-1.5! shadow-[0_8px_30px_rgb(0_0_0/0.18)] ring-1 ring-line [&>[role=radio]]:h-full [&>[role=radio]]:flex-1 [&>[role=radio]]:flex-col [&>[role=radio]]:gap-1 [&>[role=radio]]:px-0 [&>[role=radio]]:text-[clamp(11.5px,3.3vw,13px)] [&>[role=radio]]:leading-none [&>[role=radio]_svg]:size-5 [&:not([data-glass-traveling])>[aria-checked=true]]:text-bg!"
+          highlightClassName="bg-ink" options={TABS.map(([value, name, icon]) => {
             const on = value !== under(place) && value in news // on the open screen the marks are inside it
             return { value, 'aria-label': withNews(name, on, news[value]), label: name, icon: <><Icon icon={icon} /><Dot silent on={on} className="size-2! -end-1 -top-0.5" /></> }
           })} />

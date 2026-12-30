@@ -14,30 +14,31 @@ export const ROAD = 'road'
 
 // ---------- The stripes ----------
 
-/** Of one stripe: how far its middle hangs, how thick it is, and the room to the next. */
-const HANG = 44, THICK = 34, STEP = 47, WIDE = 200, HIGH = HANG + THICK + 2 * STEP
-/** A closed line with its corners a little rounded. */
-function rounded(points: [number, number][], r = 5) {
-  const at = (i: number) => points[(i + points.length) % points.length]!
-  return `${points.map((p, i) => {
-    const ends = [at(i - 1), at(i + 1)].map((o) => { const d = Math.hypot(o[0] - p[0], o[1] - p[1]), k = Math.min(r, d / 2) / d; return [p[0] + (o[0] - p[0]) * k, p[1] + (o[1] - p[1]) * k].map((x) => x.toFixed(2)).join(' ') })
-    return `${i ? 'L' : 'M'}${ends[0]}Q${p.join(' ')} ${ends[1]}`
-  }).join('')}Z`
-}
-const ALL = Array.from({ length: STRIPES }, (_, i) => { const y = i * STEP; return rounded([[0, y], [WIDE / 2, y + HANG], [WIDE, y], [WIDE, y + THICK], [WIDE / 2, y + HANG + THICK], [0, y + THICK]]) }).join('')
-/** Where the filling stands: a stripe is a third, and the room between two of them is nothing. */
+// The badge as it is sewn on the sleeve: a dark blue patch that leans, and on it three slanted stripes of light cloth with
+// blue threads. It is the same for every team. A place on it is said along its upper edge and down its side, each from 0 to 1.
+const WIDE = 320, HIGH = 292, RISE = 88, LEAN = 23
+const on = (along: number, down: number) => [LEAN * (1 - down) + (WIDE - LEAN) * along, RISE * (1 - along) + (HIGH - RISE) * down] as const
+const SIDE = 0.08, THICK = 0.22, tops = Array.from({ length: STRIPES }, (_, i) => 0.09 + 0.3 * i)
+const line = (points: (readonly [number, number])[]) => `M${points.map((p) => p.map((x) => x.toFixed(1)).join(' ')).join('L')}`
+const piece = (from: number, to: number, top: number, end: number) => `${line([on(from, top), on(to, top), on(to, end), on(from, end)])}Z`
+const PATCH = piece(0, 1, 0, 1), BARS = tops.map((t) => piece(SIDE, 1 - SIDE, t, t + THICK)).join(''), CLOTH = tops.map((t) => piece(SIDE + 0.011, 1 - SIDE - 0.011, t + 0.02, t + THICK - 0.02)).join('')
+/** What fills them, from its slanted upper edge down; `THREADS` are in it, and move with it. */
+const FILL = piece(-0.1, 1.1, 0, 2), THREADS = Array.from({ length: 48 }, (_, i) => line([on(i / 47, 0), on(i / 47, 1.4)])).join('')
+/** How far down that edge stands: a stripe is a third, and the room between two of them is nothing. */
 function levelOf(part: number) {
   const full = Math.min(STRIPES, Math.floor(part * STRIPES + 1e-9))
-  return full === STRIPES ? 0 : (STRIPES - 1 - full) * STEP + THICK * (1 - (part * STRIPES - full))
+  return ((full === STRIPES ? tops[0]! : tops[STRIPES - 1 - full]! + THICK * (1 - (part * STRIPES - full))) * (HIGH - RISE + (RISE * LEAN) / (WIDE - LEAN)))
 }
-/** `rises`: it fills as it comes in. */
-export function Stripes({ part, rises, className }: { part: number; rises?: boolean; className: string }) {
-  const id = useId()
+/** `fine`: large enough for its threads, and it fills as it comes in. */
+export function Stripes({ part, fine, className }: { part: number; fine?: boolean; className: string }) {
+  const id = useId(), move = { className: `stripes ${fine ? 'stripes-rise' : ''}`, style: { transform: `translateY(${levelOf(part).toFixed(1)}px)` } }
   return (
     <svg aria-hidden viewBox={`0 0 ${WIDE} ${HIGH}`} className={`shrink-0 overflow-visible ${className}`}>
-      <defs><clipPath id={id}><path d={ALL} /></clipPath></defs>
-      <path d={ALL} className="fill-ink/12" />
-      <g clipPath={`url(#${id})`}><path d={`M0 0L${WIDE / 2} ${HANG}L${WIDE} 0V400H0Z`} className={`stripes fill-green ${rises ? 'stripes-rise' : ''}`} style={{ transform: `translateY(${levelOf(part)}px)` }} /></g>
+      <defs><clipPath id={`${id}b`}><path d={BARS} /></clipPath>{fine && <clipPath id={`${id}c`}><path d={CLOTH} /></clipPath>}</defs>
+      <path d={PATCH} fill="#1f2a40" stroke="currentColor" strokeOpacity="0.26" strokeWidth="4" strokeLinejoin="round" paintOrder="stroke" />
+      <path d={BARS} fill="#fff" fillOpacity="0.1" stroke="#c3cad9" strokeOpacity="0.3" strokeWidth={fine ? 1.5 : 3} />
+      <g clipPath={`url(#${id}b)`}><path d={FILL} fill={fine ? '#d3dae8' : '#a9c3e8'} {...move} /></g>
+      {fine && <g clipPath={`url(#${id}c)`}><g {...move}><path d={FILL} fill="#b9d0f0" /><path d={THREADS} stroke="#3f6db0" strokeWidth="2.9" /></g></g>}
     </svg>
   )
 }
@@ -49,7 +50,7 @@ export function RoadCard({ onOpen }: { onOpen: () => void }) {
   const out = weekend(v, today)
   return (
     <button type="button" onClick={onOpen} aria-label={`הדרך לסמל: ${leftIn(v.team, today)}`} className="panel press flex w-full items-center gap-4 px-4 py-3.5 text-start">
-      <Stripes part={roadOf(v.team, today).part} className="w-13" />
+      <Stripes part={roadOf(v.team, today).part} className="w-14" />
       <span className="min-w-0 flex-1">
         <span className="block text-[17px] leading-snug font-semibold"><Swap>{`${leftIn(v.team, today)}${out ? ` · ${out.now}` : ''}`}</Swap></span>
         <span className="mt-0.5 block text-[14px] leading-snug text-soft"><Swap>{quip(v.team, today)}</Swap></span>
@@ -75,7 +76,7 @@ export function RoadPage({ back }: { back: BackTo }) {
     <div className="flex flex-col gap-5">
       <div><Back to={back.to} onClick={back.run} /><Heading title="הדרך לסמל" /></div>
       <div className="panel flex flex-col items-center px-6 py-8 text-center">
-        <Stripes part={0} className="w-24" />
+        <Stripes part={0} fine className="w-28" />
         <p className="mt-6 text-[18px] font-semibold">{manager ? 'מד שמתמלא עד סוף הקורס' : 'עוד לא הוגדר'}</p>
         <p className="mt-1 max-w-76 text-[15px] text-soft">{manager ? 'כל שליש קורס ממלא פס אחד, וכולם מקבלים על זה התראה. כאן יהיו גם הימים שנשארו, מה הסמכתם בכל שבוע ומתי יוצאים.' : 'הממ״ש עוד לא הכניס את תאריכי הקורס.'}</p>
         {manager && <button type="button" onClick={() => edit(0)} className="press mt-5 min-h-12 rounded-full bg-green px-6 text-[17px] font-semibold text-on">הגדרת הקורס</button>}
@@ -94,17 +95,17 @@ export function RoadPage({ back }: { back: BackTo }) {
       </div>
 
       <section aria-label="המד" className="panel overflow-hidden">
-        <div className="flex items-start gap-4 px-5 pt-6 [--w:min(160px,38vw)]">
-          <Stripes part={part} rises className="w-(--w)" />
+        <div className="flex items-start gap-4 px-5 pt-6 [--w:min(176px,40vw)]">
+          <Stripes part={part} fine className="w-(--w)" />
           {/* (Each word stands at the end of its stripe, with the day on which it is full, and gets smaller with it.) */}
-          <ol className="flex min-w-0 flex-1 flex-col-reverse">
+          <ol className="flex min-w-0 flex-1 flex-col-reverse pt-[calc(var(--w)*0.32)]">
             {NUMBER.map((name, i) => {
               const full = part >= (i + 1) / STRIPES - 1e-9
-              return <li key={name} className={`flex h-[calc(var(--w)*0.235)] items-start text-[15px] leading-[calc(var(--w)*0.17)] whitespace-nowrap ${full ? 'font-semibold text-leaf' : 'text-soft'}`}><span className="flex items-center gap-1">{full && <Tick size={16} />}פס {name}<span className="ps-1 tabular-nums">{short(stripeDay(team, i + 1))}</span></span></li>
+              return <li key={name} className={`flex h-[calc(var(--w)*0.191)] items-start text-[15px] leading-[calc(var(--w)*0.14)] whitespace-nowrap ${full ? 'font-semibold text-leaf' : 'text-soft'}`}><span className="flex items-center gap-1">{full && <Tick size={16} />}פס {name}<span className="ps-1 tabular-nums">{short(stripeDay(team, i + 1))}</span></span></li>
             })}
           </ol>
         </div>
-        <div className="px-5 pt-1 pb-5">
+        <div className="px-5 pt-4 pb-5">
           <p className="text-[32px] leading-tight font-bold tracking-tight"><Swap>{leftIn(team, today)}</Swap></p>
           <p className="mt-1 text-[17px] leading-snug">{quip(team, today)}</p>
           <p className="mt-2 text-[14px] text-soft tabular-nums">{gone < 0 ? `היום הראשון: ${short(team.courseStart)}` : `${Math.floor(part * 100)}% מהקורס מאחורינו, ${Math.min(gone, all)} ימים מתוך ${all}`}</p>

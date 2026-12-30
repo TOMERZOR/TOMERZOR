@@ -287,7 +287,7 @@ main::after { content: ''; position: absolute; z-index: 10; inset: -20px -16px -
 /* The stripes fill from the bottom: by themselves when a day goes by, and from empty when their screen opens. */
 .stripes { transition: transform 0.9s cubic-bezier(0.3, 0.7, 0.2, 1); }
 .stripes-rise { animation: stripes-rise 1.1s cubic-bezier(0.3, 0.7, 0.2, 1) 0.18s backwards; }
-@keyframes stripes-rise { from { transform: translateY(130px); } }
+@keyframes stripes-rise { from { transform: translateY(200px); } }
 
 @media (prefers-reduced-motion: reduce) {
   .arrive, .found, .fade, .bell, .stripes-rise { animation: none; }

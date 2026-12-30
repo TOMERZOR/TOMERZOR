@@ -201,6 +201,15 @@ img.emblem { filter: drop-shadow(0 0 0.6px rgb(0 0 0 / 0.55)); }
 .screen { position: absolute; z-index: 35; inset: 0; overflow: clip; }
 /* What a screen at rest covers stands out of the window meanwhile: glass there would melt into the glass over it (screen.tsx, `cover`). */
 .shell[data-under] > .page, .shell[data-under] > nav, .screen[data-under] { translate: 0 -200vh; }
+/* The glass of a button takes a frame or two to be drawn, and more on a phone. Until then the button is not seen, and
+   then it clears in with its glass, rather than being seen plain and then turning to glass: at the top of a tab that has
+   just been changed to, or of a screen that has just come. Where there is no glass at all, it is there plain after a
+   moment. (Not copies made to look at: `unheard`.) */
+:is(button, a, [data-slot=button])[data-glass-host]:not([data-glass-skip] *) { transition: opacity 0.16s ease-out; }
+/* (The moment is counted on a value of its own: a count on `opacity` itself would keep it from clearing in.) */
+:is(button, a, [data-slot=button])[data-glass-host]:not([data-glass-ready]):not([data-glass-skip] *) { opacity: var(--plain, 0); transition: none; animation: plain 1.5s step-end forwards; }
+@keyframes plain { to { --plain: 1; } }
+
 /* Pictures that stand in for the glass buttons of what has a screen over it (screen.tsx, `tend`). */
 .stills { pointer-events: none; position: absolute; inset: 0; }
 .stills > * { position: absolute; inset: auto; margin: 0; }
@@ -210,10 +219,6 @@ img.emblem { filter: drop-shadow(0 0 0.6px rgb(0 0 0 / 0.55)); }
 /* The way back stays at the top while the screen goes by under it, and the screen's name stands beside it. */
 .screen-back { position: absolute; z-index: 5; top: calc(var(--top) + 12px); inset-inline-start: max(16px, 50% - 320px); display: flex; }
 /* What has scrolled up under it clears away there: the top of the screen as it looks behind, over what goes by. (How much of it shows: screen.tsx.) */
-/* Its glass takes a frame or two to be drawn. Until then it is not seen, rather than seen plain and then turning to glass
-   (and where there is no glass at all, it is there plain after a moment). */
-.screen-back [data-glass-host]:not([data-glass-ready]) { animation: late 0.5s step-end both; }
-@keyframes late { from { opacity: 0; } }
 .screen-edge { pointer-events: none; position: absolute; z-index: 4; inset: 0 0 auto; height: calc(var(--top) + 88px); background-color: var(--bg); mask-image: linear-gradient(#000 calc(var(--top) + 30px), transparent); opacity: 0; }
 /* Up and down the phone scrolls it; sideways the finger is the screen's own (it is drawn aside: screen.tsx). */
 .screen .page { touch-action: pan-y; }

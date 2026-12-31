@@ -136,6 +136,33 @@ const settled = (box: Element) => { for (const x of [box, ...box.querySelectorAl
 export const SPRING = 'cubic-bezier(.32,.72,0,1)'
 export const GROW = 440, SHRINK = 380
 
+/** A glass button: its glass melts with a near one's, and takes a moment to be drawn. */
+export const GLASS_BUTTON = ':is(button, a, [data-slot=button])[data-glass-host]'
+/**
+ * Under a finger the glass of a button lights up, and a picture of it taken then keeps that look: it would fly to the
+ * next screen lit, and stand lit where the button was. So how it looked is kept from the moment the finger comes down.
+ */
+const rested = new Map<HTMLElement, { face: HTMLElement; when: number }>()
+function restOf(button: HTMLElement) {
+  const host = button.closest<HTMLElement>(GLASS_BUTTON)
+  if (!host || host.closest('[data-glass-skip]')) return
+  const now = performance.now()
+  for (const [was, kept] of rested) if (was === host || now - kept.when > 4000) { for (const picture of kept.face.querySelectorAll('canvas')) picture.width = 0; rested.delete(was) }
+  rested.set(host, { face: still(host), when: now })
+}
+/** How a glass button looked before the finger that is on it (or has just left it) came down, if one did. */
+export const atRest = (host: HTMLElement) => { const kept = rested.get(host); return kept && performance.now() - kept.when < 4000 ? kept.face : null }
+
+/**
+ * A glass button is not seen until its glass is drawn (styles.css), and then it clears in. (The kit lifts the mark from
+ * a button for a moment, to read the button's own colours, and puts it back at once: that is not a coming.)
+ */
+new MutationObserver((records) => {
+  const first = new Map<Element, MutationRecord>()
+  for (const record of records) if (!first.has(record.target as Element)) first.set(record.target as Element, record)
+  for (const [x, record] of first) if (record.oldValue === null && x.hasAttribute('data-glass-ready') && x.matches(GLASS_BUTTON) && !x.closest('[data-glass-skip]')) x.animate({ opacity: [0, 1] }, { duration: 180, easing: 'ease-out' })
+}).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['data-glass-ready'], attributeOldValue: true })
+
 /** A menu starts back into its button the moment something in it is chosen. What it looked like is kept from before that. */
 type Press = { el: HTMLElement; at: DOMRect; when: number; menu?: { el: HTMLElement; copy: HTMLElement; at: DOMRect; shape: Shape } }
 /** What was pressed lately, the last one first. */
@@ -147,6 +174,7 @@ let kept = { when: 0, seats: new Map<string, Seat>() }
 for (const type of ['pointerdown', 'pointerup', 'click'] as const) addEventListener(type, (e) => {
   const button = (e.target as Element | null)?.closest?.<HTMLElement>('button, a, [role=menuitem]')
   if (!button) return
+  if (type === 'pointerdown') restOf(button)
   const el = button.closest<HTMLElement>('[data-grows]') ?? button // (a small button of a block that itself becomes the pane)
   const again = presses[0]?.el === el, now = performance.now()
   // A finger gives a little to what it presses: where it was before that is where it is. (A key only clicks, and a finger may slide from a menu's button into the menu.)

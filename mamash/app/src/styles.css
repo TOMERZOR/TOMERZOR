@@ -202,13 +202,11 @@ img.emblem { filter: drop-shadow(0 0 0.6px rgb(0 0 0 / 0.55)); }
 /* What a screen at rest covers stands out of the window meanwhile: glass there would melt into the glass over it (screen.tsx, `cover`). */
 .shell[data-under] > .page, .shell[data-under] > nav, .screen[data-under] { translate: 0 -200vh; }
 /* The glass of a button takes a frame or two to be drawn, and more on a phone. Until then the button is not seen, and
-   then it clears in with its glass, rather than being seen plain and then turning to glass: at the top of a tab that has
-   just been changed to, or of a screen that has just come. Where there is no glass at all, it is there plain after a
-   moment. (Not copies made to look at: `unheard`.) */
-:is(button, a, [data-slot=button])[data-glass-host]:not([data-glass-skip] *) { transition: opacity 0.16s ease-out; }
-/* (The moment is counted on a value of its own: a count on `opacity` itself would keep it from clearing in.) */
-:is(button, a, [data-slot=button])[data-glass-host]:not([data-glass-ready]):not([data-glass-skip] *) { opacity: var(--plain, 0); transition: none; animation: plain 1.5s step-end forwards; }
-@keyframes plain { to { --plain: 1; } }
+   then it clears in with its glass (motion.tsx), rather than being seen plain and then turning to glass: at the top of a
+   tab that has just been changed to, or of a screen that has just come. Where there is no glass at all, it is there plain
+   after a moment. (Not copies made to look at: `unheard`.) */
+:is(button, a, [data-slot=button])[data-glass-host]:not([data-glass-ready]):not([data-glass-skip] *) { animation: late 1.5s step-end both; }
+@keyframes late { from { opacity: 0; } }
 
 /* Pictures that stand in for the glass buttons of what has a screen over it (screen.tsx, `tend`). */
 .stills { pointer-events: none; position: absolute; inset: 0; }

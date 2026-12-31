@@ -5,7 +5,7 @@ import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { GlassButton } from '@/components/liquid-glass'
 import { followGlass } from '@/components/liquid-glass/glass-layer'
-import { above, calm, drop, EASE, GROW, hide, pressed, px, SHRINK, SPRING, still, unheard } from './motion'
+import { above, atRest, calm, drop, EASE, GLASS_BUTTON, GROW, hide, pressed, px, SHRINK, SPRING, still, unheard } from './motion'
 import { iPhone } from './push'
 import { Icon } from './ui'
 
@@ -74,7 +74,7 @@ function afterFirstFrame(moves: Animation[]) {
  * screen goes by. So whatever has a screen over it has none of its glass buttons in the window meanwhile: each stands
  * far out of it, and a picture of it stands in its place.
  */
-const BUTTON = ':is(button, a, [data-slot=button])[data-glass-host]'
+const BUTTON = GLASS_BUTTON
 /** `off`: how far out of its place it stands (px), held there by `away`. `due`: on its way back (see `thaw`). */
 type Kept = { root: HTMLElement; picture: HTMLElement; off: number; away: Animation | null; veil: Animation | null; due: number }
 const kept = new Map<HTMLElement, Kept>()
@@ -82,13 +82,16 @@ const buttons = (within: HTMLElement) => [...(within.matches(BUTTON) ? [within] 
 const pictures = (x: HTMLElement) => [...x.querySelectorAll('canvas')]
 /** The pictures that stand in for glass in it. */
 const stillsIn = (el: HTMLElement) => buttons(el).flatMap((host) => kept.get(host)?.picture ?? [])
-/** A copy of it to look at, in which glass that a picture stands in for looks as in that picture: its own is not drawn out of the window. */
+/**
+ * A copy of it to look at. Glass that a picture stands in for looks as in that picture (its own is not drawn out of the
+ * window), and glass under a finger as it did before the finger: lit, it would fly and stand lit.
+ */
 function look(el: HTMLElement) {
   const copy = still(el), copies = buttons(copy)
   buttons(el).forEach((host, i) => {
-    const old = kept.get(host), to = copies[i]
+    const old = kept.get(host)?.picture ?? atRest(host), to = copies[i]
     if (!old || !to) return
-    const was = pictures(old.picture)
+    const was = pictures(old)
     pictures(to).forEach((canvas, n) => {
       const from = was[n]
       if (!from?.width) return
@@ -121,7 +124,7 @@ function freeze(root: HTMLElement) {
       k.veil?.cancel()
       Object.assign(k, { root, off: 0, veil: null, due: 0 })
     } else {
-      const picture = still(host)
+      const picture = look(host)
       picture.style.translate = 'none'
       stillsOn(host, root).append(picture)
       kept.set(host, (k = { root, picture, off: 0, away: null, veil: null, due: 0 }))
@@ -146,9 +149,10 @@ function thaw(root: HTMLElement) {
     if (k.root !== root || k.due) continue
     k.away?.cancel()
     k.off = 0
-    // Its glass is drawn again a few frames after it is back in the window: its picture stays in its place for those.
+    // Its glass is drawn again some frames after it is back in the window (and until then it is as it was last drawn,
+    // which may be lit under a finger): its picture stays in its place for those.
     k.veil = hide(host)
-    k.due = window.setTimeout(() => letGo(host), 140)
+    k.due = window.setTimeout(() => letGo(host), 320)
   }
 }
 /** When a screen comes, goes, or is about to move: who has a screen over it now, and where its things stand. `gone`: one that is being taken away. */
@@ -277,7 +281,13 @@ function Screen({ back, open, first, covered, onBack, onGone, children }: { back
     const morph = source && seen(source) && beside(source) ? turn(source, arrow.current!, timing, -el.offsetWidth) : null
     if (morph) { from.current = source!; flight.current = morph.end }
     followGlass(el)
-    const moves = [el.animate({ transform: ['translateX(-100%)', 'translateX(0)'] }, timing), veil.current!.animate({ opacity: [0, 1] }, timing)]
+    // The buttons in the arrow's row stand where they will be while their screen slides in under them, and clear in
+    // there, as the buttons of a bar do. One at the far edge of the screen would come into the window last, its glass
+    // would be drawn only after that, and it would be seen to jump in when the screen is already there.
+    // (Not the arrow: it is at the edge that comes first, or is on its way from the bell.)
+    const bar = buttons(el).filter((x) => beside(x) && !arrow.current!.contains(x))
+    const stay = bar.map((x) => x.animate({ transform: [`translateX(${el.offsetWidth}px)`, 'translateX(0)'] }, timing))
+    const moves = [el.animate({ transform: ['translateX(-100%)', 'translateX(0)'] }, timing), veil.current!.animate({ opacity: [0, 1] }, timing), ...stay]
     moves[0]!.onfinish = rest
     afterFirstFrame([...moves, ...(morph?.moves ?? [])])
     return () => { morph?.end(); for (const move of moves) move.cancel() }

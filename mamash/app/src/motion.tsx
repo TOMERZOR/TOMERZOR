@@ -146,12 +146,14 @@ const rested = new Map<HTMLElement, { face: HTMLElement; when: number }>()
 function restOf(button: HTMLElement) {
   const host = button.closest<HTMLElement>(GLASS_BUTTON)
   if (!host || host.closest('[data-glass-skip]')) return
-  const now = performance.now()
+  const now = performance.now(), mine = rested.get(host)
+  // (Pressed again before it has let go of the last press: how it looked before that one still holds.)
+  if (mine && Math.abs(Number(host.style.scale || 1) - 1) > 0.004) return void (mine.when = now)
   for (const [was, kept] of rested) if (was === host || now - kept.when > 4000) { for (const picture of kept.face.querySelectorAll('canvas')) picture.width = 0; rested.delete(was) }
   rested.set(host, { face: still(host), when: now })
 }
 /** How a glass button looked before the finger that is on it (or has just left it) came down, if one did. */
-export const atRest = (host: HTMLElement) => { const kept = rested.get(host); return kept && performance.now() - kept.when < 4000 ? kept.face : null }
+export const atRest = (host: HTMLElement, within = 4000) => { const kept = rested.get(host); return kept && performance.now() - kept.when < within ? kept.face : null }
 
 /**
  * A glass button is not seen until its glass is drawn (styles.css), and then it clears in. (The kit lifts the mark from
@@ -175,6 +177,7 @@ for (const type of ['pointerdown', 'pointerup', 'click'] as const) addEventListe
   const button = (e.target as Element | null)?.closest?.<HTMLElement>('button, a, [role=menuitem]')
   if (!button) return
   if (type === 'pointerdown') restOf(button)
+  else for (const [host, kept] of rested) if (host.contains(button)) kept.when = performance.now()
   const el = button.closest<HTMLElement>('[data-grows]') ?? button // (a small button of a block that itself becomes the pane)
   const again = presses[0]?.el === el, now = performance.now()
   // A finger gives a little to what it presses: where it was before that is where it is. (A key only clicks, and a finger may slide from a menu's button into the menu.)

@@ -44,6 +44,7 @@ function turn(from: HTMLElement, to: HTMLElement, timing: Timing, ride?: number)
   const put = (x: HTMLElement, at: DOMRect) => Object.assign(x.style, { position: 'absolute', inset: 'auto', left: px(at.left), top: px(at.top), width: px(at.width), height: px(at.height), margin: '0', transformOrigin: '0 0', visibility: 'visible' })
   put(one, a)
   if (!live) put(two, b)
+  letUp(from, one)
   const at = (place: DOMRect, own: DOMRect, aside = 0) => `translate(${place.left - own.left - aside}px, ${place.top - own.top}px) scale(${place.width / own.width}, ${place.height / own.height})`
   // Along the way as a thing that is thrown goes; the one face clears into the other evenly, so that it is seen to.
   const along = { ...timing, fill: 'both' } as const, evenly = { duration: timing.duration, fill: 'both' } as const
@@ -91,6 +92,9 @@ function look(el: HTMLElement) {
   buttons(el).forEach((host, i) => {
     const old = kept.get(host)?.picture ?? atRest(host), to = copies[i]
     if (!old || !to) return
+    // (Under a finger it is also a little larger, and what is in it bends with it.)
+    to.style.scale = old.style.scale
+    to.style.setProperty('--glass-bend', old.style.getPropertyValue('--glass-bend'))
     const was = pictures(old)
     pictures(to).forEach((canvas, n) => {
       const from = was[n]
@@ -101,6 +105,18 @@ function look(el: HTMLElement) {
     })
   })
   return copy
+}
+/**
+ * What is under a finger is lit and a little larger, and a copy of it is as it is at rest (`look`): put in its place, it
+ * would be seen to jump from the one to the other. So over the copy lies how the thing is seen right now, and clears
+ * away: it lets go of the finger there as it would in its own place.
+ */
+function letUp(el: HTMLElement, copy: HTMLElement) {
+  if (!buttons(el).some((host) => atRest(host, 1500))) return
+  const lit = still(el)
+  Object.assign(lit.style, { position: 'absolute', inset: '0', margin: '0', translate: 'none' })
+  copy.append(lit)
+  lit.animate({ opacity: [1, 0] }, { duration: 220, easing: 'ease-out', fill: 'both' }).onfinish = () => drop(lit)
 }
 /** Pictures stand on what scrolls with the thing itself; that of a screen's arrow, which does not scroll, on that screen. */
 function stillsOn(host: HTMLElement, root: HTMLElement) {
@@ -125,6 +141,7 @@ function freeze(root: HTMLElement) {
       Object.assign(k, { root, off: 0, veil: null, due: 0 })
     } else {
       const picture = look(host)
+      letUp(host, picture)
       picture.style.translate = 'none'
       stillsOn(host, root).append(picture)
       kept.set(host, (k = { root, picture, off: 0, away: null, veil: null, due: 0 }))
@@ -133,6 +150,26 @@ function freeze(root: HTMLElement) {
     k.off = -(innerHeight * 2 + 400)
     k.away = host.animate({ translate: [`0 ${k.off}px`, `0 ${k.off}px`] }, { duration: 1e9, fill: 'both' })
   }
+}
+/** Whether its glass is drawn as in the picture of it, and it is the size it is at rest. */
+let small: CanvasRenderingContext2D | null = null
+function alike(host: HTMLElement, picture: HTMLElement) {
+  if (Math.abs(Number(host.style.scale || 1) - 1) > 0.004) return false
+  small ??= Object.assign(document.createElement('canvas'), { width: 16, height: 8 }).getContext('2d', { willReadFrequently: true })
+  if (!small) return true
+  const there = pictures(picture)
+  return pictures(host).every((canvas, n) => {
+    const other = there[n]
+    if (!canvas.width || !other?.width) return true
+    // (Each made small, side by side: how far apart they are, one colour with another.)
+    small!.clearRect(0, 0, 16, 8)
+    small!.drawImage(canvas, 0, 0, 8, 8)
+    small!.drawImage(other, 8, 0, 8, 8)
+    const dots = small!.getImageData(0, 0, 16, 8).data
+    let apart = 0
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) for (let c = 0; c < 4; c++) apart += Math.abs(dots[(y * 16 + x) * 4 + c]! - dots[(y * 16 + x + 8) * 4 + c]!)
+    return apart / 256 < 8
+  })
 }
 function letGo(host: HTMLElement) {
   const k = kept.get(host)
@@ -149,10 +186,16 @@ function thaw(root: HTMLElement) {
     if (k.root !== root || k.due) continue
     k.away?.cancel()
     k.off = 0
-    // Its glass is drawn again some frames after it is back in the window (and until then it is as it was last drawn,
-    // which may be lit under a finger): its picture stays in its place for those.
+    // Its glass is drawn again some frames after it is back in the window, and more on a phone. Until then it is as it
+    // was last drawn, which may be lit under a finger: its picture stays in its place until the two look alike.
     k.veil = hide(host)
-    k.due = window.setTimeout(() => letGo(host), 320)
+    k.due = window.setTimeout(() => letGo(host), 900)
+    const watch = (frames: number) => requestAnimationFrame(() => {
+      if (kept.get(host) !== k || !k.due) return
+      if (frames > 2 && alike(host, k.picture)) letGo(host)
+      else watch(frames + 1)
+    })
+    watch(0)
   }
 }
 /** When a screen comes, goes, or is about to move: who has a screen over it now, and where its things stand. `gone`: one that is being taken away. */
@@ -274,7 +317,8 @@ function Screen({ back, open, first, covered, onBack, onGone, children }: { back
     if (first) return rest()
     if (calm()) { const clear = el.animate({ opacity: [0, 1] }, { duration: 160, easing: 'ease-out' }); clear.onfinish = rest; return () => clear.cancel() }
     const timing = { duration: GROW, easing: SPRING }
-    const press = pressed(), source = press?.querySelector<HTMLElement>('[data-morph]') ?? press?.closest<HTMLElement>('[data-morph]')
+    // (A slow phone takes a while to make the screen that was asked for.)
+    const press = pressed(1200), source = press?.querySelector<HTMLElement>('[data-morph]') ?? press?.closest<HTMLElement>('[data-morph]')
     // Only what stands in the arrow's own row becomes the arrow (the bell). From farther down the page it would cross
     // the whole screen to get there, and be seen to come from below for no reason: there the arrow comes with its screen.
     const beside = (x: HTMLElement) => Math.abs(x.getBoundingClientRect().top - arrow.current!.getBoundingClientRect().top) < arrow.current!.offsetHeight

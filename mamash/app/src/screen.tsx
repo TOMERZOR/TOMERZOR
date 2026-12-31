@@ -271,7 +271,10 @@ function Screen({ back, open, first, covered, onBack, onGone, children }: { back
     if (calm()) { const clear = el.animate({ opacity: [0, 1] }, { duration: 160, easing: 'ease-out' }); clear.onfinish = rest; return () => clear.cancel() }
     const timing = { duration: GROW, easing: SPRING }
     const press = pressed(), source = press?.querySelector<HTMLElement>('[data-morph]') ?? press?.closest<HTMLElement>('[data-morph]')
-    const morph = source && seen(source) ? turn(source, arrow.current!, timing, -el.offsetWidth) : null
+    // Only what stands in the arrow's own row becomes the arrow (the bell). From farther down the page it would cross
+    // the whole screen to get there, and be seen to come from below for no reason: there the arrow comes with its screen.
+    const beside = (x: HTMLElement) => Math.abs(x.getBoundingClientRect().top - arrow.current!.getBoundingClientRect().top) < arrow.current!.offsetHeight
+    const morph = source && seen(source) && beside(source) ? turn(source, arrow.current!, timing, -el.offsetWidth) : null
     if (morph) { from.current = source!; flight.current = morph.end }
     followGlass(el)
     const moves = [el.animate({ transform: ['translateX(-100%)', 'translateX(0)'] }, timing), veil.current!.animate({ opacity: [0, 1] }, timing)]

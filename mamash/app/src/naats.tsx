@@ -1,6 +1,7 @@
-import { Add01Icon, ArrowLeft01Icon, GoogleSheetIcon, Tick02Icon } from '@hugeicons/core-free-icons'
-import { useEffect, useRef, useState } from 'react'
+import { Add01Icon, ArrowLeft01Icon, Certificate01Icon, GoogleSheetIcon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
+import { GlassMenu, GlassMenuContent, GlassMenuItem, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { inApp, isFixed, isTime, isWide, naatName, runsNaat, showSeconds, soundsLikeTime, teamTitles, titlesOf, toSeconds, underOf, weekOf, type NaatKey, type SeenTask, type Title, type Tracker, type View } from '../../shared/core.ts'
 import { ExamFields, examOf, Exams, examsOf } from './exams'
@@ -118,10 +119,25 @@ export function NaatSpace({ naat }: { naat: NaatKey }) {
   const turned = useTurned(tab)
   const others = (id: string) => teamTitles(v).filter((n) => n.key !== naat && v.naats[n.key] === id).map((n) => n.name).join(', ')
   const edit = (task: SeenTask | null) => { setForm({ task, key: Date.now() }); setOpen('task') }
-  const add = { tables: ['מבחן או טבלה חדשה', () => setOpen('table')], tasks: ['משימה חדשה', () => edit(null)], posts: ['עדכון חדש', () => setOpen('post')], reports: ['בקשת דיווח', () => setOpen('post')] } as const
+  const [what, setWhat] = useState<Followed>('exam')
+  const add = { tables: ['מעקב חדש', () => setOpen('table')], tasks: ['משימה חדשה', () => edit(null)], posts: ['עדכון חדש', () => setOpen('post')], reports: ['בקשת דיווח', () => setOpen('post')] } as const
   /** Where there is nothing yet, what to press says so in words, and there is no second one for the same thing. */
   const none = tab === 'tables' ? !v.spaces[naat].trackers.length && !examsOf(v, naat).length : tab === 'tasks' ? !v.tasks.some((t) => t.naat === naat) : tab === 'posts' && !updates.some((p) => p.key === naat)
-  const begin = runs && none && <GlassButton size="lg" material="tinted" className="bg-green text-on" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={add[tab][1]}>{add[tab][0]}</GlassButton>
+  /**
+   * What can be followed is of two kinds, and which one is asked first: the button itself opens into the two, and the
+   * pane that comes after has only the questions of the one that was chosen.
+   */
+  const kinds = (face: ReactNode, className: string, label?: string) => (
+    <GlassMenu>
+      {/* (Painted in its own colour, as the other buttons that add are: the glass takes it, and the menu's glass after it.) */}
+      <GlassMenuTrigger data-glass-fill="" aria-label={label} className={`fill-green text-on! ${className}`}>{face}</GlassMenuTrigger>
+      <GlassMenuContent align="end">
+        <GlassMenuItem className="menu-row" onSelect={() => { setWhat('exam'); setOpen('table') }}><Icon icon={Certificate01Icon} size={18} />מבחן או הסמכה</GlassMenuItem>
+        <GlassMenuItem className="menu-row" onSelect={() => { setWhat('table'); setOpen('table') }}><Icon icon={GoogleSheetIcon} size={18} />טבלה לאורך השבועות</GlassMenuItem>
+      </GlassMenuContent>
+    </GlassMenu>
+  )
+  const begin = runs && none && (tab === 'tables' ? kinds(<><Icon icon={Add01Icon} />{add.tables[0]}</>, '') : <GlassButton size="lg" material="tinted" className="bg-green text-on" icon={<Icon icon={Add01Icon} />} iconPosition="start" onClick={add[tab][1]}>{add[tab][0]}</GlassButton>)
   return (
     <div ref={kept} className="flex flex-col gap-5">
       {/* (The way back stands alone above: the נע״ת's own picture and name need the whole row.) */}
@@ -146,7 +162,7 @@ export function NaatSpace({ naat }: { naat: NaatKey }) {
 
       <Rows as="div" className="flex min-h-12 items-center justify-between gap-3">
         <div data-row="tabs"><GlassTabs size="lg" aria-label="מה להציג" value={tab} onValueChange={setTab} options={[...(wide ? [...(runs ? [{ value: 'reports' as const, label: 'דיווחים' }] : []), { value: 'posts' as const, label: 'עדכונים' }] : [{ value: 'tables' as const, label: 'מעקב' }]), { value: 'tasks', 'aria-label': withNews('משימות', fresh.some((t) => t.naat === naat)), label: <>משימות<Dot silent on={fresh.some((t) => t.naat === naat)} className="-end-2.5 -top-1" /></> }, ...(wide ? [] : [{ value: 'posts' as const, label: 'עדכונים' }])]} /></div>
-        {runs && !none && <span key="add" data-row="add"><GlassButton size="lg" material="tinted" className="w-12 bg-green !px-0 text-on" aria-label={add[tab][0]} icon={<Icon icon={Add01Icon} />} onClick={add[tab][1]} /></span>}
+        {runs && !none && <span key={tab === 'tables' ? 'kinds' : 'add'} data-row={tab === 'tables' ? 'kinds' : 'add'}>{tab === 'tables' ? kinds(<Icon icon={Add01Icon} />, 'w-12 px-0', add.tables[0]) : <GlassButton size="lg" material="tinted" className="w-12 bg-green !px-0 text-on" aria-label={add[tab][0]} icon={<Icon icon={Add01Icon} />} onClick={add[tab][1]} />}</span>}
       </Rows>
 
       <div key={tab} className={`${turned} flex flex-col gap-5`}>
@@ -156,7 +172,7 @@ export function NaatSpace({ naat }: { naat: NaatKey }) {
         {tab === 'posts' && <UpdateList items={updates.filter((p) => p.key === naat)} empty={<Empty title="אין עדיין עדכונים" body={wide ? (runs ? 'מה שתכתבו כאן יגיע כהתראה לכל הצוותים שבאפליקציה.' : 'עדכון לכל הצוותים יופיע כאן.') : runs ? 'כותבים פעם אחת, כולם מקבלים התראה ועונים בלחיצה.' : undefined}>{begin}</Empty>} />}
       </div>
 
-      <NewTable open={open === 'table'} onClose={() => setOpen(null)} naat={naat} />
+      <NewTable open={open === 'table'} onClose={() => setOpen(null)} naat={naat} what={what} />
       {runs && <Compose open={open === 'post'} onClose={() => setOpen(null)} naat={naat} whom={!wide ? undefined : tab === 'reports' ? 'naats' : 'all'} />}
       {reports && <ReportForm over={naat} open={open === 'report'} onClose={() => setOpen(null)} />}
       {form && <TaskPane key={form.key} open={open === 'task'} onClose={() => setOpen(null)} task={form.task} naat={naat} />}
@@ -183,15 +199,13 @@ function Tables({ naat, runs, begin }: { naat: NaatKey; runs: boolean; begin: Re
   )
 }
 
-function NewTable({ open, onClose, naat }: { open: boolean; onClose: () => void; naat: NaatKey }) {
+/** What a נע״ת follows: who passed an exam or a certification, or numbers week by week. */
+type Followed = 'exam' | 'table'
+function NewTable({ open, onClose, naat, what }: { open: boolean; onClose: () => void; naat: NaatKey; what: Followed }) {
   const { act } = useTeam()
-  const [what, setWhat] = useState<'exam' | 'table'>('exam')
   const [kind, setKind] = useState<'number' | 'time' | 'check'>('number')
   return (
-    <Sheet open={open} onClose={onClose} title="מעקב חדש" saveLabel="יצירה" done="נוצר" save={(f) => (what === 'exam' ? act('exam.add', { ...examOf(f), naat }) : act('tracker.add', { key: naat, title: f.get('title'), kind, metrics: String(f.get('metrics')).split(/[,\n]/).map((x) => x.trim()) }))}>
-      <Group label="אחרי מה עוקבים">
-        <div className="flex flex-wrap gap-2"><Chip on={what === 'exam'} onClick={() => setWhat('exam')}>מבחן או הסמכה</Chip><Chip on={what === 'table'} onClick={() => setWhat('table')}>טבלה לאורך השבועות</Chip></div>
-      </Group>
+    <Sheet open={open} onClose={onClose} title={what === 'exam' ? 'מבחן או הסמכה' : 'טבלה לאורך השבועות'} saveLabel="יצירה" done="נוצר" save={(f) => (what === 'exam' ? act('exam.add', { ...examOf(f), naat }) : act('tracker.add', { key: naat, title: f.get('title'), kind, metrics: String(f.get('metrics')).split(/[,\n]/).map((x) => x.trim()) }))}>
       {what === 'exam' ? <div key="exam" data-row="exam"><ExamFields /></div> : <div key="table" data-row="table" className="flex flex-col gap-4">
       <Input label="שם הטבלה" name="title" required maxLength={40} placeholder="למשל: ריצות" />
       <Group label="מה רושמים לכל אחד בכל שבוע">

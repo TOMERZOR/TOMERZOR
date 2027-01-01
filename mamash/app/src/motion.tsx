@@ -119,6 +119,27 @@ export function ring(el: Element | null | undefined) {
   go.onfinish = go.oncancel = () => layer.remove()
 }
 
+// ---------- A yes that comes once in a long while ----------
+
+/**
+ * A wave of colour goes out from what was pressed, over all of `within` (or the whole window), and what it passes is
+ * blurred for that moment: behind it things are in another state. Only for what happens rarely; a press that is made
+ * every day has the ring above.
+ */
+export function wave(from: DOMRect, within?: Element | null) {
+  if (!from.width || calm()) return
+  const box = within?.getBoundingClientRect() ?? new DOMRect(0, 0, innerWidth, innerHeight)
+  const x = from.left + from.width / 2, y = from.top + from.height / 2
+  // It ends past the farthest corner, where nothing of it is seen any more.
+  const far = 1.25 * Math.max(...[box.left, box.right].flatMap((a) => [box.top, box.bottom].map((b) => Math.hypot(a - x, b - y))))
+  const ring = div('wave'), frame = div('', ring)
+  Object.assign(frame.style, { position: 'absolute', left: px(box.left), top: px(box.top), width: px(box.width), height: px(box.height), overflow: 'hidden', borderRadius: within ? getComputedStyle(within).borderRadius : '0' })
+  Object.assign(ring.style, { left: px(x - box.left - far), top: px(y - box.top - far), width: px(2 * far), height: px(2 * far) })
+  const layer = above(frame)
+  const go = ring.animate([{ transform: 'scale(.05)', opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 1, offset: 0.55 }, { transform: 'scale(1)', opacity: 0 }], { duration: 950, easing: 'cubic-bezier(.3,.5,.2,1)', fill: 'both' })
+  go.onfinish = go.oncancel = () => layer.remove()
+}
+
 // ---------- What is on its way ----------
 
 /** The page that is looked at and scrolled: that of the screen that is open over the tab's own (screen.tsx), or else the tab's. */

@@ -9,6 +9,7 @@ import { emblemUrl } from './api'
 import { busy } from './fresh'
 import { calm, Grows, landOn, Leaves, ring, Swap, thePage, Tick, wait } from './motion'
 import { INNER, NUMBERS, SHIELD } from './numbers'
+import { Orb, type OrbKind } from './orbs'
 import { cleared } from './opening'
 import { Fold, Rows } from './settle'
 import { messageOf, useTeam } from './team'
@@ -283,9 +284,9 @@ export function useDoing() {
   }
   return { doing, start, reset }
 }
-/** Its words in each state: what it does, a word when it takes long, and that it worked. */
-export const Doings = ({ doing, icon, label, done }: { doing: Doing; icon?: IconSvgElement; label: string; done: string }) => (
-  <Swap id={doing === 'long' || doing === 'done' ? doing : label}>{doing === 'done' ? <><Tick size={20} />{done}</> : doing === 'long' ? 'רגע…' : <>{icon && <Icon icon={icon} />}{label}</>}</Swap>
+/** Its words in each state: what it does, a word when it takes long (with dots that move as what is waited for does, `kind`), and that it worked. */
+export const Doings = ({ doing, icon, label, done, kind }: { doing: Doing; icon?: IconSvgElement; label: string; done: string; kind?: OrbKind }) => (
+  <Swap id={doing === 'long' || doing === 'done' ? doing : label}>{doing === 'done' ? <><Tick size={20} />{done}</> : doing === 'long' ? <><Orb kind={kind} />רגע…</> : <>{icon && <Icon icon={icon} />}{label}</>}</Swap>
 )
 /** What went wrong. While it is tried again it stays in its place, only paler: nothing around it moves away and back. */
 export const Wrong = ({ error, doing, className }: { error: string; doing: Doing; className: string }) => (
@@ -321,17 +322,21 @@ export function Sheet({ open, onClose, title, description, children, ...form }: 
         <GlassDialogTitle ref={pane} tabIndex={-1} className="outline-none">{title}</GlassDialogTitle>
         {description && <GlassDialogDescription>{description}</GlassDialogDescription>}
         <SheetForm {...form} onClose={onClose}>{children}</SheetForm>
+        <Beam />
         <Grows />
       </GlassDialogContent>
     </GlassDialog>
     </>
   )
 }
+/** The light that goes round a pane while the server is at work on it (styles.css). It is lit by `data-working` on what it lies in. */
+export const Beam = () => <span aria-hidden className="beam"><i><b /></i><b /></span>
 function SheetForm({ save, saveLabel = 'שמירה', closeLabel = save ? 'ביטול' : 'סגירה', done = 'נשמר', onSaved, onClose, children }: Save & { onClose: () => void; children?: ReactNode }) {
   const { doing, start } = useDoing()
   const [error, setError] = useState('')
-  const here = useRef(true)
+  const here = useRef(true), form = useRef<HTMLFormElement>(null)
   useEffect(() => { here.current = true; return () => { here.current = false } }, [])
+  useEffect(() => { form.current?.closest('.sheet')?.toggleAttribute('data-working', doing === 'long') }, [doing])
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!save) return
@@ -347,7 +352,7 @@ function SheetForm({ save, saveLabel = 'שמירה', closeLabel = save ? 'ביט
     onSaved?.(added.id)
   }
   return (
-    <form onSubmit={submit} className="flex min-h-0 flex-col">
+    <form ref={form} onSubmit={submit} className="flex min-h-0 flex-col">
       <div className="tidy-scroll -mx-2 min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain px-2 pb-1"><Rows as="div" className="flex flex-col gap-4">{children}</Rows></div>
       <Wrong error={error} doing={doing} className="[&_p]:pt-3" />
       {/* (The row of the kit's own GlassDialogFooter, whose buttons come and go.) */}

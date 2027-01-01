@@ -1,11 +1,11 @@
 import { Add01Icon, ArrowDataTransferHorizontalIcon, ArrowLeft01Icon, Call02Icon, MergeIcon, NotificationOff01Icon, UserAdd01Icon, UserMultiple02Icon, WhatsappIcon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { GlassButton, GlassSlideToConfirm } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { choosesPeople, inApp, same, showPhone, teamTitles, type Crew, type Title, type View } from '../../shared/core.ts'
 import { CrewForm, Crews } from './crews'
-import { Swap } from './motion'
+import { Swap, wave } from './motion'
 import { messageOf, useTeam } from './team'
 import { Fold, Rows } from './settle'
 import { Avatar, Chip, Do, Group, Heading, Icon, Input, More, Sheet, TextArea, Titles, useConfirm, useFound } from './ui'
@@ -344,16 +344,21 @@ function Give({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { v, act, person } = useTeam()
   const [to, setTo] = useState<string | null>(null)
   const p = to === v.mamash.id ? undefined : person(to)
-  const had = new Set(v.history.map((h) => h.id))
+  const had = new Set(v.history.map((h) => h.id)), slide = useRef<HTMLDivElement>(null)
   return (
     <Sheet open={open} onClose={() => { onClose(); setTo(null) }} title="מי הממ״ש הבא?" description={v.mamash.id === v.me ? 'אחרי ההעברה הלוז והמשימות יהיו בניהול הממ״ש החדש. כל הצוות יקבל התראה.' : 'כל הצוות יקבל התראה.'}>
       <div className="flex flex-wrap gap-2">
         {v.members.filter((m) => m.id !== v.mamash.id && inApp(m)).map((m) => <Chip key={m.id} on={to === m.id} onClick={() => setTo(m.id)}>{m.name}{had.has(m.id) && <span className="text-[13px] opacity-65">(כבר היה)</span>}</Chip>)}
       </div>
       {/* The slide runs left to right, as the thumb of a phone's own slide does. */}
-      <Fold open={!!p}><div dir="ltr" className="h-17 pt-1">
+      <Fold open={!!p}><div ref={slide} dir="ltr" className="h-17 pt-1">
         {p && <GlassSlideToConfirm key={p.id} size="lg" className="w-full" fillClassName="bg-green text-on" pendingLabel="מעביר" successLabel="עבר" errorLabel="לא עבר, נסו שוב"
-          onConfirm={async () => { await act('mamash.give', { id: p.id }); setTimeout(() => { onClose(); setTo(null); toast.success(`הממ״ש החדש: ${p.name}`) }, 900) }}>
+          onConfirm={async () => {
+            await act('mamash.give', { id: p.id })
+            // A ממ״ש changes once in a while: a wave goes out from the slide over the whole pane.
+            if (slide.current) wave(slide.current.getBoundingClientRect(), slide.current.closest('.sheet'))
+            setTimeout(() => { onClose(); setTo(null); toast.success(`הממ״ש החדש: ${p.name}`) }, 900)
+          }}>
           {`החליקו להעברה אל ${p.name.split(' ')[0]}`}
         </GlassSlideToConfirm>}
       </div></Fold>

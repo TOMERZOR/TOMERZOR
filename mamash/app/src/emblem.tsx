@@ -2,6 +2,7 @@
 // away, what is left is cut close, and it is made small enough to come up at once everywhere.
 import { useId, useRef, useState } from 'react'
 import { Swap } from './motion'
+import { Orb } from './orbs'
 import { Fold, Rows } from './settle'
 import { messageOf } from './team'
 import { Chip, Logo } from './ui'
@@ -125,7 +126,7 @@ export function EmblemPicker({ value, onChange }: { value: string | null; onChan
       <p id={id} className="mb-1.5 px-1 text-[14px] font-medium">סמל הצוות</p>
       <div className="flex items-center gap-3 rounded-2xl bg-current/8 p-2.5">
         <Swap id={value ?? ''}><Logo className="h-13 w-16" badge={{ name: NAME, emblem: value }} /></Swap>
-        <button type="button" onClick={() => file.current!.click()} className="press min-h-11 flex-1 rounded-full bg-current/8 px-3 text-[15px] font-semibold"><Swap>{busy ? 'רגע…' : value ? 'החלפת תמונה' : 'בחירת תמונה'}</Swap></button>
+        <button type="button" onClick={() => file.current!.click()} className="press min-h-11 flex-1 rounded-full bg-current/8 px-3 text-[15px] font-semibold"><Swap id={busy ? 'busy' : value ? 'other' : 'first'}>{busy ? <span className="flex items-center gap-1.5"><Orb kind="look" />רגע…</span> : value ? 'החלפת תמונה' : 'בחירת תמונה'}</Swap></button>
         <input ref={file} type="file" accept="image/*" hidden aria-labelledby={id} onChange={(e) => void choose(e.target.files?.[0])} />
       </div>
       <Fold open={!!value}>

@@ -19,14 +19,14 @@ import { Fold } from './settle'
 import { keepFresh, keepPlace, lastPlace, unsaved } from './fresh'
 import { examsOf } from './exams'
 import { MEMOS } from './memos'
-import { InGlass, Swap, thePage } from './motion'
+import { InGlass, Swap, thePage, wave } from './motion'
 import { opened } from './opening'
 import { ROAD, RoadPage } from './road'
 import { asked, Screens, wentBack } from './screen'
 import { useSearch, type Layer } from './search'
 import { EXAMS, inside, Tasks } from './tasks'
 import { forget, messageOf, TeamProvider, TOKEN, useClock, useTeam } from './team'
-import { ago, Chip, Confirms, dayName, firstLine, Doings, Group, Icon, Input, Logo, nearTop, toTop, useDoing, useLevel, Wrong, type Badge } from './ui'
+import { ago, Beam, Chip, Confirms, dayName, firstLine, Doings, Group, Icon, Input, Logo, nearTop, toTop, useDoing, useLevel, Wrong, type Badge } from './ui'
 import { Updates } from './updates'
 import { FIRST, NAME } from './which'
 import './styles.css'
@@ -271,11 +271,14 @@ function GateForm({ label, run, children }: { label: string; run: (data: FormDat
   const [error, setError] = useState('')
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    const data = new FormData(e.currentTarget)
-    try { if (await start(() => run(data))) setError('') } catch (err) { setError(messageOf(err)) }
+    // (Where the button is: once the answer is yes this screen is gone.)
+    const data = new FormData(e.currentTarget), from = e.currentTarget.querySelector('[type=submit]')!.getBoundingClientRect()
+    // Being let in happens once: a wave goes out from the button, and behind it is the app.
+    try { if (await start(async () => { await run(data); wave(from) })) setError('') } catch (err) { setError(messageOf(err)) }
   }
   return (
-    <form onSubmit={submit} className="panel mt-7 flex flex-col gap-4 p-5">
+    <form onSubmit={submit} data-working={doing === 'long' ? '' : undefined} className="panel relative mt-7 flex flex-col gap-4 p-5">
+      <Beam />
       {children}
       <Wrong error={error} doing={doing} className="-mt-4 [&_p]:pt-4 [&_p]:text-[15px]" />
       <InGlass id="face" shows={<Doings doing={doing} label={label} done="נכנסים" />}>
@@ -288,7 +291,7 @@ function GateForm({ label, run, children }: { label: string; run: (data: FormDat
 function Again({ run }: { run: () => Promise<void> }) {
   const { doing, start, reset } = useDoing(), label = 'ניסיון נוסף'
   return (
-    <InGlass id="face" shows={<Doings doing={doing} label={label} done={label} />}>
+    <InGlass id="face" shows={<Doings doing={doing} label={label} done={label} kind="look" />}>
       {(face) => <GlassButton size="lg" material="tinted" className="mt-6 w-full bg-green text-on" onClick={() => void start(run).then(reset)}>{face}</GlassButton>}
     </InGlass>
   )
